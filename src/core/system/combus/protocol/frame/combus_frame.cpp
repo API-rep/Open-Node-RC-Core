@@ -110,7 +110,7 @@ bool combus_frame_crc_ok(const uint8_t* frame, uint8_t len) {
 namespace {
 
 /**
- * @brief Wire writer shared by both encoders. Turns values, by wire position, into the bytes of a frame.
+ * @brief Wire writer of the encoder. Turns values, by wire position, into the bytes of a frame.
  *
  * @details In order:
  *   1. Counts: the channels asked for (`analogWireEnd`, `digitalWireEnd`), clamped to
@@ -123,8 +123,8 @@ namespace {
  *   6. Analog values, little-endian, from `analogAt(position)`.
  *   7. CRC over everything before it.  The return value is the total length.
  *
- *   The only place where the wire format is written: the two encoders differ only by
- *   where they read the value of a position.
+ *   The only place where the wire format is written; the caller says where the value
+ *   of a position is read.
  */
 
 template <typename AnalogAt, typename DigitalAt>
@@ -220,7 +220,7 @@ uint8_t encodeFrame( const ComBusFrameCfg& cfg,
  *      false.
  *   3. Value of an analog position: from the bus; a bus without an analog array
  *      sends 0.
- *   4. The frame itself, written by the shared wire writer.
+ *   4. The frame itself, written by the wire writer.
  *
  *   In steps 2 and 3, a table (`digitalMap`, `analogMap`) turns a wire position into a
  *   channel ID on a link between nodes.  Without a table, both are the same.
@@ -258,30 +258,6 @@ uint8_t combus_frame_encode( const ComBusFrameCfg& cfg,
 	};
 
 		// 4. The frame
-	return encodeFrame(cfg, outputBuffer, seq, analogWireEnd, digitalWireEnd, analogAt, digitalAt);
-}
-
-
-/**
- * @brief Control frame builder from raw values. The source that has no ComBus (a local remote).
- *
- * @details The values are already in wire order: no table, no bus.  A null array sends
- *   0 (analog) or false (digital), like a bus without that array.  Same wire writer,
- *   so the same bytes as combus_frame_encode() for the same values.
- */
-
-uint8_t combus_frame_encode_values( const ComBusFrameCfg& cfg,
-                                    uint8_t*              outputBuffer,
-                                    uint8_t               seq,
-                                    uint8_t               analogWireEnd,
-                                    uint8_t               digitalWireEnd,
-                                    const uint16_t*       analogValues,
-                                    const bool*           digitalValues ) {
-
-		// Value at a wire position, 0 / false without an array
-	auto digitalAt = [&](uint8_t ch) -> bool     { return digitalValues && digitalValues[ch]; };
-	auto analogAt  = [&](uint8_t a)  -> uint16_t { return analogValues ? analogValues[a] : 0u; };
-
 	return encodeFrame(cfg, outputBuffer, seq, analogWireEnd, digitalWireEnd, analogAt, digitalAt);
 }
 
