@@ -10,8 +10,8 @@
  *     the snapshot with the identity of the board (combus_rx_apply_snapshot()): the
  *     inputs of the type, and the commands a coupler relays;
  *   - at the loss of the link, the module sends every position it receives back to its
- *     safe value, the relayed commands included: the base takes back the inputs only.
- *   Plugged into the base (remote_source.h) through remote_node_poll() and
+ *     safe value, the relayed commands included: the source manager takes back the inputs only.
+ *   Plugged into the source manager (remote_source.h) through remote_node_poll() and
  *   remote_node_apply(), with a RemoteNodeSource as context.
  *   Design: doc/WIP - Local remote.md §2, §4.
  *****************************************************************************/

@@ -22,7 +22,7 @@
  * @details In order:
  *   1. Alive: the link is alive and its snapshot valid (a contract dropped invalidates it).
  *   2. The loss, once: the positions received back to their safe value, with the
- *      identity of the board.  The base sends the inputs back too, every cycle while no
+ *      identity of the board.  The source manager sends the inputs back too, every cycle while no
  *      source drives; the relayed commands have no other writer.
  */
 

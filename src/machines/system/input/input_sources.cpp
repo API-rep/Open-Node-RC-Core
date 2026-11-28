@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  input_sources.cpp
- * @brief The command sources of a machine board: its modules, run by the base.
+ * @brief The command sources of a machine board: its modules, run by the source manager.
  *****************************************************************************/
 
 #include "input_sources.h"
@@ -21,7 +21,7 @@
 // 1. THE SOURCES OF THE BOARD
 // =============================================================================
 
-	/// The inputs of the type on this board: what a mapper may write, what the base takes back.
+	/// The inputs of the type on this board: what a mapper may write, what the source manager takes back.
 static const RemoteInputs kInputs = {
 	{ combus::peer::kRemoteAnalogInputs,  combus::peer::kRemoteAnalogInputCount },
 	{ combus::peer::kRemoteDigitalInputs, combus::peer::kRemoteDigitalInputCount },

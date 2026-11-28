@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  test_remote_source.cpp
- * @brief Base of the command sources: one source alive drives the inputs of the type.
+ * @brief Source manager of the command sources: one source alive drives the inputs of the type.
  *
  * @details Two scripted fake sources (A and B) stand for the modules: the test says
  *   when each one is alive and what it gives.  Their mapper writes THROTTLE_STICK and
@@ -19,7 +19,7 @@
  *   Then a module (remote_module.h), with a fake backend that writes PS4_LY and
  *   PS4_CIRCLE, a reframer that adds an offset and counts its passes, and the
  *   tables (R3):
- *     m1  the module drives through the base: backend, reframer, then mapper;
+ *     m1  the module drives through the source manager: backend, reframer, then mapper;
  *     m2  the table of the instance replaces the one of the type;
  *     m3  a refused table at boot: the source is refused, never alive;
  *     m4  a refused table at the door: the previous one stays;
@@ -102,7 +102,7 @@ static uint16_t analog( AnalogComBusID id )   { return combus_get_raw_analog(com
 static bool     digital( DigitalComBusID id ) { return comBus.digitalBus[static_cast<uint8_t>(id)].value; }
 static bool     nodeLinkFail( void )          { return digital(DigitalComBusID::NODE_LINK_FAIL); }
 
-	/** One cycle of the base. */
+	/** One cycle of the source manager. */
 static void cycle( void ) { remote_sources_update(s_sources, comBus); }
 
 
@@ -438,7 +438,7 @@ void test_m1_the_module_drives_through_the_base( void )
 	TEST_ASSERT_TRUE(digital(DigitalComBusID::HORN_BTN));
 	TEST_ASSERT_FALSE(nodeLinkFail());
 
-		// The controller goes away: safe values through the base
+		// The controller goes away: safe values through the source manager
 	s_backend.connected = false;
 	nextSample();
 	cycle();

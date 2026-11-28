@@ -123,11 +123,11 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
  *   2. A link that only transmits has nothing to watch.
  *   3. A link with a table that stops being alive: safe values, so that a relaying node
  *      passes on the safe value as it is.  Not a command source: it writes no bus, the
- *      base of the sources takes its inputs back.
+ *      source manager takes its inputs back.
  *   4. Log the loss and the recovery, once per change.
  *   Last, the contributors of the loss, by scope, written on every cycle.  On a board
- *   that runs the base of the sources (a source module: HAS_REMOTE_NODE, HAS_REMOTE_PS4),
- *   the base writes NODE_LINK_FAIL instead: one writer per contributor.
+ *   that runs the source manager (a source module: HAS_REMOTE_NODE, HAS_REMOTE_PS4),
+ *   the source manager writes NODE_LINK_FAIL instead: one writer per contributor.
  */
 
 void combus_link_supervisor_update( ComBus& bus )
@@ -176,7 +176,7 @@ void combus_link_supervisor_update( ComBus& bus )
 		}
 	}
 
-		// Contributors of the loss; NODE_LINK_FAIL by the base of the sources where it runs
+		// Contributors of the loss; NODE_LINK_FAIL by the source manager where it runs
 #if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE) && !defined(HAS_REMOTE_NODE) && !defined(HAS_REMOTE_PS4)
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, combus_links_lost(LinkScope::INTER_NODE));
 #endif
@@ -204,7 +204,7 @@ ComLinkState combus_link_state( uint8_t linkIdx )
  *
  * @details A link to another node counts at once, since that node may not be there.  A
  *   link between boards waits for the startup grace, since the boards start together.
- *   A command source never counts: the base of the sources counts it, so that a machine
+ *   A command source never counts: the source manager counts it, so that a machine
  *   driven by another source is not at fault because its remote is away.
  */
 
@@ -214,7 +214,7 @@ bool combus_links_lost( LinkScope scope )
 	for (uint8_t i = 0u; i < s_watchedCount; ++i) {
 		const ComLinkRuntime& rt = s_watched[i];
 
-			// Check that this link counts: a coupled link has its own contributor, a command source the base
+			// Check that this link counts: a coupled link has its own contributor, a command source the source manager
 		if (!rt.watch.receives || rt.dev->scope != scope || rt.coupling.dev || rt.dev->source) { continue; }
 
 		if (scope == LinkScope::INTER_NODE && combus_link_state(i) != ComLinkState::ALIVE) { return true; }

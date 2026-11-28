@@ -172,7 +172,7 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count );
  *   Then NODE_LINK_FAIL and BOARD_LINK_FAIL are written from combus_links_lost(), on
  *   every cycle, when the build has these contributors (HAS_NODE_LINK_FAILSAFE,
  *   HAS_BOARD_LINK_FAILSAFE); false when there is no such link.  NODE_LINK_FAIL is left
- *   to the base of the sources on a board that has a source module (HAS_REMOTE_NODE,
+ *   to the source manager on a board that has a source module (HAS_REMOTE_NODE,
  *   HAS_REMOTE_PS4).  A command source never writes the bus, and takes back nothing.
  *
  * @param bus  ComBus the received positions and the contributors are written to.
@@ -203,7 +203,7 @@ ComLinkState combus_link_state( uint8_t linkIdx );
  *     grace: the other node may not be there.
  *
  *   A coupled link never counts here: its loss goes to the contributor of its
- *   CouplingDev.  Nor does a command source (ComDev::source): the base of the sources
+ *   CouplingDev.  Nor does a command source (ComDev::source): the source manager
  *   counts it.  A link that only transmits never counts: it cannot know its peer.
  *
  * @param scope  Scope of the links to look at.

@@ -167,7 +167,7 @@ uint32_t combus_link_load_pct( const ComDevMap& map )
  *      above 100 %, where the writes would block the loop.
  *   7. Table: between nodes only, and small enough for the RX buffers.
  *   8. Command source: a receiving link between nodes, with its table, always active:
- *      its module reads the snapshot through the table, and the base counts its loss.
+ *      its module reads the snapshot through the table, and the source manager counts its loss.
  */
 
 bool combus_link_check( const ComDevMap& map )

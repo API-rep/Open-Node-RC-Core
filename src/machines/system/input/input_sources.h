@@ -1,10 +1,10 @@
 /******************************************************************************
  * @file  input_sources.h
- * @brief The command sources of a machine board: its modules, run by the base.
+ * @brief The command sources of a machine board: its modules, run by the source manager.
  *
  * @details On the board that acquires the commands (HAS_REMOTE), each source is a
  *   module (core/system/input/remote_module.h): today the PS4 controller
- *   (HAS_REMOTE_PS4).  The base (core/system/input/remote_source.h) lets the only
+ *   (HAS_REMOTE_PS4).  The source manager (core/system/input/remote_source.h) lets the only
  *   source alive write the inputs of the type, sends them back to their safe value
  *   otherwise, and writes NODE_LINK_FAIL.  A board without a source module has
  *   nothing to run: both calls do nothing.

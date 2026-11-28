@@ -9,7 +9,7 @@
  *     succeeded, on the channels of the source, which it overwrites in place;
  *   - mapper: the table in RAM (remote_map.h), from the channels of the source to the
  *     inputs of the type.
- *   The module plugs into the base (remote_source.h) through remote_module_poll() and
+ *   The module plugs into the source manager (remote_source.h) through remote_module_poll() and
  *   remote_module_apply(), with a RemoteModule as context.  Its memory is the caller's.
  *****************************************************************************/
 #pragma once

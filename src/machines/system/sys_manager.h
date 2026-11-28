@@ -8,7 +8,7 @@
  *        contributors, BOARD_LINK_FAIL, and NODE_LINK_FAIL on a board without a
  *        command source module.
  *     1. Inputs: input_sources_update(): the command sources of the board, through
- *        the base; on a board with a source module, the base writes NODE_LINK_FAIL.
+ *        the source manager; on a board with a source module, the source manager writes NODE_LINK_FAIL.
  *     2. Battery: vbat_update() writes VBAT_FAIL.
  *     3. Hard chain: failsafe_update() publishes FAILSAFE_HARD.
  *     4. Soft chain: failsafe_soft_update() publishes FAILSAFE_SOFT.

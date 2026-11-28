@@ -22,7 +22,7 @@
  *
  * @details In order:
  *   0. Reception first: the link contributors must be fresh when the chains read them.
- *   1. Inputs: the command sources, through the base (the only source alive writes
+ *   1. Inputs: the command sources, through the source manager (the only source alive writes
  *      the inputs of the type), before the input chains.
  *   2. Battery: VBAT_FAIL.
  *   3. Hard chain, after every source of its contributors.

@@ -1704,8 +1704,8 @@ void test_zero_row7_layer_check_kept(void) {
 //   analog 0: TEST_BRAKE_BUS, digital 0: TEST_COUPLER_BTN (the input of the type,
 //   BOARD), 1: TEST_LIGHTS; all received (the last two relayed for the coupler).
 // Declared a command source, it writes no bus: its module (remote_node_source.h)
-// writes the snapshot with the identity of the board, through the base of the
-// sources (remote_source.h).  What the remote sends is forged.
+// writes the snapshot with the identity of the board, through the source manager
+// (remote_source.h).  What the remote sends is forged.
 // =============================================================================
 
 static constexpr ComDev kRemoteSourceDev = {
@@ -1718,7 +1718,7 @@ static const RemoteSourceDev kRemoteSources[] = { { "remote", remote_node_poll, 
 static RemoteSources         s_remoteBase;
 
 
-/** The remote link as a command source on the loopback, its contract STABLE, the base ready. */
+/** The remote link as a command source on the loopback, its contract STABLE, the source manager ready. */
 static void startRemoteSource(void) {
     resetBus();
     const ComDevMap map = { &kRemoteSourceDev, &s_portCfg, LinkEnd::TX_RX };
@@ -1761,7 +1761,7 @@ static void receiveFromRemote(uint16_t brake, bool couplerBtn, bool lights, uint
     com_rx_update(bus);
 }
 
-/** One cycle of the base of the sources. */
+/** One cycle of the source manager. */
 static void sourcesCycle(void) { remote_sources_update(s_remoteBase, bus); }
 
 
@@ -1781,7 +1781,7 @@ void test_source_row1_frames_stay_in_the_snapshot(void) {
     TEST_ASSERT_FALSE(bus.digitalBus[kLights].value);
 }
 
-/** Row 2: the module drives through the base: the input and the relayed commands written. */
+/** Row 2: the module drives through the source manager: the input and the relayed commands written. */
 void test_source_row2_the_module_writes_the_snapshot(void) {
     startRemoteSource();
     receiveFromRemote(4321u, true, true, 4u);

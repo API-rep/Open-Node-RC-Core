@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  remote_source.cpp
- * @brief Base of the command sources: one source alive drives the inputs of the type.
+ * @brief Source manager of the command sources: one source alive drives the inputs of the type.
  *****************************************************************************/
 
 #include "remote_source.h"
@@ -98,7 +98,7 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  *      values, so that nothing moves while the driver has no single source.
  *   3. Log the change of state, or of the source that drives, once.
  *   4. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
- *      source drives; a link to another node that is lost counts too, since this base
+ *      source drives; a link to another node that is lost counts too, since this manager
  *      is the only writer of the contributor on a board that acquires the commands.
  */
 

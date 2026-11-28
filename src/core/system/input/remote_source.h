@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  remote_source.h
- * @brief Base of the command sources: one source alive drives the inputs of the type.
+ * @brief Source manager of the command sources: one source alive drives the inputs of the type.
  *
  * @details A command source is a module of the board that acquires the commands
  *   (HAS_REMOTE): a PS4 controller, an SBUS or PPM receiver, the remote of the project.
@@ -8,8 +8,8 @@
  *   - exactly one alive: its mapper writes the inputs (*_STICK, *_BTN, BOARD channels);
  *   - none, or several: no mapper runs, the inputs go back to their safe value (stick
  *     at neutral, button released), and the loss is raised.  Two sources alive at once
- *     never drive the machine: the base cannot know which one the driver holds.
- *   The loss is NODE_LINK_FAIL, which the base writes on a HAS_REMOTE board.  The base
+ *     never drive the machine: the source manager cannot know which one the driver holds.
+ *   The loss is NODE_LINK_FAIL, which the source manager writes on a HAS_REMOTE board.  The source manager
  *   holds no state of its own: the caller owns the sources and their watch.
  *   Design: doc/WIP - Local remote.md §2 and §4.
  *****************************************************************************/
@@ -27,11 +27,11 @@
 // =============================================================================
 
 /**
- * @brief One command source, as the base sees it.
+ * @brief One command source, as the source manager sees it.
  *
  * @details poll() is called on every cycle, for every source; apply() only for the
  *   source that drives, right after.  A source that is not alive keeps its hands off
- *   the inputs: the base writes their safe value.
+ *   the inputs: the source manager writes their safe value.
  */
 
 struct RemoteSourceDev {
@@ -48,7 +48,7 @@ struct RemoteSourceDev {
 // =============================================================================
 
 /**
- * @brief The analog inputs the base sends back to their safe value.
+ * @brief The analog inputs the source manager sends back to their safe value.
  */
 
 struct RemoteAnalogInputs {
@@ -58,7 +58,7 @@ struct RemoteAnalogInputs {
 
 
 /**
- * @brief The digital inputs the base sends back to their safe value.
+ * @brief The digital inputs the source manager sends back to their safe value.
  */
 
 struct RemoteDigitalInputs {
@@ -98,7 +98,7 @@ enum class RemoteSourceState : uint8_t {
 
 
 /**
- * @brief What the base watches, kept by the caller between two updates.
+ * @brief What the source manager watches, kept by the caller between two updates.
  */
 
 struct RemoteSourceWatch {
