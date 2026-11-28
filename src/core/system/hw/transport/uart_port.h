@@ -6,24 +6,22 @@
  * with claim guard, and a convenience accessor that maps an ESP32 UART
  * index to its HardwareSerial instance.
  *
- * Core owns ZERO static storage for the port registry. The caller (machine,
- * sound node, or any future integrator) allocates a static UartCtx[] array
- * sized to its own real needs and hands it to core exactly once via
- * uart_port_register_pool(), before the first uart_port_init() call. This pool
- * is shared by every UART owner in the program (ComBus, Sound, future
- * modules) — its capacity is fixed for the program's lifetime.
+ * Core owns ZERO static storage for the port registry. The caller (a machine,
+ * a remote, the bench) allocates a static UartCtx[] array sized to its own real
+ * needs and hands it to core exactly once via uart_port_register_pool(), before
+ * the first uart_port_init() call. This pool is shared by every UART owner in
+ * the program — its capacity is fixed for the program's lifetime.
  *
  * Serial0 (USB/UART) is pre-claimed in sys_init() when any DEBUG_* or
  * DEBUG_DASHBOARD flag is set, preventing accidental reuse by other modules.
  *
- * Call sequence (per ComBus link, board-side):
+ * Call sequence on a machine:
  * @code
- *   sys_init();                                    // debug serial + pin registry
- *   static UartCtx pool[UartMaxPorts];             // machine: static storage
- *   uart_port_register_pool(pool, UartMaxPorts);   // machine: register once
- *   board_links_init();                            // env: opens one ComPort per link of the board
- *   hw_init();                                     // hardware peripherals
- *   combus_link_start(...);                     // protocol layers wired to transport
+ *   sys_init();            // pin registry, then hw_init_com(): uart_port_register_pool()
+ *   hw_init();             // hardware peripherals
+ *   ...
+ *   output_init();         // com_init() -> board_links_init(): one port per link,
+ *                          // opened by uart_port_init(), then the link is started
  * @endcode
  *
  * Each link of the board table (comLinks[]) names its port; combus_links_init()
@@ -113,8 +111,10 @@ static constexpr uint8_t UartHwChannelMax = 3u;
  *
  * @param serial   HardwareSerial port (e.g. &Serial2).
  * @param baud     Baud rate.
- * @param txPin    GPIO TX pin (-1 to use Arduino default).
- * @param rxPin    GPIO RX pin (-1 to use Arduino default).
+ * @param txPin    GPIO TX pin; -1 when this end does not transmit: no pin is claimed in
+ *                 the registry for that direction, and -1 is handed as is to
+ *                 HardwareSerial::begin() (combus_links_init() passes it).
+ * @param rxPin    GPIO RX pin; -1 when this end does not receive, likewise.
  * @param owner    Caller identifier logged in the claim table (e.g. "combus").
  * @param reg      Optional pin registry — TX and RX pins are claimed before
  *                 serial.begin() when non-null.
