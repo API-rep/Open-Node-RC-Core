@@ -82,6 +82,39 @@ Each contributor is in an `#if defined(HAS_<SOURCE>_FAILSAFE)` block. A chain wi
 
 **Execution order** (`sys_manager_update()`, `src/machines/system/sys_manager.cpp`): reception (`com_rx_update`, whose supervisor writes the link contributors), command sources (`input_sources_update`, whose base writes `NODE_LINK_FAIL` on a board with a source module), battery (`vbat_update`), hard chain, soft chain. All the sources have therefore written before the chains, and both aggregates are fresh before the run level chain and the state machine of `main.cpp`. The startup value of the aggregates never reaches the state machine.
 
+### Shared Across the Node
+
+Both aggregates belong to the whole node. When one board overheats, every board must stop; once that board is fine again, all of them may go on. So `FAILSAFE_HARD` and `FAILSAFE_SOFT` are [`both_or`](../combus/channel_directions.md) channels: any board may raise them, and they stay raised as long as at least one board raises them.
+
+A value written by several boards cannot simply be sent like the others:
+
+- **Overwriting**: if a received frame overwrote the value of the board, its chain would erase it again on the next cycle, or the other way round.
+- **Ping-pong**: if a board sent back to a link what it has just received from it, both ends would keep each other's alarm alive, and it would never fall back.
+
+So each board keeps the two sides of the alarm apart:
+
+- **its own value**, the one its chain recomputes on every cycle;
+- **the last value received on each link**, kept in the snapshot of that link.
+
+What the board reads is their OR: its own value, or any live link. A received frame never overwrites the own value of the board; it only updates the value of its link.
+
+Three rules complete it:
+
+1. **No echo.** On each link, a board sends its own value OR what the other links brought, never what this link brought itself.
+2. **A board that never writes the alarm only relays it.** Otherwise, a board that only receives `FAILSAFE_HARD` would send its safe value, a fault, and the node would never leave the failsafe.
+3. **A lost link no longer counts**: its last value is stale. The loss itself is reported by the link contributors.
+
+Example, three boards of a node: E, a motor extension, computes its own `FAILSAFE_HARD`; S, another extension, only receives it.
+
+```text
+      E ──── L1 ──── M ──── L2 ──── S
+```
+
+- **E overheats.** M receives `1` from E, and its value becomes `1`. It sends `1` to S, but only its own value, `0`, back to E.
+- **E cools down.** Nothing keeps the `1` alive any more: E, M and S all fall back to `0`.
+
+Without the no-echo rule, M would have sent `1` back to E, and the two would keep the alarm alive forever. And if S sent its safe value instead of relaying, M would never leave the failsafe.
+
 ---
 
 ## 6. Reaction: the Run Level Chain

@@ -122,4 +122,5 @@ If they agree, the data flows. If not, the data is held back until they do.
 - [The link manager](link/README.md): describing, setting up and supervising a link
 - [The hardware](../../hw/README.md): the ports and their transports
 - [The handshake](handshake/README.md): what both ends check, and when
+- [Channel directions](../channel_directions.md): which end writes each channel
 - [The failsafe](../../failsafe/failsafe_module.md): what happens when a link is lost

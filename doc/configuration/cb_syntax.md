@@ -56,20 +56,7 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 
 ### `direction`
 
-Written from the point of view of the board that declares the channel:
-
-| My board… | I write |
-|---|---|
-| produces and shares the value | `uplink` |
-| receives the value | `downlink` |
-| exchanges it both ways | `both` |
-| keeps it to itself | `none` |
-| shares an alarm that every board may raise | `both_or` |
-| receives it and passes it on to the other boards of its node (`BASE` only) | `downlink_pt` |
-
-* Declare a `SYSTEM` channel once, on the board that produces it: the other boards of the node receive it automatically.
-* A channel has a single producer: two boards declaring `uplink` for the same channel is an error.
-* `uplink_or` and `downlink_or` also exist, for digital channels written by several sources.
+Which way the channel travels, written from the point of view of the board that declares it: `uplink`, `downlink`, `both`, `none`, `both_or` for an alarm every board may raise, `downlink_pt` for a value relayed in the node. See [Channel Directions](../../src/core/system/combus/channel_directions.md) to choose one.
 
 ### `value`: the Safe Value
 

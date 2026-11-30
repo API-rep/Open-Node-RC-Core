@@ -125,7 +125,7 @@ The layers also organize the access to the ComBus: they give write permissions a
 
 In practice, each writer has a layer of its own. The code of the board writes as `BOARD`, so it may write every channel. A link writes with the layer it carries: a link between nodes as `BASE`, a link between the boards of a node as `SYSTEM`.
 
-Within these permissions, the `direction` of a channel works like the permissions of a shared file, seen from a link: `uplink` is read-only for the link (the board writes, the other end reads), `downlink` is writable by the link (the other end writes, the board reads), `both` is read-write, and `none` is protected: the channel never leaves the board.
+Within these permissions, the `direction` of each channel says which end of a link writes it: see [Channel Directions](channel_directions.md).
 
 ---
 
@@ -139,7 +139,7 @@ Channels are not written by hand: each one is declared in a `.cb` file, and the 
 | `type` | `analog` (0 to 65535) or `digital` |
 | `scope` | its layer: `BASE`, `SYSTEM` or `BOARD` |
 | `theme` | its functional group (`core`, `failsafe`, `light`...) |
-| `direction` | which way it travels: `uplink`, `downlink`, `both`, `none`; `*_or` for a shared fault, `downlink_pt` for a relayed value |
+| `direction` | which way it travels: `uplink`, `downlink`, `both`, `none`; `*_or` for a shared fault, `downlink_pt` for a relayed value ([Channel Directions](channel_directions.md)) |
 | `value` | its **safe value**: neutral for an analog channel, `false` for a digital one, `fault` for an alarm |
 | `requires` | the build flags without which the channel does not exist |
 | `zeroAt` | where the logical zero of an analog channel sits: at 0, or at neutral |
