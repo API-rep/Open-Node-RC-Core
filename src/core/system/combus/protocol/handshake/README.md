@@ -77,20 +77,12 @@ A candidate channel is a channel added on trial, after the stable channels. It l
 | **next** | both ends have the same candidates | all of them |
 | **stable** | the candidates differ | the stable ones only; the candidates keep their default value |
 | **legacy** | this end has no candidate | all of them: there are only stable ones |
-1
+
 How it works: an end with candidates first tries *next*: if the other end announces the same candidates, the link runs in next mode, otherwise it falls back to stable. A next handshake only chooses **the mode, never the contract**: it cannot drop a link. After a loss, the end tries *next* again.
 
 The candidates always follow the stable channels on the wire: a next frame read in stable mode stays right on its stable part.
 
 ## Going Further
-
-| File | Content |
-|---|---|
-| `combus_handshake.h`, `.cpp` | Constants, per-link context, shared helpers |
-| `combus_handshake_rx.h`, `.cpp` | Decode a frame, compare, update the contract |
-| `combus_handshake_tx.h`, `.cpp` | The burst, the periodic requests and the ACKs |
-
-Around the handshake:
 
 - [ComBus transmission](../README.md): the overview
 - [Data frame](../frame/README.md): what the contract protects
