@@ -139,6 +139,7 @@ The module knows neither run levels nor machines. The reaction lives in the run 
 - **The module** holds no business logic (battery, links, inputs): it aggregates contributors and publishes two aggregates.
 - **A source module** owns its contributor and writes it on every cycle.
 - **A contributor** is read by a single chain.
+- **A failsafe** never touches the [contract of a link](../combus/protocol/handshake/README.md): blocking the frames would block the failsafe of the other boards.
 - **A machine** chooses its contributors (flags) and their chain (a line in the chain), and provides its reaction (run level chain).
 
 ---
