@@ -18,6 +18,7 @@
  * @brief Lever. Writes the run level of the branch the lever selects.
  *
  * @details In order:
+ *   0. A setter bound to a run level (`from`) acts only while the run level is that one.
  *   1. The branch: `high` when the lever is on, `low` when it is off.
  *   2. A branch without a value: no write, no claim.
  *   3. The write, then the claim when the configuration asks for it.
@@ -29,6 +30,9 @@
  */
 
 static void applyLever(const CbRunlevelCfg* cfg, bool lever, uint16_t& value, bool& claimed) {
+		// 0. Check for the run level the setter is bound to
+	if (cfg->from.has_value() && value != static_cast<uint16_t>(cfg->from.value())) { return; }
+
 		// 1. Branch
 	const std::optional<RunLevel>& branch = lever ? cfg->high : cfg->low;
 

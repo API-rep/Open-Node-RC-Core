@@ -14,7 +14,10 @@
  *     4  soft fault raised during HALT, hard fault cleared → stays HALT (was IDLE);
  *     5  reboot (RUNLEVEL back to its init value IDLE) → IDLE, the key starts again;
  *     7  IDLE, key pressed → STARTING;
- *     8  RUNNING, soft fault rising edge → IDLE.
+ *     8  RUNNING, soft fault rising edge → IDLE;
+ *     9  IDLE after a soft fault, KEY_ACTIVE still 1, short press of KEY_BTN → STARTING;
+ *    10  RUNNING, short press of KEY_BTN → stays RUNNING;
+ *    11  HALT, short press of KEY_BTN → stays HALT.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
  *   Then the brake input chain of the Volvo (INPUT_BRAKE, kBrakeInputProcs):
@@ -61,6 +64,7 @@ static RunLevel runLevel(void)       { return static_cast<RunLevel>(comBus.analo
 static void setHard(bool v)          { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_HARD)].value = v; }
 static void setSoft(bool v)          { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_SOFT)].value = v; }
 static void setKey(bool v)           { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value = v; }
+static void setKeyBtn(bool v)        { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value = v; }
 
   /** One cycle of the runlevel chain. */
 static void cycle(void) { proc_chain_step(s_chain, comBus); }
@@ -71,8 +75,10 @@ void setUp(void) {
     setHard(false);
     setSoft(false);
     setKey(false);
+    setKeyBtn(false);
     gRunlevelOnceState   = {};
     gFailsafeSoftOnceState = {};
+    gResumeOnceState     = {};
     setRunLevel(RunLevel::IDLE);
 }
 
@@ -171,6 +177,44 @@ void test_row8_soft_fault_edge_gives_idle(void) {
 }
 
 
+  /** A short press of the key: pressed one cycle, released the next. */
+static void pressKeyBtn(void) {
+    setKeyBtn(true);
+    cycle();
+    setKeyBtn(false);
+}
+
+
+void test_row9_short_press_resumes_after_soft_fault(void) {
+    startRunning();
+    setSoft(true);
+    cycle();
+    setSoft(false);   // the source is back; KEY_ACTIVE is still 1
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+}
+
+
+void test_row10_short_press_while_running_changes_nothing(void) {
+    startRunning();
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+}
+
+
+void test_row11_short_press_does_not_leave_halt(void) {
+    startRunning();
+    setHard(true);
+    cycle();
+    setHard(false);
+    cycle();
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+}
+
+
 // =============================================================================
 // BRAKE INPUT CHAIN (INPUT_BRAKE: BRAKE_STICK -> BRAKE_BUS)
 // The input is released at neutral, BRAKE_BUS at 0: the real proc array
@@ -219,6 +263,9 @@ void setup() {
     RUN_TEST(test_row5_reboot_leaves_halt);
     RUN_TEST(test_row7_key_starts_from_idle);
     RUN_TEST(test_row8_soft_fault_edge_gives_idle);
+    RUN_TEST(test_row9_short_press_resumes_after_soft_fault);
+    RUN_TEST(test_row10_short_press_while_running_changes_nothing);
+    RUN_TEST(test_row11_short_press_does_not_leave_halt);
 
     RUN_TEST(test_brake_released_at_neutral);
     RUN_TEST(test_brake_full_at_max);

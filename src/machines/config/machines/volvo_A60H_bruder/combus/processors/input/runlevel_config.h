@@ -77,6 +77,15 @@ static constexpr CbRunlevelCfg kRunlevelCfg {
     .claim = false,                 ///< Last proc — nothing to protect behind.
 };
 
+  ///  resume — in IDLE, a short press of the key restarts: IDLE leaves no key to turn off and on again.
+  ///  TODO(processors rework): a dedicated chain, the target following the state of the sound in IDLE.
+static constexpr CbRunlevelCfg kResumeRunlevelCfg {
+    .high  = RunLevel::STARTING,    ///< KEY_BTN pressed in IDLE → write STARTING.
+    .low   = std::nullopt,          ///< Release → no write.
+    .claim = false,                 ///< Last proc — nothing to protect behind.
+    .from  = RunLevel::IDLE,        ///< Only from IDLE: a press while RUNNING changes nothing.
+};
+
 #if defined(HAS_FAILSAFE)
   ///  failsafe_soft — FAILSAFE_SOFT 0→1 → force RUNLEVEL=IDLE + claim.
   ///  Rising edge only (edge-triggered).  Falling edge = manual recovery via KEY.
@@ -95,6 +104,9 @@ static constexpr CbRunlevelCfg kFailsafeSoftRunlevelCfg {
 
   //  runlevel edge-triggered state — prevValue initialised to 0 (no prior lever state).
 static CbRunlevelOnceState gRunlevelOnceState {};
+
+  //  resume edge-triggered state — the press of KEY_BTN.
+static CbRunlevelOnceState gResumeOnceState {};
 
 #if defined(HAS_FAILSAFE)
   //  failsafe_soft edge-triggered state — separate instance (one per proc).
@@ -154,6 +166,13 @@ static CbProc kRunlevelProcs[] = {
       .fn    = cb_runlevel_once_fn,
       .cfg   = &kRunlevelCfg,
       .state = &gRunlevelOnceState,
+    },
+      // 3. resume — EDGE-TRIGGERED: KEY_BTN pressed while IDLE → STARTING (KEY_ACTIVE already 1 after a soft fault).
+    { .name  = "resume",
+      .inCh  = DigitalComBusID::KEY_BTN,
+      .fn    = cb_runlevel_once_fn,
+      .cfg   = &kResumeRunlevelCfg,
+      .state = &gResumeOnceState,
     },
 #endif
 };

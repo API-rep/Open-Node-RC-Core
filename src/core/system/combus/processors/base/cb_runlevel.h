@@ -27,6 +27,7 @@
  *
  *   Behaviour (shared by both variants, applied only when the variant decides
  *   to act):
+ *     - cfg->from set AND value != cfg->from        → no write, no claim
  *     - lever == true  AND cfg->high.has_value()  → value = cfg->high.value()
  *     - lever == false AND cfg->low.has_value()   → value = cfg->low.value()
  *     - if cfg->claim == true AND a write occurred → claimed = true
@@ -64,6 +65,7 @@ struct CbRunlevelCfg {
 	std::optional<RunLevel> high;   ///< Value to write when lever == true.  nullopt = no write.
 	std::optional<RunLevel> low;    ///< Value to write when lever == false. nullopt = no write.
 	bool                     claim; ///< Claim the chain when a write actually occurred.
+	std::optional<RunLevel> from = std::nullopt;   ///< Acts only while the run level is this one.  nullopt = any.
 };
 
 /**
