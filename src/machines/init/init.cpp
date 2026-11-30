@@ -88,23 +88,23 @@ void machine_init() {
   //   Default runlevel (DEF_RUNLEVEL = RunLevel::IDLE) is already applied
   //   above at step 5 — independent of this flag, runs at every boot.
   //
-  //   Implementation: non-blocking.  The dashboard FreeRTOS task is started
-  //   FIRST (step 7) so the suspend flag has an active owner.  Setting
-  //   s_suspended = true (step 7b) before the task is created would have
-  //   no effect — the task never observes it.  The application loop
-  //   continues normally during the pause; only dashboard output is gated.
-  //   No `goto`, no busy-loop on Serial.
+  //   Implementation: non-blocking.  The dashboard is suspended BEFORE its
+  //   FreeRTOS task starts (dashboard_setup() at step 6 has already reset the
+  //   flag): started first, the task on Core 0 drew one frame while Core 1
+  //   was still writing the log line, a ghost frame above the boot log.  The
+  //   application loop continues normally during the pause; only dashboard
+  //   output is gated.  No `goto`, no busy-loop on Serial.
   //
   //   Resuming is identical to the in-session suspend (Q key): any serial
   //   byte resumes the dashboard, no specific key required.
   if constexpr (PauseAfterInit) {
-      // 7a. Spawn the FreeRTOS task on Core 0 (priority 1, 16 KB stack).
-    dashboard_start_task();
-      // 7b. Mark the dashboard as suspended and print the resume prompt.
-      //     The task is now running and will sit in dashboard_update()'s
-      //     s_suspended branch, consuming one character to resume.
+      // 7a. Mark the dashboard as suspended and print the resume prompt.
     sys_log_info("[SYSTEM] Boot log complete — dashboard suspended, press any key to start.\n");
     dashboard_suspend_for_input("[DASH] Boot paused — press any key to start dashboard.");
+      // 7b. Spawn the FreeRTOS task on Core 0 (priority 1, 16 KB stack): it
+      //     sits in dashboard_update()'s s_suspended branch, consuming one
+      //     character to resume.
+    dashboard_start_task();
   } else {
       // Release build: start the task immediately (no boot pause).
     dashboard_start_task();
