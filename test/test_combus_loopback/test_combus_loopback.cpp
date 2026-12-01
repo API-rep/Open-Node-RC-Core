@@ -784,7 +784,10 @@ static void test_md5_arrays_are_distinct(void) {
  * the MD5 pointer, so the link needs a non-null transport. It is never called:
  * these links have neither TX nor RX configuration.
  */
-static ComPort s_unusedPort = { nullptr, nullptr, nullptr, nullptr, "test_unused" };
+static void unusedWrite(void*, const uint8_t*, size_t) {}   // never called: a whole port for combus_link_build()
+static int  unusedRead(void*)      { return -1; }
+static int  unusedAvailable(void*) { return 0; }
+static ComPort s_unusedPort = { nullptr, unusedWrite, unusedRead, unusedAvailable, "test_unused" };
 
 /** combus_link_start() with BASE layer must resolve to kCombusBaseComBusMd5. */
 static void test_md5_resolution_base(void) {
@@ -1942,6 +1945,16 @@ static void test_access_undefined_writer_refused(void) {
                              "a BASE writer refused: the test cannot bite");
 }
 
+/** A port without its functions is refused when the link is built (review 02, BUG09). */
+static void test_link_port_without_functions_refused(void) {
+    static ComPort emptyPort = { nullptr, nullptr, nullptr, nullptr, "test_empty" };
+    ComLinkRuntime rt;
+    ComBusLink     link;
+    const ComDevMap map = { &kHealthDev, &s_testPort, LinkEnd::TX_RX };
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_build(map, &emptyPort, rt, link), "a port without read, write, available accepted");
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_build(map, s_port, rt, link), "a whole port refused: the test cannot bite");
+}
+
 /** P4 removed: an active FAILSAFE does not drop the contract. */
 static void test_contract_failsafe_keeps_contract(void) {
     startHealthLink(LinkEnd::TX_RX, kHealthDev);
@@ -2791,6 +2804,7 @@ void setup() {
     RUN_TEST(test_rx_false_sof_larger_than_the_link_dropped_at_once);
     RUN_TEST(test_access_logical_value_bounded_without_overflow);
     RUN_TEST(test_access_undefined_writer_refused);
+    RUN_TEST(test_link_port_without_functions_refused);
     RUN_TEST(test_contract_failsafe_keeps_contract);
 
     // --- Group O: next / legacy mode ---

@@ -339,8 +339,15 @@ bool combus_link_build( const ComDevMap& map,
                         ComLinkRuntime&  runtime,
                         ComBusLink&      link )
 {
-		// 1. Validate
+		// 1. Validate: the description, then a port with the functions this end uses
 	if (!port || !combus_link_check(map)) { return false; }
+
+	if ((endTransmits(map.end) && !port->write)
+	    || (endReceives(map.end) && (!port->readByte || !port->available))) {
+		sys_log_err("[COMBUS_LINKS] link '%s': port '%s' misses a function this end uses\n",
+		            map.dev->name, port->name ? port->name : "?");
+		return false;
+	}
 
 		// 2. Frame size
 	const ComPeerLink* peer = map.dev->peer;

@@ -91,7 +91,7 @@ void combus_tx_init( uint8_t        linkIdx,
 {
 		// 1. Guards
 	if (!s_txStates || linkIdx >= s_capacity) { return; }
-	if (!port || txHz == 0u) { return; }
+	if (!port || !port->write || txHz == 0u) { return; }
 
 	CombusTxState& st = s_txStates[linkIdx];
 

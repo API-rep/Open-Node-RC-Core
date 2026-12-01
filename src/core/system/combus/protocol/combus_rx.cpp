@@ -436,7 +436,7 @@ void combus_rx_init( uint8_t        linkIdx,
 {
 		// 1. Guards
 	if (!s_rxStates || linkIdx >= s_capacity) { return; }
-	if (!port || !analogBuf || !digitalBuf) { return; }
+	if (!port || !port->readByte || !port->available || !analogBuf || !digitalBuf) { return; }
 
 	CombusRxState& st = s_rxStates[linkIdx];
 
