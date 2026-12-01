@@ -310,6 +310,7 @@ static uint8_t decodeDataFrame( CombusRxState& st )
 	st.snapValid    = true;
 	st.lastRxMs     = millis();
 	st.everReceived = true;
+	++st.appliedCount;
 
 		// Set the proof that data flows: the watch of the silence starts here
 	if (st.handshakeCtx) { st.handshakeCtx->dataSinceStable = true; }
@@ -615,6 +616,15 @@ bool combus_rx_apply_snapshot( uint8_t linkIdx, ComBus& bus, ChanLayer caller )
 	writeSnapshot(st, bus, caller);
 
 	return true;
+}
+
+
+	/// The count only grows: the caller compares two readings.
+uint16_t combus_rx_applied_count( uint8_t linkIdx )
+{
+	if (!s_rxStates || linkIdx >= s_capacity) { return 0u; }
+
+	return s_rxStates[linkIdx].appliedCount;
 }
 
 

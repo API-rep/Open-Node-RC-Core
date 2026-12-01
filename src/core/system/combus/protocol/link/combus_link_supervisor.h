@@ -46,7 +46,7 @@ struct ComLinkWatch {
 	uint32_t startupGraceMs = 0u;      ///< link between boards: wait for a first frame before it counts as lost (ms)
 	uint32_t watchStartMs   = 0u;      ///< start of the grace: set when the watch starts, and at the hitch
 	bool     reportedLost   = false;   ///< last loss state logged
-	bool     wasAlive       = false;   ///< alive at the last update, to catch the loss
+	uint16_t takenBackAt    = 0u;      ///< applied count of the link at its last safe values
 };
 
 

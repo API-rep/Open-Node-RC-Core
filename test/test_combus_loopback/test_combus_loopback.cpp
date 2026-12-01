@@ -1718,6 +1718,46 @@ static void test_contract_row10_rx_only_end(void) {
     TEST_ASSERT_NOT_NULL(combus_rx_snapshot(kLinkIdx));
 }
 
+static constexpr ComProtocolCfg kSlowRxProtocol = { 115200u, 50u, 1000u, 200u };   ///< 1 s timeout: the frames below fit one pass
+static constexpr ComDev kSlowRxOnlyDev = {        ///< one-way intra-node link, wired RX here
+    "test_slow_rx_only", LinkScope::INTRA_NODE, LinkType::UNIDIRECTIONAL,
+    &kSlowRxProtocol, LinkActivation::ALWAYS, nullptr
+};
+
+/**
+ * Row 3c: in one pass of the reception, a request makes the contract STABLE, a data frame
+ * is applied, then a refused request drops the contract.  The supervisor never saw the
+ * link alive: the value applied still gets back its safe value (review F02).
+ */
+static void test_loss_row3c_applied_then_dropped_in_one_pass(void) {
+    startHealthLink(LinkEnd::RX, kSlowRxOnlyDev);
+    const uint16_t safe  = rxTargetBus.analogBus[kThrottleIdx].safe;
+    const uint16_t value = (uint16_t)(safe ^ 0x0F0Fu);
+    pumpRx();
+
+    sendForgedHandshake(false, true, combus::wire::kProjectVersionMajor, combus::wire::kProjectVersionMinor);
+
+    for (uint8_t i = 0u; i < kNAnalog; ++i)  { peerAnalog[i]  = AnalogComBusArray[i]; }
+    for (uint8_t i = 0u; i < kNDigital; ++i) { peerDigital[i] = DigitalComBusArray[i]; }
+    peerBus.analogBusMaxVal           = txComBus.analogBusMaxVal;
+    peerAnalog[kThrottleIdx].value    = value;
+    const ComBusFrameCfg sysCfg = {
+        static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT),
+        static_cast<uint8_t>(DigitalComBusSystemID::CH_COUNT)
+    };
+    uint8_t buf[CombusRxBufSize];
+    const uint8_t len = combus_frame_encode(sysCfg, buf, &peerBus, 7u, sysCfg.nAnalog, sysCfg.nDigital);
+    s_port->write(s_port->ctx, buf, len);
+    delay(kRxPollMs);
+
+    sendForgedHandshake(false, false, combus::wire::kProjectVersionMajor, combus::wire::kProjectVersionMinor);
+
+    com_rx_update(rxTargetBus);                                     // one pass: STABLE, applied, UNKNOWN, then the supervisor
+    TEST_ASSERT_FALSE(isStable());
+    TEST_ASSERT_TRUE_MESSAGE(combus_rx_age_ms(kLinkIdx) != UINT32_MAX, "the data frame was not applied: the test cannot bite");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(safe, rxTargetBus.analogBus[kThrottleIdx].value, "a value applied, then dropped before the supervisor saw it, stays");
+}
+
 /** Row 11: a transmit-only end sends its data at once and a request every period. */
 static void test_contract_row11_tx_only_end(void) {
     startHealthLink(LinkEnd::TX, kTestDevUni);
@@ -2395,6 +2435,7 @@ void setup() {
     RUN_TEST(test_contract_row13_alive_again_at_the_first_frame);
     RUN_TEST(test_contract_row9_no_ack_means_lost);
     RUN_TEST(test_contract_row10_rx_only_end);
+    RUN_TEST(test_loss_row3c_applied_then_dropped_in_one_pass);
     RUN_TEST(test_contract_row11_tx_only_end);
     RUN_TEST(test_contract_row12_no_reply_to_ack);
     RUN_TEST(test_contract_failsafe_keeps_contract);

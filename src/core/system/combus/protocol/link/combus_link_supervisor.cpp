@@ -142,7 +142,7 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
 			// 1. Fresh state
 		runtime[i].watch.watchStartMs = now;
 		runtime[i].watch.reportedLost = false;
-		runtime[i].watch.wasAlive     = false;
+		runtime[i].watch.takenBackAt  = combus_rx_applied_count(i);
 		runtime[i].coupling.coupled   = false;
 		runtime[i].coupling.pairing   = {};
 
@@ -164,10 +164,12 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
  * @details First the passive couplers.  Then, for each link, in order:
  *   1. Coupling: step the pairing, write the contributors.  An unhitched link stops here.
  *   2. A link that only transmits has nothing to watch.
- *   3. A link that stops being alive: safe values, through its table or, without one,
- *      on the channels it brings, so that a relaying node passes on the safe value as it
- *      is.  Not a command source: it writes no bus, the source manager takes its inputs
- *      back.
+ *   3. A link not alive that applied a frame since its last safe values: safe values,
+ *      through its table or, without one, on the channels it brings, so that a relaying
+ *      node passes on the safe value as it is.  The count of the frames applied, not the
+ *      last state seen: a frame applied then dropped within one pass of the reception is
+ *      taken back too.  Not a command source: it writes no bus, the source manager takes
+ *      its inputs back.
  *   4. Log the loss and the recovery, once per change.
  *   Last, the contributors of the loss, by scope, written on every cycle.  On a board
  *   that runs the source manager (a source module: HAS_REMOTE_NODE, HAS_REMOTE_PS4),
@@ -196,16 +198,18 @@ void combus_link_supervisor_update( ComBus& bus )
 			// 3. Safe values on the loss
 		const bool alive = (combus_link_state(i) == ComLinkState::ALIVE);
 
-		if (rt.watch.wasAlive && !alive && !rt.dev->source) {
+		const uint16_t applied = combus_rx_applied_count(i);
+
+		if (!alive && applied != rt.watch.takenBackAt && !rt.dev->source) {
 				// Through its table, or the channels it brings without one
 			if (rt.dev->peer) { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
 			else              { takeBackReceived(rt.dev->scope, bus); }
 
+			rt.watch.takenBackAt = applied;
+
 			sys_log_warn("[COMBUS_LINKS] link '%s': received channels back to their safe value\n",
 			             rt.dev->name ? rt.dev->name : "?");
 		}
-
-		rt.watch.wasAlive = alive;
 
 			// 4. Log the changes
 		const bool lost = lostAfterGrace(i);
