@@ -1238,6 +1238,24 @@ static void test_pair_row21_socket_ignores_an_old_request(void) {
 }
 
 
+    // --- Review 04: coupling and pairing ---
+
+/** A trailer without identity (no MAC read) never pairs: its answers are ignored (review 04, BUG01). */
+static void test_pair_row23_no_identity_never_pairs(void) {
+    startCoupledLink();
+    hitch(true);
+    const NodeAddr none = {};                                       // type NONE, bytes at 0
+    TEST_ASSERT_TRUE_MESSAGE(answerRequests(1500u, &kTrailerA, kAllRounds) == PairingState::COUPLED,
+                             "a trailer with its identity did not pair: the test cannot bite");
+    hitch(false);
+    runLinks(50u);
+
+    hitch(true);
+    TEST_ASSERT_FALSE_MESSAGE(answerRequests(1500u, &none, kAllRounds) == PairingState::COUPLED,
+                              "a trailer without identity paired");
+}
+
+
 // =============================================================================
 // CHAIN OF THE COUPLER
 //
@@ -1969,6 +1987,7 @@ void setup() {
     RUN_TEST(test_pair_row20_socket_hears_a_socket);
     RUN_TEST(test_pair_row21_socket_ignores_an_old_request);
     RUN_TEST(test_pair_row22_socket_sends_one_request_back);
+    RUN_TEST(test_pair_row23_no_identity_never_pairs);
 
     RUN_TEST(test_chain_row1_press_latches_at_once);
     RUN_TEST(test_chain_row3_remote_loss_keeps_the_command);

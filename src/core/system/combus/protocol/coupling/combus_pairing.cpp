@@ -571,8 +571,10 @@ void combus_pairing_on_frame( ComLinkPairing&      p,
 		if (p.foreignFrames < 0xFFFFu) { p.foreignFrames++; }
 	}
 
-		// 2. Frames of a pairing only
-	if (p.state != PairingState::PAIRING) { return; }
+		// 2. Frames of a pairing only, from a node with an identity: two nodes without one
+		//    would read as one
+	if (p.state != PairingState::PAIRING)       { return; }
+	if (frame.addr.type == LinkAddrType::NONE) { return; }
 	if (frame.round == 0u || frame.round > kCouplingRounds) { return; }
 
 	const uint8_t bit = (uint8_t)(1u << (frame.round - 1u));
