@@ -545,6 +545,10 @@ void test_m5_the_checks_of_a_table( void )
 		// An input written twice
 	TEST_ASSERT_FALSE(remote_map_apply(ram, kBadMap, kAllInputs));
 
+		// Rows announced, none given (review 05, BUG04): refused, never read
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "no_rows", { nullptr, 1u }, { nullptr, 0u } }, kAllInputs));
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "no_rows", { nullptr, 0u }, { nullptr, 1u } }, kAllInputs));
+
 		// A channel that is not an input (an output of the machine)
 	static const RemoteDigitalRoute notInput[] = {
 		{ DigitalComBusID::PS4_CIRCLE, DigitalComBusID::NODE_LINK_FAIL, false },

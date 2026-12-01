@@ -133,7 +133,8 @@ static bool digitalRowsOk( const RemoteMapTable& table, const RemoteInputs& inpu
  * @brief Single door. Checks the whole table first, then copies it at once.
  *
  * @details In order:
- *   1. The size: a table longer than the RAM is refused before any row is read.
+ *   1. The size: a table longer than the RAM, or rows announced and not given, is
+ *      refused before any row is read.
  *   2. The rows, analog then digital (bounds, targets, duplicates).
  *   3. Only then the copy: a refused table never leaves half a table in RAM.
  */
@@ -147,6 +148,12 @@ bool remote_map_apply( RemoteMapRam& ram, const RemoteMapTable& table, const Rem
 		sys_log_err("[REMOTE_MAP] table '%s': %u analog and %u digital rows, %u and %u at most\n", name,
 		            (unsigned)table.analog.count, (unsigned)table.digital.count,
 		            (unsigned)kRemoteMapMaxAnalog, (unsigned)kRemoteMapMaxDigital);
+		return false;
+	}
+
+		// Check for rows announced and not given
+	if ((table.analog.count > 0u && !table.analog.rows) || (table.digital.count > 0u && !table.digital.rows)) {
+		sys_log_err("[REMOTE_MAP] table '%s': rows announced and not given\n", name);
 		return false;
 	}
 
