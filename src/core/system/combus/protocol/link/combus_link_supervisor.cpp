@@ -77,15 +77,17 @@ static bool lostAfterGrace( uint8_t linkIdx )
  *   link includes Downlink (combus_frame_apply()): between boards, the direction inside
  *   the node; to another node, the direction between nodes.  The same channels get back
  *   their declared safe value, with the identity of the link.  A both_or channel is left
- *   out: a frame never writes it.  On a board with several links of the same scope, the
- *   channels of all of them are taken back: a link still alive writes its own again with
- *   its next frame.
+ *   out: a frame never writes it.  A direction says that this board receives a channel,
+ *   not from which link: on a board with several links of the same scope, the other links
+ *   still alive then apply their last frame again, at once, through their table if they
+ *   have one, so that only what the lost link brought keeps its safe value.
  *
- * @param scope  Scope of the link lost.
- * @param bus    ComBus written.
+ * @param lostIdx  Index of the link lost.
+ * @param scope    Scope of the link lost.
+ * @param bus      ComBus written.
  */
 
-static void takeBackReceived( LinkScope scope, ComBus& bus )
+static void takeBackReceived( uint8_t lostIdx, LinkScope scope, ComBus& bus )
 {
 	const bool      interNode = (scope == LinkScope::INTER_NODE);
 	const ChanLayer caller    = interNode ? ChanLayer::BASE : ChanLayer::SYSTEM;
@@ -109,6 +111,16 @@ static void takeBackReceived( LinkScope scope, ComBus& bus )
 		if (!receives(bus.digitalBus[id].flow) || bus.digitalBus[id].bothOr.enabled) { continue; }
 
 		combus_link_set_digital(bus, static_cast<DigitalComBusID>(id), bus.digitalBus[id].safe, caller);
+	}
+
+		// Each other link of this scope, alive: its last frame again, through its table if any
+	for (uint8_t j = 0u; j < s_watchedCount; ++j) {
+		const ComLinkRuntime& other = s_watched[j];
+
+		if (j == lostIdx || !other.watch.receives || other.dev->scope != scope || other.dev->source) { continue; }
+		if (combus_link_state(j) != ComLinkState::ALIVE) { continue; }
+
+		combus_rx_apply_snapshot(j, bus, caller);
 	}
 }
 
@@ -201,7 +213,7 @@ void combus_link_supervisor_update( ComBus& bus )
 		if (!alive && !rt.dev->source && combus_rx_take_applied(i)) {
 				// Through its table, or the channels it brings without one
 			if (rt.dev->peer) { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
-			else              { takeBackReceived(rt.dev->scope, bus); }
+			else              { takeBackReceived(i, rt.dev->scope, bus); }
 
 			sys_log_warn("[COMBUS_LINKS] link '%s': received channels back to their safe value\n",
 			             rt.dev->name ? rt.dev->name : "?");

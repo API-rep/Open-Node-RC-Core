@@ -185,7 +185,7 @@ static uint8_t encodeBuf[255u];
 // --- Per-link state pools (caller-owned, registered once at boot) ---
 static UartCtx       s_uartPool[1];
 static CombusTxState s_txStates[1];
-static CombusRxState s_rxStates[1];
+static CombusRxState s_rxStates[2];   ///< two: group R runs two links
 static constexpr uint8_t kLinkIdx = 0u;
 static ComPort*          s_port   = nullptr;   ///< loopback transport, shared by Groups B and H
 
@@ -357,7 +357,7 @@ static void test_loopback_init(void) {
 
     // Register the per-link state pools (caller-owned, registered once at boot).
     combus_tx_register_pool(s_txStates, 1);
-    combus_rx_register_pool(s_rxStates, 1);
+    combus_rx_register_pool(s_rxStates, 2);
 
     // combus_tx_init() takes a ChanLayer parameter.  Use BASE for
     // the loopback test (matches the machine env default): the frames
@@ -2383,6 +2383,220 @@ static void test_ring_handshake_consumed_across_the_end(void) {
 }
 
 
+// =============================================================================
+// GROUP R — TWO LINKS BETWEEN BOARDS ON ONE BOARD (review 03, F01)
+//
+// Link 0: the health link on the loopback, answering itself.  Link 1: a receive-
+// only link on a port in memory, which the test fills as another board would.
+// Without a table, a direction says that this board receives a channel, not from
+// which link: the loss of one link must leave what the other brings.
+// Run last: link 1 stays in the RX pool, switched off at the end.
+// =============================================================================
+
+struct MemPort {
+    uint8_t  buf[512];
+    uint16_t head  = 0u;
+    uint16_t count = 0u;
+};
+static MemPort s_mem;
+
+static void memWrite(void* ctx, const uint8_t* data, size_t len) {
+    MemPort& m = *static_cast<MemPort*>(ctx);
+    for (size_t i = 0u; i < len && m.count < sizeof(m.buf); ++i) {
+        m.buf[(m.head + m.count) % sizeof(m.buf)] = data[i];
+        ++m.count;
+    }
+}
+static int memRead(void* ctx) {
+    MemPort& m = *static_cast<MemPort*>(ctx);
+    if (m.count == 0u) { return -1; }
+    const uint8_t b = m.buf[m.head];
+    m.head = (uint16_t)((m.head + 1u) % sizeof(m.buf));
+    --m.count;
+    return b;
+}
+static int memAvailable(void* ctx) { return static_cast<MemPort*>(ctx)->count; }
+
+static ComPort        s_memPort = { &s_mem, memWrite, memRead, memAvailable, "test_mem" };
+static ComLinkRuntime s_twoRuntime[2];
+static ComBusLink     s_twoLink[2];
+
+/** A request of the other board on link 1, with the MD5 that link expects. */
+static void memRequest(void) {
+    uint8_t frame[CombusFrameHandshakeMinLen] = {};
+    const uint8_t payload = sizeof(CombusFrameSof) + sizeof(CombusFrameHeader);
+    frame[0] = CombusFrameSof;
+    for (uint8_t i = 0u; i < 16u; ++i) { frame[payload + i] = s_twoRuntime[1].handshake.expected.stable[i]; }
+    frame[payload + 16u] = combus::wire::kProjectVersionMajor;
+    frame[payload + 17u] = combus::wire::kProjectVersionMinor;
+    frame[payload + 18u] = combus::wire::kProjectVersionDev;
+    combus_frame_crc_put(frame, (uint8_t)(payload + 19u));
+    memWrite(&s_mem, frame, sizeof(frame));
+}
+
+/** A data frame of the other board on link 1: the SYSTEM view, the throttle at `throttle`. */
+static void memData(uint16_t throttle, uint8_t seq) {
+    for (uint8_t i = 0u; i < kNAnalog; ++i)  { peerAnalog[i]  = AnalogComBusArray[i]; }
+    for (uint8_t i = 0u; i < kNDigital; ++i) { peerDigital[i] = DigitalComBusArray[i]; }
+    peerBus.analogBusMaxVal        = txComBus.analogBusMaxVal;
+    peerAnalog[kThrottleIdx].value = throttle;
+    const ComBusFrameCfg sysCfg = {
+        static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT),
+        static_cast<uint8_t>(DigitalComBusSystemID::CH_COUNT)
+    };
+    uint8_t buf[CombusRxBufSize];
+    const uint8_t len = combus_frame_encode(sysCfg, buf, &peerBus, seq, sysCfg.nAnalog, sysCfg.nDigital);
+    memWrite(&s_mem, buf, len);
+}
+
+/**
+ * Row 1: link 0 brings the throttle, then link 1 brings it too and stays alive; link 0
+ * goes silent and is lost.  Its safe values must not take back what link 1 brings: the
+ * throttle stays the value of link 1, on every pass, the pass of the loss included.
+ */
+static void test_two_links_the_loss_of_one_leaves_the_other(void) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_port, "Run test_loopback_init first");
+    resetRxTarget();
+    s_mem = {};
+
+    const ComDevMap mapA = { &kHealthDev, &s_testPort, LinkEnd::TX_RX };
+    const ComDevMap mapB = { &kRxOnlyDev, &s_testPort, LinkEnd::RX };
+    TEST_ASSERT_TRUE(combus_link_build(mapA, s_port,     s_twoRuntime[0], s_twoLink[0]));
+    TEST_ASSERT_TRUE(combus_link_build(mapB, &s_memPort, s_twoRuntime[1], s_twoLink[1]));
+    s_twoLink[0].target = &rxTargetBus;
+    s_twoLink[1].target = &rxTargetBus;
+    combus_link_start(0u, &s_twoLink[0]);
+    combus_link_start(1u, &s_twoLink[1]);
+    combus_link_supervisor_start(s_twoRuntime, 2u);
+
+        // Both contracts STABLE: link 0 answers itself, link 1 takes the request of the other board
+    CombusHandshakeContext* ctxA = &s_twoRuntime[0].handshake;
+    memRequest();
+    for (uint32_t t0 = millis(); !combus_handshake_is_contract_validated(ctxA) && (millis() - t0) < 1500u; ) {
+        combus_handshake_tx_update(ctxA, s_port);
+        delay(10u);
+        combus_rx_update();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(ctxA), "link 0 not established - check TX<->RX jumper");
+    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(&s_twoRuntime[1].handshake), "link 1 not established");
+
+        // Link 0 brings the throttle, then link 1
+    const uint16_t safe  = rxTargetBus.analogBus[kThrottleIdx].safe;
+    const uint16_t fromB = (uint16_t)(safe ^ 0x0F0Fu);
+    txComBus.analogBus[kThrottleIdx].value = (uint16_t)(safe ^ 0x3030u);
+    delay(30u);
+    combus_tx_update(&txComBus);
+    delay(kRxPollMs);
+    memData(fromB, 1u);
+    com_rx_update(rxTargetBus);
+    TEST_ASSERT_TRUE(combus_link_state(0u) == ComLinkState::ALIVE);
+    TEST_ASSERT_TRUE(combus_link_state(1u) == ComLinkState::ALIVE);
+    TEST_ASSERT_EQUAL_UINT16(fromB, rxTargetBus.analogBus[kThrottleIdx].value);
+
+        // Link 0 silent, link 1 goes on: the throttle never leaves the value of link 1
+    uint8_t seq = 2u;
+    bool    lostSeen = false;
+    for (uint32_t t0 = millis(); (millis() - t0) < kHealthProtocol.linkTimeoutMs * 3u; ) {
+        delay(30u);
+        memData(fromB, seq++);
+        com_rx_update(rxTargetBus);
+        TEST_ASSERT_TRUE_MESSAGE(combus_link_state(1u) == ComLinkState::ALIVE, "link 1 lost: the test cannot bite");
+        if (combus_link_state(0u) == ComLinkState::LOST) { lostSeen = true; }
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(fromB, rxTargetBus.analogBus[kThrottleIdx].value,
+                                         "the loss of link 0 took back what link 1 brings");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(lostSeen, "link 0 never lost: the test cannot bite");
+
+        // Leave the pool as the other groups expect it
+    combus_rx_set_mode(1u, CombusRxMode::OFF);
+    combus_link_supervisor_start(nullptr, 0u);
+}
+
+/**
+ * Row 2, mixed: link 0 to another node without a table, link 1 to another node through
+ * a table that brings the same channel.  The loss of link 0 must leave what link 1
+ * brings, through its table (verification 03, F01).
+ */
+static void test_two_links_mixed_the_table_link_is_applied_again(void) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_port, "Run test_loopback_init first");
+    resetRxTarget();
+    s_mem = {};
+
+    static const uint8_t md5[16] = { 0x7Au, 0x62u };
+    static const uint8_t ids[1]  = { kThrottleIdx };
+    static const bool    rx[1]   = { true };
+    static constexpr ComPeerLink table = {
+        "test_mixed", ComLinkRole::SOCKET, { md5, md5 }, { md5, md5 }, { 1u, 1u, ids, rx }, { 0u, 0u, nullptr, nullptr }
+    };
+    static constexpr ComDev kTableRxDev = {
+        "test_table_rx", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &kHealthProtocol, LinkActivation::ALWAYS, nullptr, &table
+    };
+
+    const ComDevMap mapA = { &kInterDev,   &s_testPort, LinkEnd::TX_RX };
+    const ComDevMap mapB = { &kTableRxDev, &s_testPort, LinkEnd::RX };
+    TEST_ASSERT_TRUE(combus_link_build(mapA, s_port,     s_twoRuntime[0], s_twoLink[0]));
+    TEST_ASSERT_TRUE(combus_link_build(mapB, &s_memPort, s_twoRuntime[1], s_twoLink[1]));
+    s_twoLink[0].target = &rxTargetBus;
+    s_twoLink[1].target = &rxTargetBus;
+    combus_link_start(0u, &s_twoLink[0]);
+    combus_link_start(1u, &s_twoLink[1]);
+    combus_link_supervisor_start(s_twoRuntime, 2u);
+
+        // Both contracts STABLE
+    CombusHandshakeContext* ctxA = &s_twoRuntime[0].handshake;
+    memRequest();
+    for (uint32_t t0 = millis(); !combus_handshake_is_contract_validated(ctxA) && (millis() - t0) < 1500u; ) {
+        combus_handshake_tx_update(ctxA, s_port);
+        delay(10u);
+        combus_rx_update();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(ctxA), "link 0 not established - check TX<->RX jumper");
+    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(&s_twoRuntime[1].handshake), "link 1 not established");
+
+        // A frame of the table: one analog position, the throttle
+    const uint16_t safe  = rxTargetBus.analogBus[kThrottleIdx].safe;
+    const uint16_t fromB = (uint16_t)(safe ^ 0x0F0Fu);
+    auto tableData = [fromB](uint8_t seq) {
+        static AnalogComBus  a[1];
+        static DigitalComBus d[1];
+        static ComBus far = { .analogBus = a, .digitalBus = d };
+        a[0].value = fromB;
+        far.analogBusMaxVal = txComBus.analogBusMaxVal;
+        uint8_t buf[CombusRxBufSize];
+        const uint8_t len = combus_frame_encode({ 1u, 0u }, buf, &far, seq, 1u, 0u);
+        memWrite(&s_mem, buf, len);
+    };
+
+    txComBus.analogBus[kThrottleIdx].value = (uint16_t)(safe ^ 0x3030u);
+    delay(30u);
+    combus_tx_update(&txComBus);
+    delay(kRxPollMs);
+    tableData(1u);
+    com_rx_update(rxTargetBus);
+    TEST_ASSERT_TRUE(combus_link_state(0u) == ComLinkState::ALIVE);
+    TEST_ASSERT_TRUE(combus_link_state(1u) == ComLinkState::ALIVE);
+    TEST_ASSERT_EQUAL_UINT16(fromB, rxTargetBus.analogBus[kThrottleIdx].value);
+
+        // Link 0 silent, link 1 goes on
+    uint8_t seq = 2u;
+    bool    lostSeen = false;
+    for (uint32_t t0 = millis(); (millis() - t0) < kHealthProtocol.linkTimeoutMs * 3u; ) {
+        delay(30u);
+        tableData(seq++);
+        com_rx_update(rxTargetBus);
+        TEST_ASSERT_TRUE_MESSAGE(combus_link_state(1u) == ComLinkState::ALIVE, "link 1 lost: the test cannot bite");
+        if (combus_link_state(0u) != ComLinkState::ALIVE) { lostSeen = true; }
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(fromB, rxTargetBus.analogBus[kThrottleIdx].value,
+                                         "the loss of link 0 took back what the table of link 1 brings");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(lostSeen, "link 0 never lost: the test cannot bite");
+
+    combus_rx_set_mode(1u, CombusRxMode::OFF);
+    combus_link_supervisor_start(nullptr, 0u);
+}
+
+
 void setup() {
     delay(2000u);  // let the board stabilize before Unity starts
     UNITY_BEGIN();
@@ -2524,6 +2738,10 @@ void setup() {
     RUN_TEST(test_ring_handshake_inside);
     RUN_TEST(test_ring_handshake_read_across_the_end);
     RUN_TEST(test_ring_handshake_consumed_across_the_end);
+
+    // --- Group R: two links between boards on one board (last: link 1 stays in the pool) ---
+    RUN_TEST(test_two_links_the_loss_of_one_leaves_the_other);
+    RUN_TEST(test_two_links_mixed_the_table_link_is_applied_again);
 
 
     UNITY_END();
