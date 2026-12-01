@@ -267,8 +267,22 @@ uint8_t combus_handshake_tryDecode(
 			// Refresh the ACK window
 		if (isAck) { ctx->lastAckMs = millis(); }
 
-			// Check for a contract already STABLE: nothing else changes
-		if (ctx->contractValidated) { return expectedLen; }
+			// Check for a contract already STABLE: nothing else changes, but the mode of a
+			// receive-only end.  Its sender, never STABLE, never enters next mode: once its
+			// NEXT tries are over, a legacy request says its frames carry the stable channels.
+			// A bidirectional end leaves next mode on the NEXT ACK of another set (8.1): an
+			// ACK of an older legacy request would flip its mode back and forth.
+		if (ctx->contractValidated) {
+				// Leave next mode, logged once
+			if (!ctx->bidirectional && ctx->nextMode) {
+				ctx->nextMode = false;
+
+				sys_log_info("[COMBUS_HANDSHAKE] link '%s' mode stable (the sender announces the stable set)\n",
+				             ctx->name ? ctx->name : "?");
+			}
+
+			return expectedLen;
+		}
 
 			// Set the mode of the contract to come
 		ctx->nextMode = false;

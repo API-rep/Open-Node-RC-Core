@@ -1949,6 +1949,32 @@ static void test_mode_next_request_gets_next_ack(void) {
     TEST_ASSERT_EQUAL_HEX8(kFakeNextMd5[0], hs[0].md5First);
 }
 
+static constexpr ComDev kRxOnlyInterDev = {      ///< one-way link to another node, wired RX here
+    "test_rx_only_inter", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+    &kHealthProtocol, LinkActivation::ALWAYS, nullptr
+};
+
+/**
+ * Row 13: a receive-only end follows the requests of its peer.  A sender alone is never
+ * STABLE, so it never enters next mode: after its NEXT tries, it only sends legacy
+ * requests, and its frames carry the stable channels.  STABLE in next mode on its NEXT
+ * request, the receiving end goes to stable mode on the legacy one, contract kept.
+ */
+static void test_mode_row13_receive_only_follows_a_legacy_request(void) {
+    startHealthLink(LinkEnd::RX, kRxOnlyInterDev);
+    enableCandidates();
+
+    sendForgedHandshake(false, true, combus::wire::kProjectVersionMajor, combus::wire::kProjectVersionMinor, true);
+    pumpRx();                                                       // NEXT request, the same next set
+    TEST_ASSERT_TRUE(isStable());
+    TEST_ASSERT_TRUE(linkCtx()->nextMode);
+
+    sendForgedHandshake(false, true, combus::wire::kProjectVersionMajor, combus::wire::kProjectVersionMinor);
+    pumpRx();                                                       // legacy request: the sender is in stable mode
+    TEST_ASSERT_TRUE(isStable());
+    TEST_ASSERT_FALSE_MESSAGE(linkCtx()->nextMode, "a receive-only end stays in next mode on a legacy request");
+}
+
 /** Row 11: another DEV is only logged. */
 static void test_mode_row11_dev_is_only_logged(void) {
     startHealthLink(LinkEnd::TX_RX, kInterDev);
@@ -2310,6 +2336,7 @@ void setup() {
     RUN_TEST(test_mode_row9_loss_restarts_with_next);
     RUN_TEST(test_mode_next_request_gets_next_ack);
     RUN_TEST(test_mode_row11_dev_is_only_logged);
+    RUN_TEST(test_mode_row13_receive_only_follows_a_legacy_request);
 
     // --- Group P: receive buffers and frame limits ---
     RUN_TEST(test_buffers_sized_to_system_next_set);
