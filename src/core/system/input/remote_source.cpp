@@ -94,8 +94,10 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  * @details In order:
  *   1. Ask each source if it is alive.  Every source is asked, even once a second one
  *      is found: each module keeps its own state up to date.
- *   2. Exactly one alive: its mapper writes the inputs.  None or several: the safe
- *      values, so that nothing moves while the driver has no single source.
+ *   2. Exactly one alive: its mapper writes the inputs.  A new driver starts from the
+ *      safe values: an input its table does not route never keeps the value of the
+ *      previous one.  None or several: the safe values, so that nothing moves while
+ *      the driver has no single source.
  *   3. Log the change of state, or of the source that drives, once.
  *   4. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
@@ -125,8 +127,14 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 	                              : (aliveCount == 1u) ? RemoteSourceState::ONE
 	                                                   : RemoteSourceState::SEVERAL;
 
-		// 2. The source that drives, or the safe values
+		// 2. The source that drives, from the safe values when it is a new one, or the safe values
 	if (state == RemoteSourceState::ONE) {
+		const bool newDriver = !sources.watch.started
+		                    || sources.watch.state != RemoteSourceState::ONE
+		                    || sources.watch.active != active;
+
+		if (newDriver) { takeBackSafeValues(sources.inputs, bus); }
+
 		sources.devs[active].apply(bus, sources.devs[active].ctx);
 	} else {
 		takeBackSafeValues(sources.inputs, bus);

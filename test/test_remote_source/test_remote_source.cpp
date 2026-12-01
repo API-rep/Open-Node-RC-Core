@@ -59,6 +59,7 @@ struct FakeSource {
 	bool     alive    = false;
 	uint16_t throttle = 0u;
 	bool     horn     = false;
+	bool     routesThrottle = true;   ///< false: its table has no row for the throttle
 	uint16_t polls    = 0u;
 	uint16_t applies  = 0u;
 };
@@ -78,8 +79,10 @@ static void fakeApply( ComBus& bus, void* ctx )
 	FakeSource* f = static_cast<FakeSource*>(ctx);
 	++f->applies;
 
-	TEST_ASSERT_TRUE_MESSAGE(combus_set_raw_analog(bus, AnalogComBusID::THROTTLE_STICK, f->throttle),
-	                         "the mapper of a source cannot write a BOARD input");
+	if (f->routesThrottle) {
+		TEST_ASSERT_TRUE_MESSAGE(combus_set_raw_analog(bus, AnalogComBusID::THROTTLE_STICK, f->throttle),
+		                         "the mapper of a source cannot write a BOARD input");
+	}
 	TEST_ASSERT_TRUE(combus_set_digital(bus, DigitalComBusID::HORN_BTN, f->horn));
 }
 
@@ -246,6 +249,26 @@ void test_row5b_one_of_two_leaves_the_other_drives( void )
 	TEST_ASSERT_EQUAL_UINT8(1u, s_sources.watch.active);
 	TEST_ASSERT_EQUAL_UINT16(12000u, analog(AnalogComBusID::THROTTLE_STICK));
 	TEST_ASSERT_FALSE(nodeLinkFail());
+}
+
+
+	/** Row 5c: A drives, then B alone in the same cycle; B routes no throttle: the throttle of A
+	 *  must not stay, it gets back its safe value (review 05, BUG02). */
+void test_row5c_a_new_driver_starts_from_the_safe_values( void )
+{
+	s_a.alive = true;
+	cycle();
+	TEST_ASSERT_EQUAL_UINT16(50000u, analog(AnalogComBusID::THROTTLE_STICK));
+
+	s_a.alive          = false;
+	s_b.alive          = true;
+	s_b.routesThrottle = false;
+	cycle();
+
+	TEST_ASSERT_EQUAL_UINT8(1u, s_sources.watch.active);
+	TEST_ASSERT_FALSE(nodeLinkFail());
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(CbusNeutral, analog(AnalogComBusID::THROTTLE_STICK),
+	                                 "the throttle of the previous source stayed");
 }
 
 
@@ -682,6 +705,7 @@ void setup()
 	RUN_TEST(test_row4_two_sources_alive_block_the_driving);
 	RUN_TEST(test_row5_return_the_source_drives_again);
 	RUN_TEST(test_row5b_one_of_two_leaves_the_other_drives);
+	RUN_TEST(test_row5c_a_new_driver_starts_from_the_safe_values);
 	RUN_TEST(test_row6_no_source_declared_is_a_loss);
 	RUN_TEST(test_row6b_too_many_sources_is_a_loss);
 	RUN_TEST(test_row7_a_lost_link_to_another_node_counts);
