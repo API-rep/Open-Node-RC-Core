@@ -179,10 +179,13 @@ TriggerStep stepTrigger( ComLinkPairing& p, const CouplingDev& dev, bool trigger
 {
 		// 1. Raw change
 	if (trigger != p.rawTrigger) {
+			// Check for the first contact of a run: a rise after a drop of engageMs at
+			// least.  A bounce keeps the first one: both ends see the first contact at the
+			// same moment, the end of the bounces depends on each sensor
+		if (trigger && !p.engaged && (now - p.rawChangeMs) >= dev.engageMs) { p.t0Ms = now; }
+
 		p.rawTrigger  = trigger;
 		p.rawChangeMs = now;
-
-		if (trigger && !p.engaged) { p.t0Ms = now; }
 
 			// Check for a glitch that is over
 		if (trigger && p.glitch) {

@@ -97,7 +97,7 @@ struct ComLinkPairing {
 	uint32_t     rawChangeMs   = 0u;      ///< millis() at the last change of rawTrigger
 	bool         engaged       = false;   ///< debounced trigger
 	bool         glitch        = false;   ///< dropped while engaged, not yet for releaseMs
-	uint32_t     t0Ms          = 0u;      ///< raw rising edge of the trigger: origin of the age of the hitch
+	uint32_t     t0Ms          = 0u;      ///< first contact of the run of the trigger (bounces kept out): origin of the age of the hitch
 
 		// Rounds
 	uint8_t      round         = 0u;      ///< socket: last request sent

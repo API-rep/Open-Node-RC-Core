@@ -1265,6 +1265,37 @@ static void test_pair_row24_saturated_ages_never_agree(void) {
                               "two saturated ages agreed");
 }
 
+static constexpr CouplingDev kBouncyHitch = {                       // a debounce long enough for a bounce
+    "test_bouncy", DigitalComBusID::TEST_HITCHED, DigitalComBusID::TEST_HITCH_LINK_FAIL, 50u, 100u, 300u
+};
+static constexpr ComDev kBouncyTrailerDev = {
+    "test_trailer_bouncy", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+    &kProto, LinkActivation::ON_COUPLING, &kBouncyHitch, &kLink
+};
+
+/**
+ * The trigger of the tractor bounces for 70 ms after its first contact, the trailer's
+ * does not: the age of the hitch counts from the first contact of the run, on both ends,
+ * and the pairing succeeds (review 04, BUG04).
+ */
+static void test_pair_row25_age_from_the_first_contact(void) {
+    resetBus();
+    const ComDevMap map = { &kBouncyTrailerDev, &s_portCfg, LinkEnd::TX_RX };
+    TEST_ASSERT_TRUE(combus_link_build(map, s_port, s_runtime, s_link));
+    s_link.target = &bus;
+    combus_link_start(kLinkIdx, &s_link);
+    combus_link_supervisor_start(&s_runtime, 1u);
+    while (s_port->available(s_port->ctx) > 0) { s_port->readByte(s_port->ctx); }
+
+    hitch(true);                                                    // first contact: the age of the trailer counts from here
+    runLinks(10u);
+    bus.digitalBus[kHitched].value = false;                         // bounce: back within engageMs
+    runLinks(60u);
+    bus.digitalBus[kHitched].value = true;
+    TEST_ASSERT_TRUE_MESSAGE(answerRequests(2500u, &kTrailerA, kAllRounds) == PairingState::COUPLED,
+                             "a bounce of the trigger shifted the age of the hitch");
+}
+
 
 // =============================================================================
 // CHAIN OF THE COUPLER
@@ -1999,6 +2030,7 @@ void setup() {
     RUN_TEST(test_pair_row22_socket_sends_one_request_back);
     RUN_TEST(test_pair_row23_no_identity_never_pairs);
     RUN_TEST(test_pair_row24_saturated_ages_never_agree);
+    RUN_TEST(test_pair_row25_age_from_the_first_contact);
 
     RUN_TEST(test_chain_row1_press_latches_at_once);
     RUN_TEST(test_chain_row3_remote_loss_keeps_the_command);
