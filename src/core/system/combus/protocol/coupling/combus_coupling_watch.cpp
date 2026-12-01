@@ -78,13 +78,12 @@ void combus_coupling_follow( ComLinkRuntime& rt, uint8_t linkIdx, ComBus& bus )
 	}
 
 		// Check for a frame applied since the last safe values: its received values are no longer valid
-	const uint16_t applied = combus_rx_applied_count(linkIdx);
+	const bool applied = combus_rx_take_applied(linkIdx);
 
-	if (was == PairingState::COUPLED && applied != rt.watch.takenBackAt && rt.dev->peer) {
+	if (was == PairingState::COUPLED && applied && rt.dev->peer) {
 		combus_link_take_back_safe_values(*rt.dev->peer, bus);
 	}
 
-	rt.watch.takenBackAt  = applied;
 	rt.watch.reportedLost = false;
 
 	combus_tx_set_active(linkIdx, false);

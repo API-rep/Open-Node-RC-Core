@@ -68,7 +68,7 @@ struct CombusRxState {
 	bool        snapValid    = false;    ///< snap holds a frame received under a valid contract
 	uint32_t    lastRxMs     = 0u;       ///< millis() at the last frame accepted
 	bool        everReceived = false;    ///< a frame was accepted since the link started
-	uint16_t    appliedCount = 0u;       ///< data frames applied, counted round: a change says a frame came
+	bool        appliedSinceTakeBack = false;   ///< a data frame was applied since the last safe values of the link
 
 		// Contract of the link, shared with the TX side of the same link
 	CombusHandshakeContext* handshakeCtx = nullptr;
@@ -213,18 +213,20 @@ uint32_t combus_rx_age_ms( uint8_t linkIdx );
 
 
 /**
- * @brief Count of the data frames applied on one link.
+ * @brief Take the mark of a frame applied since the last safe values of one link.
  *
- * @details It only grows, and wraps around: compared with an older reading, a change says
- *   that a frame was applied in between, even one followed by a lost contract in the same
- *   pass, before anyone saw the link alive.
+ * @details Set by each data frame applied, cleared by this call: true says that a frame
+ *   was applied since the previous call, even one followed by a lost contract in the same
+ *   pass, before anyone saw the link alive.  Called by whoever gives the safe values
+ *   back, when it does.
  *
  * @param linkIdx  Slot of this link in the pool.
  *
- * @return The count; 0 if @p linkIdx is out of range.
+ * @return true if a frame was applied since the previous call; false if @p linkIdx is
+ *   out of range.
  */
 
-uint16_t combus_rx_applied_count( uint8_t linkIdx );
+bool combus_rx_take_applied( uint8_t linkIdx );
 
 
 /**

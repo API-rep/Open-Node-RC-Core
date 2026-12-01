@@ -142,7 +142,7 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
 			// 1. Fresh state
 		runtime[i].watch.watchStartMs = now;
 		runtime[i].watch.reportedLost = false;
-		runtime[i].watch.takenBackAt  = combus_rx_applied_count(i);
+		(void)combus_rx_take_applied(i);   // a frame of an earlier start is not this link's
 		runtime[i].coupling.coupled   = false;
 		runtime[i].coupling.pairing   = {};
 
@@ -198,14 +198,10 @@ void combus_link_supervisor_update( ComBus& bus )
 			// 3. Safe values on the loss
 		const bool alive = (combus_link_state(i) == ComLinkState::ALIVE);
 
-		const uint16_t applied = combus_rx_applied_count(i);
-
-		if (!alive && applied != rt.watch.takenBackAt && !rt.dev->source) {
+		if (!alive && !rt.dev->source && combus_rx_take_applied(i)) {
 				// Through its table, or the channels it brings without one
 			if (rt.dev->peer) { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
 			else              { takeBackReceived(rt.dev->scope, bus); }
-
-			rt.watch.takenBackAt = applied;
 
 			sys_log_warn("[COMBUS_LINKS] link '%s': received channels back to their safe value\n",
 			             rt.dev->name ? rt.dev->name : "?");
