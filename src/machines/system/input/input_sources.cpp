@@ -5,6 +5,13 @@
 
 #include "input_sources.h"
 
+	// The module of the remote of the project is not wired on a machine yet (only the
+	// bench wires it): without it, nobody would write NODE_LINK_FAIL, and the machine
+	// would stay IDLE without a word.  TODO(chantier Remote firmware): wire it here.
+#if defined(HAS_REMOTE_NODE)
+#error "HAS_REMOTE_NODE: the module of the remote is not wired on a machine yet (input_sources.cpp)"
+#endif
+
 #if defined(HAS_REMOTE_PS4)
 
 #include <iterator>   // std::size
