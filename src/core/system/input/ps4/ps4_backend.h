@@ -43,8 +43,9 @@ struct Ps4AxisScale {
 	bool    trigger;    ///< analog trigger: rest at min, scaled to [neutral..max]
 };
 
-	/// Sticks of the DualShock: -127..127; triggers: 0..255, a deadband of 5 (idle noise).
-inline constexpr Ps4AxisScale kPs4Stick   = { -127, 127, 0u, false };
+	/// Sticks of the DualShock: -127..127; triggers: 0..255; a deadband of 5 on both, the idle
+	/// noise of the sensor.  The feel (a wider deadband, expo) belongs to the reframer.
+inline constexpr Ps4AxisScale kPs4Stick   = { -127, 127, 5u, false };
 inline constexpr Ps4AxisScale kPs4Trigger = {    0, 255, 5u, true  };
 
 
