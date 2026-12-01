@@ -129,8 +129,9 @@ static ComPort* setupPort( const ComDevMap& map, PinReg* pinReg )
  * @details The full frame of the link at the rate really sent, plus a request and an ACK
  *   of the handshake per period, in bits (10 per byte: start and stop) over the line
  *   rate.  The emission runs on a whole period in ms (1000 / txHz): a txHz that does not
- *   divide 1000 sends faster than declared, 600 Hz as 1000 Hz.  Only an end that
- *   transmits on a UART loads its line.
+ *   divide 1000 sends faster than declared, 600 Hz as 1000 Hz, 333 Hz at 333.3 frames per
+ *   second.  The load is computed on that period, rounded up: never below the real one.
+ *   Only an end that transmits on a UART loads its line.
  */
 
 uint32_t combus_link_load_pct( const ComDevMap& map )
@@ -144,16 +145,20 @@ uint32_t combus_link_load_pct( const ComDevMap& map )
 
 	linkCounts(map, nAnalog, nDigital);
 
-		// Rate really sent: the one of the whole period (a txHz out of 1..1000 is refused by the check)
-	const uint32_t txHz   = map.dev->protocol->txHz;
-	const uint32_t sentHz = (txHz >= 1u && txHz <= 1000u) ? 1000u / (1000u / txHz) : txHz;
+		// Period really sent: a whole number of ms (a txHz out of 1..1000 is refused by the check)
+	const uint32_t txHz     = map.dev->protocol->txHz;
+	const uint32_t periodMs = (txHz >= 1u && txHz <= 1000u) ? 1000u / txHz : 0u;
 
-		// Bytes per second: the data frames, then the handshakes
-	const uint32_t frameLen = CombusFrameHeaderLen + (nDigital + 7u) / 8u + nAnalog * 2u + CombusFrameCrcLen;
-	const uint32_t bytes    = frameLen * sentHz
-	                        + 2u * CombusFrameHandshakeMinLen * 1000u / kCombusHandshakePeriodMs;
+	if (periodMs == 0u) { return 0u; }
 
-	return bytes * 10u * 100u / map.dev->protocol->rate;
+		// Bytes per period: a data frame, and the handshakes of that period
+	const uint64_t frameLen   = CombusFrameHeaderLen + (nDigital + 7u) / 8u + nAnalog * 2u + CombusFrameCrcLen;
+	const uint64_t hsPerSec   = 2u * CombusFrameHandshakeMinLen * 1000u / kCombusHandshakePeriodMs;
+	const uint64_t bitsTimes  = (frameLen * 1000u + hsPerSec * periodMs) * 10u * 100u;   // x periodMs, over a second
+	const uint64_t lineTimes  = (uint64_t)periodMs * map.dev->protocol->rate;
+
+		// Rounded up: a line at 100.1 % reads 101 %
+	return static_cast<uint32_t>((bitsTimes + lineTimes - 1u) / lineTimes);
 }
 
 

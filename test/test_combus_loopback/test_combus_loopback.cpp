@@ -1046,6 +1046,29 @@ static void test_link_load_at_the_rate_sent(void) {
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(at1000, at600, "the load counts the rate declared, not the one sent");
 }
 
+/** 333 Hz leaves every 3 ms, 333.3 frames per second: the load is never below the real one (F07, review 03). */
+static void test_link_load_never_below_the_real_one(void) {
+    static const uint8_t md5[16] = {};
+    static ComProtocolCfg proto = { 115200u, 333u, 250u };
+    static constexpr ComPeerLink empty = {                          // no channel: the frame is its header and CRC
+        "test", ComLinkRole::SOCKET, { md5, md5 }, { md5, md5 }, { 0u, 0u, nullptr, nullptr }, { 0u, 0u, nullptr, nullptr }
+    };
+    static const ComDev dev = {
+        "test_load333", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &proto, LinkActivation::ALWAYS, nullptr, &empty
+    };
+    const ComDevMap tx = { &dev, &s_testPort, LinkEnd::TX_RX };
+
+    const double frameLen = CombusFrameHeaderLen + CombusFrameCrcLen;
+    const double hsPerSec = 2.0 * CombusFrameHandshakeMinLen * 1000.0 / kCombusHandshakePeriodMs;
+    const double realPct  = (frameLen * 1000.0 / 3.0 + hsPerSec) * 10.0 * 100.0 / proto.rate;
+
+    const uint32_t load = combus_link_load_pct(tx);
+    char msg[64];
+    snprintf(msg, sizeof(msg), "load %lu %% below the real %.2f %%", (unsigned long)load, realPct);
+    TEST_ASSERT_TRUE_MESSAGE((double)load >= realPct, msg);
+}
+
 /** A zero line rate is refused (review F08): the load would read 0 %, and the port would open at 0 baud. */
 static void test_link_zero_rate_refused(void) {
     static constexpr ComProtocolCfg zeroRate = { 0u, 50u, 250u };
@@ -2420,6 +2443,7 @@ void setup() {
     RUN_TEST(test_link_load_warned_then_refused);
     RUN_TEST(test_link_timeout_against_period);
     RUN_TEST(test_link_load_at_the_rate_sent);
+    RUN_TEST(test_link_load_never_below_the_real_one);
     RUN_TEST(test_link_zero_rate_refused);
     RUN_TEST(test_link_table_with_a_pointer_missing_refused);
 
