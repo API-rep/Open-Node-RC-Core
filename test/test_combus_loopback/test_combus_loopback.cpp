@@ -1858,6 +1858,44 @@ static void test_contract_handshake_with_counts_refused(void) {
     TEST_ASSERT_TRUE_MESSAGE(isStable(), "the same handshake with counts at 0 refused: the test cannot bite");
 }
 
+// --- Review 02: frame, reception, emission ---
+
+/** A data frame that carries neither the stable nor the whole set of its link is refused (review 02, BUG01). */
+static void test_rx_frame_with_another_set_refused(void) {
+    startHealthLink(LinkEnd::TX_RX, kHealthDev);
+    ensureStable();
+    drainWire();
+
+    uint8_t buf[CombusRxBufSize];
+    const uint8_t len = combus_frame_encode(kCfg, buf, &txComBus, 5u, 0u, 0u);   // no channel at all
+    s_port->write(s_port->ctx, buf, len);
+    delay(kRxPollMs);
+    com_rx_update(rxTargetBus);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(UINT32_MAX, combus_rx_age_ms(kLinkIdx), "an empty frame accepted: it keeps the link alive");
+
+    sendOneFrameAndReceive();                                       // the whole set: accepted
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_state(kLinkIdx) == ComLinkState::ALIVE, "the whole set refused: the test cannot bite");
+}
+
+/** A header that announces more channels than the link carries is dropped at once (review 02, BUG04). */
+static void test_rx_false_sof_larger_than_the_link_dropped_at_once(void) {
+    startHealthLink(LinkEnd::TX_RX, kHealthDev);
+    ensureStable();
+    drainWire();
+    TEST_ASSERT_TRUE_MESSAGE(static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT) < 124u, "the link carries 124 analogs: the test cannot bite");
+
+    const uint8_t falseHeader[] = { CombusFrameSof, 124u, 0u, 1u, 0u };   // 255 bytes announced, more than the link
+    s_port->write(s_port->ctx, falseHeader, sizeof(falseHeader));
+    txComBus.analogBus[kThrottleIdx].value = (uint16_t)(rxTargetBus.analogBus[kThrottleIdx].safe ^ 0x0F0Fu);
+    delay(30u);
+    combus_tx_update(&txComBus);                                    // a valid frame right behind it
+    delay(kRxPollMs);
+    for (uint8_t pass = 0u; pass < 3u; ++pass) { com_rx_update(rxTargetBus); }
+
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(txComBus.analogBus[kThrottleIdx].value, rxTargetBus.analogBus[kThrottleIdx].value,
+                                     "the valid frame behind a false SOF waits for 255 bytes");
+}
+
 /** P4 removed: an active FAILSAFE does not drop the contract. */
 static void test_contract_failsafe_keeps_contract(void) {
     startHealthLink(LinkEnd::TX_RX, kHealthDev);
@@ -2702,6 +2740,8 @@ void setup() {
     RUN_TEST(test_contract_row11_tx_only_end);
     RUN_TEST(test_contract_row12_no_reply_to_ack);
     RUN_TEST(test_contract_handshake_with_counts_refused);
+    RUN_TEST(test_rx_frame_with_another_set_refused);
+    RUN_TEST(test_rx_false_sof_larger_than_the_link_dropped_at_once);
     RUN_TEST(test_contract_failsafe_keeps_contract);
 
     // --- Group O: next / legacy mode ---

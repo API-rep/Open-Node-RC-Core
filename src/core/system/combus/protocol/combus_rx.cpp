@@ -241,7 +241,10 @@ static void applyToBus( CombusRxState& st )
  *
  * @details In order:
  *   1. Header present, then length from the counts it announces.  An impossible
- *      length means a false SOF: one byte is dropped.
+ *      length, more channels than the link carries, or, under a contract, counts that
+ *      are neither the whole set of the link nor its stable set, mean a false SOF or
+ *      an end out of its contract: one byte is dropped, at once, without waiting for
+ *      the bytes announced.
  *   2. Wait for the whole frame.
  *   3. Linear copy: the frame may cross the end of the ring.
  *   4. Decode.  A refused frame costs one byte only, and the search goes on from the
@@ -277,6 +280,30 @@ static uint8_t decodeDataFrame( CombusRxState& st )
 	if (expectedLenW > CombusRxBufSize) {
 		rxBufConsume(st, 1u);
 		return 0u;
+	}
+
+		// Check for more channels than the link carries: a false SOF, refused at once,
+		// before waiting for bytes that may never come
+	if (nAnalog > st.frameCfg.nAnalog || nDigital > st.frameCfg.nDigital) {
+		rxBufConsume(st, 1u);
+		return 0u;
+	}
+
+		// Check, under a contract, for a set of the link: the whole one, or the stable one
+		// of a link between nodes.  The contract says both ends carry it: anything else is
+		// a false SOF, or an end out of its contract, refused before the snapshot.  Without
+		// a contract (the codec alone), frameCfg is only a capacity
+	if (st.handshakeCtx) {
+		const ComPeerLink* peer      = st.handshakeCtx->peer;
+		const uint8_t      stableA   = peer ? peer->analog.stableCount  : combus::wire::kCombusBaseStableAnalogCount;
+		const uint8_t      stableD   = peer ? peer->digital.stableCount : combus::wire::kCombusBaseStableDigitalCount;
+		const bool         wholeSet  = (nAnalog == st.frameCfg.nAnalog && nDigital == st.frameCfg.nDigital);
+		const bool         stableSet = st.handshakeCtx->baseSet && nAnalog == stableA && nDigital == stableD;
+
+		if (!wholeSet && !stableSet) {
+			rxBufConsume(st, 1u);
+			return 0u;
+		}
 	}
 
 		// 2. Wait for the whole frame
