@@ -128,6 +128,7 @@
 #include <core/system/combus/combus_defs.h>
 #include <core/system/combus/protocol/frame/combus_frame_defs.h>
 #include <core/system/combus/combus_access.h>          // combus_set_digital() — generic accessor
+#include <core/system/combus/combus_res.h>             // CbusMaxVal — review 02
 #include <core/system/combus/protocol/link/combus_link_defs.h> // ComBusLink, combus_link_start() — Group E
 #include <core/system/combus/protocol/link/combus_link_setup.h>      // combus_link_check(), combus_link_build() — Group I
 #include <core/system/combus/protocol/link/combus_link_supervisor.h> // combus_link_supervisor_start(), combus_link_state() — Group J
@@ -1915,6 +1916,32 @@ static void test_rx_false_sof_larger_than_the_link_dropped_at_once(void) {
                                      "the valid frame behind a false SOF waits for 255 bytes");
 }
 
+/** combus_set_analog() bounds an extreme logical value without overflowing (review 02, BUG05). */
+static void test_access_logical_value_bounded_without_overflow(void) {
+    AnalogComBus& slot = rxTargetBus.analogBus[kThrottleIdx];
+    const bool zeroAt = slot.zeroAtNeutral;
+    slot.zeroAtNeutral = true;                                      // no channel of this env has its zero at neutral
+
+    combus_set_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, INT32_MAX);
+    const uint16_t high = slot.value;
+    combus_set_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, INT32_MIN);
+    const uint16_t low = slot.value;
+    slot.zeroAtNeutral = zeroAt;
+
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(CbusMaxVal, high, "INT32_MAX did not give the top of the range");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, low, "INT32_MIN did not give the bottom of the range");
+}
+
+/** An UNDEFINED writer never writes, a BASE channel neither (review 02, BUG06). */
+static void test_access_undefined_writer_refused(void) {
+    resetRxTarget();
+    const uint16_t before = rxTargetBus.analogBus[kThrottleIdx].value;
+    TEST_ASSERT_FALSE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, (uint16_t)(before ^ 0x0F0Fu), ChanLayer::UNDEFINED));
+    TEST_ASSERT_EQUAL_UINT16(before, rxTargetBus.analogBus[kThrottleIdx].value);
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, 1234u, ChanLayer::BASE),
+                             "a BASE writer refused: the test cannot bite");
+}
+
 /** P4 removed: an active FAILSAFE does not drop the contract. */
 static void test_contract_failsafe_keeps_contract(void) {
     startHealthLink(LinkEnd::TX_RX, kHealthDev);
@@ -2762,6 +2789,8 @@ void setup() {
     RUN_TEST(test_rx_frame_with_another_set_refused);
     RUN_TEST(test_rx_snapshot_not_applied_without_contract);
     RUN_TEST(test_rx_false_sof_larger_than_the_link_dropped_at_once);
+    RUN_TEST(test_access_logical_value_bounded_without_overflow);
+    RUN_TEST(test_access_undefined_writer_refused);
     RUN_TEST(test_contract_failsafe_keeps_contract);
 
     // --- Group O: next / legacy mode ---

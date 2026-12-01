@@ -21,8 +21,9 @@
  * @brief Layer check. Says whether a writer may write a channel.
  *
  * @details In order:
- *   1. UNDEFINED: nobody, for safety.
- *   2. BASE: every writer.
+ *   1. UNDEFINED: nobody, for safety: neither a channel without a layer, nor a writer
+ *      without one, whatever the channel.
+ *   2. BASE: every writer with a layer.
  *   3. SYSTEM: the boards of this node, writer SYSTEM or BOARD.
  *   4. BOARD: this board only, writer BOARD.
  *
@@ -34,7 +35,7 @@
 
 static inline bool layerOk(ChanLayer slot_layer, ChanLayer caller_layer) {
 		// 1. UNDEFINED
-	if (slot_layer == ChanLayer::UNDEFINED) {
+	if (slot_layer == ChanLayer::UNDEFINED || caller_layer == ChanLayer::UNDEFINED) {
 		return false;
 	}
 
@@ -126,14 +127,15 @@ uint16_t combus_get_raw_analog(const ComBus& bus, AnalogComBusID ch) {
 
 
 	/// Logical to raw: the offset of the logical zero, then the bounds of the raw range.
+	/// The offset is added on 64 bits: an extreme logical value cannot overflow before its bound.
 bool combus_set_analog(ComBus& bus, AnalogComBusID ch, int32_t val) {
 	const auto& slot = bus.analogBus[static_cast<uint8_t>(ch)];
 
-	int32_t raw = slot.zeroAtNeutral ? val + static_cast<int32_t>(CbusNeutral) : val;
+	int64_t raw = slot.zeroAtNeutral ? static_cast<int64_t>(val) + CbusNeutral : static_cast<int64_t>(val);
 
 		// Bound to the raw range
 	if (raw < 0)                                  raw = 0;
-	if (raw > static_cast<int32_t>(CbusMaxVal))   raw = static_cast<int32_t>(CbusMaxVal);
+	if (raw > static_cast<int64_t>(CbusMaxVal))   raw = static_cast<int64_t>(CbusMaxVal);
 
 	return combus_set_raw_analog(bus, ch, static_cast<uint16_t>(raw));
 }
