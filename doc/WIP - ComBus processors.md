@@ -149,9 +149,9 @@ Suite du codage centré `zeroAt` (link rework S3-4 : champ `.cb`, drapeau `Analo
 - **Thème `sound`** à ajouter à `VALID_THEMES` quand les modules son reviendront.
 
 
-### 2.9 Étages d'exécution et chaînes sans état (décidé le 2026-11-23, avec le WIP Local remote)
+### 2.9 Étages d'exécution et chaînes sans état (décidé le 2026-11-23, avec les sources de commandes)
 
-Origine : le recadreur d'une source locale de commandes ([WIP - Local remote](<WIP - Local remote.md>) §6) ne doit tourner que quand la source vient d'être lue. Une chaîne ramassée automatiquement ne doit donc pas tourner à chaque tour de boucle.
+Origine : le recadreur d'une source locale de commandes ([sources de commandes](../src/core/system/input/README.md)) ne doit tourner que quand la source vient d'être lue. Une chaîne ramassée automatiquement ne doit donc pas tourner à chaque tour de boucle.
 
 **Aujourd'hui, une chaîne ne tourne jamais seule** : chaque tableau de chaînes a un seul appelant, qui décide quand il tourne (`main.cpp:57-58` pour `inputChain` et `simChain`, `failsafe.cpp:23`, `failsafe_soft_chain.cpp:93`, `CouplingDev::chain` pour un coupleur).
 
@@ -206,4 +206,4 @@ Les deux flags sont posés sur la carte mère de la Volvo et du nœud d'essai. L
 - Comment se déclare une redéfinition de configuration seule (nom du traitement type, champs remplaçables).
 - Liste des thèmes qui ont des chaînes, et nom de leurs flags ; place de la chaîne du runlevel, aujourd'hui dans les chaînes d'entrée.
 - Fichier mort à nettoyer : `volvo_A60H_bruder/combus/processors/runlevel/runlevel_procs.h` n'est inclus nulle part (remplacé par `input/runlevel_config.h`).
-- Les autres boutons bruts de `inputs/input.cb` (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) : commandes qu'une télécommande pourra envoyer, donc `BASE downlink` comme `KEY_BTN` ? Les sticks bruts restent `SYSTEM` (périphérique local, avant conditionnement). **Tranché le 2026-11-24** ([WIP - Local remote](<WIP - Local remote.md>) §2) : tous les boutons et sticks, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris, deviennent les entrées `BOARD` du type, sous `requires: [HAS_REMOTE]`, sur la carte d'acquisition.
+- Les autres boutons bruts de `inputs/input.cb` (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) : commandes qu'une télécommande pourra envoyer, donc `BASE downlink` comme `KEY_BTN` ? Les sticks bruts restent `SYSTEM` (périphérique local, avant conditionnement). **Tranché le 2026-11-24** ([sources de commandes](../src/core/system/input/README.md)) : tous les boutons et sticks, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris, deviennent les entrées `BOARD` du type, sous `requires: [HAS_REMOTE]`, sur la carte d'acquisition.

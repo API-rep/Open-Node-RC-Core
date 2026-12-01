@@ -1,6 +1,6 @@
 """The channels of the PS4 source (src/core/system/input/ps4/ps4.cb).
 
-Rules (doc/WIP - Local remote.md §7, R3):
+Rules (src/core/system/input/README.md):
   - BOARD, direction none, theme `source`, requires [HAS_REMOTE_PS4]: they
     exist on the board of the module only and never travel;
   - safe value: neutral for an axis (a trigger at rest is the neutral), low for

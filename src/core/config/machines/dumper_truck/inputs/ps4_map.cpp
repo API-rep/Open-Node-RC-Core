@@ -4,7 +4,7 @@
  *
  * @details The rows of the former PS4_dualshock_map.cpp, input by input.  L2 went to
  *   BRAKE_BUS, an output of the machine: it goes to the input BRAKE_STICK now, which the
- *   INPUT_BRAKE chain rescales to BRAKE_BUS (WIP - Local remote §10).
+ *   INPUT_BRAKE chain rescales to BRAKE_BUS.
  *****************************************************************************/
 
 #if defined(HAS_REMOTE_PS4) && defined(MACHINE_TYPE_DUMPER_TRUCK)

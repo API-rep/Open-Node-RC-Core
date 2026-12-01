@@ -7,7 +7,7 @@
  *   HORN_BTN, BOARD inputs of the dumper truck, with the identity of the board.  One
  *   call of remote_sources_update() = one cycle.
  *
- *   Rows (doc/WIP - Local remote.md §9, R2):
+ *   Rows:
  *     1  one source alive: its values reach the inputs, NODE_LINK_FAIL false;
  *     2  the source alive drives, whatever its rank;
  *     3  loss: the inputs back to their safe value, NODE_LINK_FAIL true;

@@ -11,7 +11,7 @@
 # Scope: BOARD, requires: [HAS_REMOTE]
 #   - They exist on the board that acquires the commands only (HAS_REMOTE):
 #     not in the BASE MD5, not in the frames between boards, not in the RAM
-#     of the other boards.  WIP - Local remote §2.
+#     of the other boards.  src/core/system/input/README.md.
 #
 # Wire format:
 #   - analog channels: uint16_t [0..65535], already scaled by the backend of the source.

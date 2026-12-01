@@ -8,7 +8,7 @@
  *   source alive write the inputs of the type, sends them back to their safe value
  *   otherwise, and writes NODE_LINK_FAIL.  A board without a source module has
  *   nothing to run: both calls do nothing.
- *   Design: doc/WIP - Local remote.md §2, §4.
+ *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
 

@@ -164,7 +164,7 @@ The current implementation also hosts CBProc chains used to derive and process m
 
 ### Input Mapping
 
-The inputs of the type (`inputs/input.cb`) and the default table of each command source (`inputs/ps4_map.cpp` for the PS4): from the channels of the source to the inputs. An instance may replace a table whole. These mappings define how commands enter the system while remaining independent from the execution logic. See the [command sources](../../system/input/~README.md).
+The inputs of the type (`inputs/input.cb`) and the default table of each command source (`inputs/ps4_map.cpp` for the PS4): from the channels of the source to the inputs. An instance may replace a table whole. These mappings define how commands enter the system while remaining independent from the execution logic. See the [command sources](../../system/input/README.md).
 
 ### Light
 

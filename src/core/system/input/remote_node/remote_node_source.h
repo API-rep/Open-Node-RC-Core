@@ -13,7 +13,7 @@
  *     safe value, the relayed commands included: the source manager takes back the inputs only.
  *   Plugged into the source manager (remote_source.h) through remote_node_poll() and
  *   remote_node_apply(), with a RemoteNodeSource as context.
- *   Design: doc/WIP - Local remote.md §2, §4.
+ *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
 

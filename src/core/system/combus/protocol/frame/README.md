@@ -53,7 +53,7 @@ Either way, the [handshake](../handshake/README.md) proves that both ends agree:
 - **`combus_frame_decode()`** validates first, and only then writes the snapshot of the link (its last valid frame): a refused frame leaves it untouched. The result stays indexed by place in the row.
 - **`combus_frame_apply()`** writes to the bus only the channels this node receives: with a table, the table says so; without a table, the direction of the channel on this kind of link (`ChanFlow`).
 
-**A command source** is the exception to `combus_frame_apply()`. A machine may take its commands from several sources, such as its remote or a controller plugged into it. If each link's source wrote its frames to the bus, they would overwrite each other's commands. So the link of a command source writes nothing: its frames stay in the snapshot, and [its module](../../../input/~README.md) writes them when allowed by the source manager: only one at a time.
+**A command source** is the exception to `combus_frame_apply()`. A machine may take its commands from several sources, such as its remote or a controller plugged into it. If each link's source wrote its frames to the bus, they would overwrite each other's commands. So the link of a command source writes nothing: its frames stay in the snapshot, and [its module](../../../input/README.md) writes them when allowed by the source manager: only one at a time.
 
 ## Going Further
 

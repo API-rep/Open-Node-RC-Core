@@ -11,7 +11,7 @@
  *   remote_map_apply(): it checks the table, then replaces the one in RAM at once; a
  *   refused table leaves the old one in place.  An input without a row keeps its value
  *   (its safe value, written by the source manager while no source drives).
- *   Design: doc/WIP - Local remote.md §5.
+ *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
 

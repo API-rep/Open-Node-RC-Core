@@ -38,7 +38,7 @@ The hard chain always comes first (see [failsafe_module.md](failsafe_module.md) 
 
 It is a `BOARD` channel (private to the board that carries the source), of the failsafe group, `value: fault`. The chain re-arms it to `true` after reading: its instant value is not the state of the commands, read `FAILSAFE_SOFT`.
 
-A single writer per board: where the base of the sources runs, it writes the contributor and folds in the loss of the other links to another node (`combus_links_lost(INTER_NODE)`); the link of a command source is left to the base. A link never seen counts at once: no startup grace, unlike `BOARD_LINK_FAIL`. See the [command sources](../input/~README.md).
+A single writer per board: where the base of the sources runs, it writes the contributor and folds in the loss of the other links to another node (`combus_links_lost(INTER_NODE)`); the link of a command source is left to the base. A link never seen counts at once: no startup grace, unlike `BOARD_LINK_FAIL`. See the [command sources](../input/README.md).
 
 ---
 

@@ -6,7 +6,7 @@
  *   PS4 source (ps4.cb) to the inputs of the type (input.cb, KEY_BTN, the drive mode
  *   buttons).  An instance replaces it whole by defining ps4_instance_map() in
  *   machines/config/machines/<instance>/inputs/; no fusion.
- *   Design: doc/WIP - Local remote.md §5.1.
+ *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
 

@@ -2,7 +2,7 @@
  * @file  remote_module.h
  * @brief A command source as a module: backend, reframer, mapper.
  *
- * @details The layers of a module (doc/WIP - Local remote.md §4):
+ * @details The layers of a module (src/core/system/input/README.md):
  *   - backend: reads the device, writes the channels of the source (already scaled),
  *     says if the source is connected;
  *   - reframer: a chain of the `source` stage, run right after each read that

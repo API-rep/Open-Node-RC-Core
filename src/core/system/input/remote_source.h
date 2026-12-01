@@ -11,7 +11,7 @@
  *     never drive the machine: the source manager cannot know which one the driver holds.
  *   The loss is NODE_LINK_FAIL, which the source manager writes on a HAS_REMOTE board.  The source manager
  *   holds no state of its own: the caller owns the sources and their watch.
- *   Design: doc/WIP - Local remote.md §2 and §4.
+ *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
 

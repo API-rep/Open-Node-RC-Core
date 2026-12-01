@@ -205,7 +205,7 @@ The board that acquires the commands declares it, then the sources it may read. 
 -D HAS_REMOTE_NODE        ; the remote of the project, through its link
 ```
 
-See the [command sources](../src/core/system/input/~README.md).
+See the [command sources](../src/core/system/input/README.md).
 
 ### Peripheral Selection
 

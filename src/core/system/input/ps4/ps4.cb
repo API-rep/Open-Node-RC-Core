@@ -7,7 +7,7 @@
 #   - a button: true when pressed.
 # The reframer of the source (chain of the `source` stage) overwrites them in
 # place right after a read; the mapper of the module then writes the inputs of
-# the type from them.  Design: doc/WIP - Local remote.md §2, §4, §7.
+# the type from them.  Design: src/core/system/input/README.md.
 #
 # Notes:
 # - BOARD scope: they exist on the board that acquires the commands only, and

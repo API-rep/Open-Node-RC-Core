@@ -1672,7 +1672,7 @@ void test_zero_row7_layer_check_kept(void) {
 
 
 // =============================================================================
-// THE REMOTE LINK, A COMMAND SOURCE (WIP - Local remote, R4)
+// THE REMOTE LINK, A COMMAND SOURCE
 // The link of the tractor with its remote (combus::peer::kRemoteLink, socket):
 //   analog 0: TEST_BRAKE_BUS, digital 0: TEST_COUPLER_BTN (the input of the type,
 //   BOARD), 1: TEST_LIGHTS; all received (the last two relayed for the coupler).

@@ -21,7 +21,7 @@ Le mapping manette est la table du type (`core/config/machines/dumper_truck/inpu
 
 ### Vocabulaire manette générique
 
-Le vocabulaire de la manette elle-même (boutons, sticks — pas le mapping vers les canaux) reste générique en core : les channels de la source PS4 (`core/system/input/ps4/ps4.cb`). Voir les sources de commandes (`core/system/input/~README.md`).
+Le vocabulaire de la manette elle-même (boutons, sticks — pas le mapping vers les canaux) reste générique en core : les channels de la source PS4 (`core/system/input/ps4/ps4.cb`). Voir les sources de commandes (`core/system/input/README.md`).
 
 ---
 

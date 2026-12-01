@@ -38,7 +38,7 @@
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
 #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
 
-  // The brake input chain (R5 of WIP - Local remote), with its context.
+  // The brake input chain, with its context.
 #include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_scale.h>
