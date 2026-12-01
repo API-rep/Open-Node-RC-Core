@@ -217,6 +217,69 @@ static void test_row3_reception_through_the_table(void) {
     TEST_ASSERT_FALSE(bus.digitalBus[kBeacon].value);                 // not in the link
 }
 
+
+    // --- A candidate on the link (review F03) ---
+    // No coupler has a candidate yet: the table of the link is copied with its last analog
+    // position (the tilt, received) out of the stable prefix, and a next MD5 of its own.
+static const uint8_t kCandNextMd5[16] = {
+    0x43u, 0x41u, 0x4Eu, 0x44u, 0x01u, 0x02u, 0x03u, 0x04u,
+    0x05u, 0x06u, 0x07u, 0x08u, 0x09u, 0x0Au, 0x0Bu, 0x0Cu
+};
+static constexpr ComPeerLink kCandLink = {
+    kLink.coupler, kLink.role,
+    { kLink.announced.stable, kCandNextMd5 }, { kLink.expected.stable, kCandNextMd5 },
+    { kLink.analog.count, 2u, kLink.analog.ids, kLink.analog.rx }, kLink.digital
+};
+static constexpr ComDev kCandDev = {
+    "test_candidate", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+    &kProto, LinkActivation::ALWAYS, nullptr, &kCandLink
+};
+
+/** The trailer sends one frame, wire order of the link; the tractor receives it through the RX path. */
+static void receiveFromTrailer(uint16_t tilt, uint8_t seq) {
+    const uint8_t len = encodeTrailerFrame(500u, tilt, false, true, seq);
+    s_port->write(s_port->ctx, s_buf, len);
+    delay(kRxPollMs);
+    com_rx_update(bus);
+}
+
+/**
+ * Candidate row: in next mode, the candidate is applied; back to stable mode with the
+ * contract kept, the frames carry the stable channels only, and the candidate gets back
+ * its default value instead of keeping the last one received.
+ */
+static void test_candidate_back_to_its_default_in_stable_mode(void) {
+    resetBus();
+    const ComDevMap map = { &kCandDev, &s_portCfg, LinkEnd::TX_RX };
+    TEST_ASSERT_TRUE(combus_link_build(map, s_port, s_runtime, s_link));
+    s_link.target = &bus;
+    combus_link_start(kLinkIdx, &s_link);
+    combus_link_supervisor_start(&s_runtime, 1u);
+    TEST_ASSERT_TRUE(s_runtime.handshake.hasCandidates);
+
+    CombusHandshakeContext* ctx = &s_runtime.handshake;
+    ctx->announced = kCandLink.expected;                            // on the loopback, stand for the trailer
+    for (uint32_t t0 = millis(); !combus_handshake_is_contract_validated(ctx) && (millis() - t0) < 1500u; ) {
+        combus_handshake_tx_update(ctx, s_port);
+        delay(10u);
+        combus_rx_update();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(ctx), "link not established - check TX<->RX jumper");
+    TEST_ASSERT_TRUE(ctx->nextMode);
+    while (s_port->available(s_port->ctx) > 0) { s_port->readByte(s_port->ctx); }
+
+    const uint16_t safe = bus.analogBus[kTilt].safe;
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(safe, 333u, "the value sent is the safe one: the test cannot bite");
+
+    receiveFromTrailer(333u, 4u);                                   // next mode: the candidate is applied
+    TEST_ASSERT_EQUAL_UINT16(333u, bus.analogBus[kTilt].value);
+
+    ctx->nextMode = false;                                          // back to stable mode, contract kept
+    receiveFromTrailer(444u, 5u);
+    TEST_ASSERT_TRUE(combus_handshake_is_contract_validated(ctx));
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(safe, bus.analogBus[kTilt].value, "the candidate keeps the last value of next mode");
+}
+
 /** Row 5: the contract of the link is the MD5 of its coupler: the tractor announces its role, expects the other. */
 static void test_row5_contract_is_the_link_md5(void) {
     startLink();
@@ -1837,6 +1900,7 @@ void setup() {
     RUN_TEST(test_row1_generated_descriptor);
     RUN_TEST(test_row2_emission_through_the_table);
     RUN_TEST(test_row3_reception_through_the_table);
+    RUN_TEST(test_candidate_back_to_its_default_in_stable_mode);
     RUN_TEST(test_row5_contract_is_the_link_md5);
     RUN_TEST(test_row5b_two_sockets_refuse_each_other);
     RUN_TEST(test_row6_both_or_through_the_table);
