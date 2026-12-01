@@ -275,6 +275,21 @@ bool combus_link_check( const ComDevMap& map )
 		             (unsigned long)kCombusLinkLoadWarnPct);
 	}
 
+		// Frame of the link: its length is one byte, the encoder would refuse it and the
+		// link would stay silent without a word
+	uint8_t nAnalog  = 0u;
+	uint8_t nDigital = 0u;
+
+	linkCounts(map, nAnalog, nDigital);
+
+	const uint32_t frameLen = CombusFrameHeaderLen + (nDigital + 7u) / 8u + nAnalog * 2u + CombusFrameCrcLen;
+
+	if (frameLen > UINT8_MAX) {
+		sys_log_err("[COMBUS_LINKS] link '%s': a frame of %lu bytes, above %u\n",
+		            dev.name, (unsigned long)frameLen, (unsigned)UINT8_MAX);
+		return false;
+	}
+
 		// 7. Table
 	if (dev.peer && dev.scope != LinkScope::INTER_NODE) {
 		sys_log_err("[COMBUS_LINKS] link '%s': a coupler is for a link between nodes only\n", dev.name);
