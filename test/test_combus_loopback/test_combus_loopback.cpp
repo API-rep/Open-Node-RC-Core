@@ -1030,6 +1030,58 @@ static void test_link_timeout_against_period(void) {
     proto.txHz = 50u; proto.linkTimeoutMs = 250u;
 }
 
+/** The load at the rate really sent (review F07): 600 Hz leaves every 1 ms, as 1000 Hz does. */
+static void test_link_load_at_the_rate_sent(void) {
+    static ComProtocolCfg proto = { 115200u, 600u, 250u };
+    static const ComDev dev = {
+        "test_load600", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &proto, LinkActivation::ALWAYS, nullptr
+    };
+    const ComDevMap tx = { &dev, &s_testPort, LinkEnd::TX };
+
+    const uint32_t at600 = combus_link_load_pct(tx);
+    proto.txHz = 1000u;
+    const uint32_t at1000 = combus_link_load_pct(tx);
+    proto.txHz = 600u;
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(at1000, at600, "the load counts the rate declared, not the one sent");
+}
+
+/** A zero line rate is refused (review F08): the load would read 0 %, and the port would open at 0 baud. */
+static void test_link_zero_rate_refused(void) {
+    static constexpr ComProtocolCfg zeroRate = { 0u, 50u, 250u };
+    static constexpr ComDev mute = {
+        "test_zero_rate", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &zeroRate, LinkActivation::ALWAYS, nullptr
+    };
+    const ComDevMap tx = { &mute, &s_testPort, LinkEnd::TX };
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check(tx), "a zero line rate accepted");
+}
+
+/** A table with a pointer missing is refused at the check (review F09), not met at the start. */
+static void test_link_table_with_a_pointer_missing_refused(void) {
+    static const uint8_t  md5[16] = {};
+    static const uint8_t  ids[1]  = { 0u };
+    static const bool     rx[1]   = { true };
+    static constexpr ComProtocolCfg proto = { 115200u, 50u, 250u };
+
+    static constexpr ComPeerLink whole = {
+        "test", ComLinkRole::SOCKET, { md5, md5 }, { md5, md5 }, { 1u, 1u, ids, rx }, { 0u, 0u, nullptr, nullptr }
+    };
+    static constexpr ComPeerLink noNext = {
+        "test", ComLinkRole::SOCKET, { md5, md5 }, { md5, nullptr }, { 1u, 1u, ids, rx }, { 0u, 0u, nullptr, nullptr }
+    };
+    static constexpr ComPeerLink noIds = {
+        "test", ComLinkRole::SOCKET, { md5, md5 }, { md5, md5 }, { 1u, 1u, nullptr, rx }, { 0u, 0u, nullptr, nullptr }
+    };
+    static constexpr ComDev wholeDev  = { "test_whole",   LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL, &proto, LinkActivation::ALWAYS, nullptr, &whole };
+    static constexpr ComDev noNextDev = { "test_no_next", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL, &proto, LinkActivation::ALWAYS, nullptr, &noNext };
+    static constexpr ComDev noIdsDev  = { "test_no_ids",  LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL, &proto, LinkActivation::ALWAYS, nullptr, &noIds };
+
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_check({ &wholeDev, &s_testPort, LinkEnd::TX_RX }), "a whole table refused: the test cannot bite");
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check({ &noNextDev, &s_testPort, LinkEnd::TX_RX }), "a table without its next MD5 accepted");
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check({ &noIdsDev, &s_testPort, LinkEnd::TX_RX }), "a table without its channel IDs accepted");
+}
+
 
 // =============================================================================
 // GROUP J — RECEIVING LINK HEALTH
@@ -2302,6 +2354,9 @@ void setup() {
     RUN_TEST(test_link_build_refuses_bad_wiring);
     RUN_TEST(test_link_load_warned_then_refused);
     RUN_TEST(test_link_timeout_against_period);
+    RUN_TEST(test_link_load_at_the_rate_sent);
+    RUN_TEST(test_link_zero_rate_refused);
+    RUN_TEST(test_link_table_with_a_pointer_missing_refused);
 
     // --- Group J: receiving link health ---
     RUN_TEST(test_link_health_lost_until_first_frame);

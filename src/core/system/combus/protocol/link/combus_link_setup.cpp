@@ -126,9 +126,11 @@ static ComPort* setupPort( const ComDevMap& map, PinReg* pinReg )
 /**
  * @brief Line load. What this end sends, against what its line carries.
  *
- * @details The full frame of the link at txHz, plus a request and an ACK of the
- *   handshake per period, in bits (10 per byte: start and stop) over the line rate.
- *   Only an end that transmits on a UART loads its line.
+ * @details The full frame of the link at the rate really sent, plus a request and an ACK
+ *   of the handshake per period, in bits (10 per byte: start and stop) over the line
+ *   rate.  The emission runs on a whole period in ms (1000 / txHz): a txHz that does not
+ *   divide 1000 sends faster than declared, 600 Hz as 1000 Hz.  Only an end that
+ *   transmits on a UART loads its line.
  */
 
 uint32_t combus_link_load_pct( const ComDevMap& map )
@@ -142,9 +144,13 @@ uint32_t combus_link_load_pct( const ComDevMap& map )
 
 	linkCounts(map, nAnalog, nDigital);
 
+		// Rate really sent: the one of the whole period (a txHz out of 1..1000 is refused by the check)
+	const uint32_t txHz   = map.dev->protocol->txHz;
+	const uint32_t sentHz = (txHz >= 1u && txHz <= 1000u) ? 1000u / (1000u / txHz) : txHz;
+
 		// Bytes per second: the data frames, then the handshakes
 	const uint32_t frameLen = CombusFrameHeaderLen + (nDigital + 7u) / 8u + nAnalog * 2u + CombusFrameCrcLen;
-	const uint32_t bytes    = frameLen * map.dev->protocol->txHz
+	const uint32_t bytes    = frameLen * sentHz
 	                        + 2u * CombusFrameHandshakeMinLen * 1000u / kCombusHandshakePeriodMs;
 
 	return bytes * 10u * 100u / map.dev->protocol->rate;
@@ -236,7 +242,12 @@ bool combus_link_check( const ComDevMap& map )
 		}
 	}
 
-		// 5. Line rate
+		// 5. Line rate: none, the load would read 0 % and the port would open at 0 baud
+	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate == 0u) {
+		sys_log_err("[COMBUS_LINKS] link '%s': a UART link needs a non-zero rate\n", dev.name);
+		return false;
+	}
+
 	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate > map.portCfg->uart.maxBaud) {
 		sys_log_err("[COMBUS_LINKS] link '%s': rate %lu exceeds the ceiling of port '%s' (%lu)\n",
 		            dev.name, (unsigned long)dev.protocol->rate,
@@ -262,6 +273,14 @@ bool combus_link_check( const ComDevMap& map )
 		// 7. Table
 	if (dev.peer && dev.scope != LinkScope::INTER_NODE) {
 		sys_log_err("[COMBUS_LINKS] link '%s': a coupler is for a link between nodes only\n", dev.name);
+		return false;
+	}
+
+		// A table with a pointer missing: refused here, not met at the start of the link
+	if (dev.peer && (!dev.peer->expected.stable || !dev.peer->expected.next
+	                 || (dev.peer->analog.count  > 0u && (!dev.peer->analog.ids  || !dev.peer->analog.rx))
+	                 || (dev.peer->digital.count > 0u && (!dev.peer->digital.ids || !dev.peer->digital.rx)))) {
+		sys_log_err("[COMBUS_LINKS] link '%s': the table of the link misses an MD5 or its channels\n", dev.name);
 		return false;
 	}
 
