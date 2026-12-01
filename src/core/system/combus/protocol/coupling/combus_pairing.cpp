@@ -331,7 +331,8 @@ void stepSocket( ComLinkPairing& p, const CouplingDev& dev, ComPort* port, uint3
  *
  * @details In order:
  *   1. The pending answer is sent once its drawn delay is over.
- *   2. Nothing heard yet, an answer still pending, or the window still open: wait.
+ *   2. No request for kCouplingPlugWaitMs, the whole budget of a socket: FAILED, at
+ *      fault.  Nothing heard yet, an answer still pending, or the window still open: wait.
  *   3. Conclusion: enough rounds: COUPLED; fewer: the candidate is forgotten and the
  *      plug listens again.
  *
@@ -351,14 +352,22 @@ void stepPlug( ComLinkPairing& p, const CouplingDev& dev, ComPort* port, uint32_
 		send(port, CouplingMsg::ANSWER, p.answerRound, combus_coupling_hitch_age(now - p.t0Ms));
 	}
 
-		// 2. Wait
+		// 2. No request for the whole budget of a socket: no socket behind this hitch
+	if (p.nCand == 0u && (now - p.nextMs) >= kCouplingPlugWaitMs) {
+		conclude(p, dev, PairingState::FAILED, "no request");
+
+		return;
+	}
+
+		// Wait
 	if (p.nCand == 0u || p.answerPending || (int32_t)(now - p.nextMs) < 0) { return; }
 
 		// 3. Conclusion
 	if (popcount8(p.cand[0].rounds) >= kCouplingMinAnswers) {
 		conclude(p, dev, PairingState::COUPLED, "");
 	} else {
-		p.nCand = 0u;
+		p.nCand  = 0u;
+		p.nextMs = now;   // listening again: the wait for a request starts over
 	}
 }
 

@@ -51,6 +51,9 @@ static constexpr uint32_t kCouplingAnswerJitterMaxMs = 10u;     ///< answer dela
 static constexpr uint8_t  kCouplingRetries           = 3u;      ///< new pairings after a FAILED one, trigger still true
 static constexpr uint32_t kCouplingRetryMs           = 2000u;   ///< delay before a new pairing
 static constexpr uint8_t  kCouplingMaxCandidates     = 2u;      ///< a second identity is a conflict
+static constexpr uint32_t kCouplingPlugWaitMs       =         ///< plug: no request for this long, FAILED
+	(kCouplingRetries + 1u) * (kCouplingRounds * (kCouplingBasePeriodMs * 5u / 4u) + kCouplingBasePeriodMs)
+	+ kCouplingRetries * kCouplingRetryMs + kCouplingBasePeriodMs;   // the whole budget of a socket, and a margin
 
 static_assert(kCouplingRounds <= 8u, "the answered rounds are a bitmask of uint8_t");
 
@@ -101,7 +104,7 @@ struct ComLinkPairing {
 
 		// Rounds
 	uint8_t      round         = 0u;      ///< socket: last request sent
-	uint32_t     nextMs        = 0u;      ///< socket: next request or retry; plug: end of the window
+	uint32_t     nextMs        = 0u;      ///< socket: next request or retry; plug: end of the window, or start of the wait for a request
 	uint8_t      retriesLeft   = 0u;      ///< socket: new pairings left after a FAILED one
 	PairingCandidate cand[kCouplingMaxCandidates] = {};
 	uint8_t      nCand         = 0u;

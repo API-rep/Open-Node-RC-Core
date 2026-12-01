@@ -1296,6 +1296,19 @@ static void test_pair_row25_age_from_the_first_contact(void) {
                              "a bounce of the trigger shifted the age of the hitch");
 }
 
+/** A plug hitched that hears no request ends FAILED, at fault, after the budget of a socket (review 04, BUG03). */
+static void test_pair_row26_plug_without_request_fails(void) {
+    startPlugLink();
+    hitch(true);
+    runLinks(kCouplingPlugWaitMs / 2u);
+    TEST_ASSERT_TRUE_MESSAGE(pairing() == PairingState::PAIRING, "the plug gave up before the budget of a socket");
+    TEST_ASSERT_FALSE(bus.digitalBus[kHitchFail].value);
+
+    runLinks(kCouplingPlugWaitMs / 2u + 300u);
+    TEST_ASSERT_TRUE_MESSAGE(pairing() == PairingState::FAILED, "a plug without request still PAIRING");
+    TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kHitchFail].value, "a plug without request reports no fault");
+}
+
 
 // =============================================================================
 // CHAIN OF THE COUPLER
@@ -2031,6 +2044,7 @@ void setup() {
     RUN_TEST(test_pair_row23_no_identity_never_pairs);
     RUN_TEST(test_pair_row24_saturated_ages_never_agree);
     RUN_TEST(test_pair_row25_age_from_the_first_contact);
+    RUN_TEST(test_pair_row26_plug_without_request_fails);
 
     RUN_TEST(test_chain_row1_press_latches_at_once);
     RUN_TEST(test_chain_row3_remote_loss_keeps_the_command);
