@@ -169,15 +169,21 @@ uint8_t combus_handshake_tryDecode(
 		linear[i] = ringByteAt(ringBuf, ringBufSize, ringHead, i);
 	}
 
-		// 4. Validate the CRC: on a mismatch, drop one byte and re-synchronise
-	bool crcOk = combus_frame_crc_ok(linear, (uint8_t)(expectedLen - CombusFrameCrcLen));
+		// 4. Validate the counts, 0 by the format of a handshake, then the CRC: on a
+		//    mismatch, drop one byte and re-synchronise
+	CombusFrameHeader header;
 
-		// Check the CRC: the RX path looks for the next SOF from the following byte
-	if (!crcOk) {
+	memcpy(&header, linear + sizeof(CombusFrameSof), sizeof(header));
+
+	const bool valid = header.cfg.nAnalog == 0u && header.cfg.nDigital == 0u
+	                && combus_frame_crc_ok(linear, (uint8_t)(expectedLen - CombusFrameCrcLen));
+
+		// Check the frame: the RX path looks for the next SOF from the following byte
+	if (!valid) {
 		ringHead  = (uint8_t)((ringHead + 1u) % ringBufSize);
 		ringCount = (uint8_t)(ringCount - 1u);
 
-		sys_log_info("[COMBUS_HANDSHAKE] CRC mismatch — dropped 1B, re-sync\n");
+		sys_log_info("[COMBUS_HANDSHAKE] counts or CRC mismatch — dropped 1B, re-sync\n");
 
 		return 0u;
 	}

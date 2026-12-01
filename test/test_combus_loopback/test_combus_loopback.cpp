@@ -1810,6 +1810,31 @@ static void test_contract_row12_no_reply_to_ack(void) {
     TEST_ASSERT_TRUE(linkCtx()->ackPending);
 }
 
+/** A handshake whose channel counts are not 0 is refused (review F10); the same with 0 is taken. */
+static void test_contract_handshake_with_counts_refused(void) {
+    startHealthLink(LinkEnd::RX, kRxOnlyDev);
+
+    auto sendRequest = [](uint8_t nAnalog) {
+        uint8_t frame[CombusFrameHandshakeMinLen] = {};
+        const uint8_t payload = sizeof(CombusFrameSof) + sizeof(CombusFrameHeader);
+        frame[0] = CombusFrameSof;
+        frame[1] = nAnalog;                                         // nAnalog: 0 by the format of a handshake
+        for (uint8_t i = 0u; i < 16u; ++i) { frame[payload + i] = linkCtx()->expected.stable[i]; }
+        frame[payload + 16u] = combus::wire::kProjectVersionMajor;
+        frame[payload + 17u] = combus::wire::kProjectVersionMinor;
+        frame[payload + 18u] = combus::wire::kProjectVersionDev;
+        combus_frame_crc_put(frame, (uint8_t)(payload + 19u));
+        s_port->write(s_port->ctx, frame, sizeof(frame));
+        delay(kRxPollMs);
+        pumpRx();
+    };
+
+    sendRequest(1u);
+    TEST_ASSERT_FALSE_MESSAGE(isStable(), "a handshake with a channel count accepted");
+    sendRequest(0u);
+    TEST_ASSERT_TRUE_MESSAGE(isStable(), "the same handshake with counts at 0 refused: the test cannot bite");
+}
+
 /** P4 removed: an active FAILSAFE does not drop the contract. */
 static void test_contract_failsafe_keeps_contract(void) {
     startHealthLink(LinkEnd::TX_RX, kHealthDev);
@@ -2438,6 +2463,7 @@ void setup() {
     RUN_TEST(test_loss_row3c_applied_then_dropped_in_one_pass);
     RUN_TEST(test_contract_row11_tx_only_end);
     RUN_TEST(test_contract_row12_no_reply_to_ack);
+    RUN_TEST(test_contract_handshake_with_counts_refused);
     RUN_TEST(test_contract_failsafe_keeps_contract);
 
     // --- Group O: next / legacy mode ---
