@@ -56,10 +56,15 @@ bool sameAddr( const NodeAddr& a, const NodeAddr& b )
 }
 
 
-	/// The two ages of the hitch agree within the tolerance of the CouplingDev.
+	/// The two ages of the hitch agree within the tolerance of the CouplingDev.  A saturated
+	/// age (65535: at least that old) never agrees: two old hitches would read the same,
+	/// and a pairing only means something at the hitch.
 bool agrees( const ComLinkPairing& p, const CouplingDev& dev, uint16_t wireAge, uint32_t now )
 {
 	const uint32_t own  = combus_coupling_hitch_age(now - p.t0Ms);
+
+	if (own == 0xFFFFu || wireAge == 0xFFFFu) { return false; }
+
 	const uint32_t diff = (own > wireAge) ? (own - wireAge) : (wireAge - own);
 
 	return diff <= dev.ageToleranceMs;

@@ -1255,6 +1255,16 @@ static void test_pair_row23_no_identity_never_pairs(void) {
                               "a trailer without identity paired");
 }
 
+/** Hitched for more than 65.5 s on both ends: saturated ages never agree (review 04, BUG05). */
+static void test_pair_row24_saturated_ages_never_agree(void) {
+    startCoupledLink();
+    hitch(true);
+    s_runtime.coupling.pairing.t0Ms = millis() - 70000u;           // the tractor hitched 70 s ago
+    s_hitchMs                       = millis() - 70000u;           // the trailer too: both ages read 65535
+    TEST_ASSERT_FALSE_MESSAGE(answerRequests(1500u, &kTrailerA, kAllRounds) == PairingState::COUPLED,
+                              "two saturated ages agreed");
+}
+
 
 // =============================================================================
 // CHAIN OF THE COUPLER
@@ -1988,6 +1998,7 @@ void setup() {
     RUN_TEST(test_pair_row21_socket_ignores_an_old_request);
     RUN_TEST(test_pair_row22_socket_sends_one_request_back);
     RUN_TEST(test_pair_row23_no_identity_never_pairs);
+    RUN_TEST(test_pair_row24_saturated_ages_never_agree);
 
     RUN_TEST(test_chain_row1_press_latches_at_once);
     RUN_TEST(test_chain_row3_remote_loss_keeps_the_command);
