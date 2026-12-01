@@ -70,6 +70,49 @@ static bool lostAfterGrace( uint8_t linkIdx )
 }
 
 
+/**
+ * @brief Safe values of a link without a table. Takes back what this board receives on such a link.
+ *
+ * @details Without a table, a frame writes each channel whose direction on this kind of
+ *   link includes Downlink (combus_frame_apply()): between boards, the direction inside
+ *   the node; to another node, the direction between nodes.  The same channels get back
+ *   their declared safe value, with the identity of the link.  A both_or channel is left
+ *   out: a frame never writes it.  On a board with several links of the same scope, the
+ *   channels of all of them are taken back: a link still alive writes its own again with
+ *   its next frame.
+ *
+ * @param scope  Scope of the link lost.
+ * @param bus    ComBus written.
+ */
+
+static void takeBackReceived( LinkScope scope, ComBus& bus )
+{
+	const bool      interNode = (scope == LinkScope::INTER_NODE);
+	const ChanLayer caller    = interNode ? ChanLayer::BASE : ChanLayer::SYSTEM;
+
+		// Direction of a channel on this kind of link
+	auto receives = [interNode]( const ChanFlow& flow ) {
+		const Direction d = interNode ? flow.betweenNodes : flow.betweenBoards;
+
+		return (static_cast<uint8_t>(d) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
+	};
+
+		// Each analog channel this board receives
+	for (uint8_t id = 0u; id < static_cast<uint8_t>(AnalogComBusID::CH_COUNT); ++id) {
+		if (!receives(bus.analogBus[id].flow)) { continue; }
+
+		combus_link_set_raw_analog(bus, static_cast<AnalogComBusID>(id), bus.analogBus[id].safe, caller);
+	}
+
+		// Each digital channel this board receives, both_or left out
+	for (uint8_t id = 0u; id < static_cast<uint8_t>(DigitalComBusID::CH_COUNT); ++id) {
+		if (!receives(bus.digitalBus[id].flow) || bus.digitalBus[id].bothOr.enabled) { continue; }
+
+		combus_link_set_digital(bus, static_cast<DigitalComBusID>(id), bus.digitalBus[id].safe, caller);
+	}
+}
+
+
 
 // =============================================================================
 // 2. API
@@ -121,9 +164,10 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
  * @details First the passive couplers.  Then, for each link, in order:
  *   1. Coupling: step the pairing, write the contributors.  An unhitched link stops here.
  *   2. A link that only transmits has nothing to watch.
- *   3. A link with a table that stops being alive: safe values, so that a relaying node
- *      passes on the safe value as it is.  Not a command source: it writes no bus, the
- *      source manager takes its inputs back.
+ *   3. A link that stops being alive: safe values, through its table or, without one,
+ *      on the channels it brings, so that a relaying node passes on the safe value as it
+ *      is.  Not a command source: it writes no bus, the source manager takes its inputs
+ *      back.
  *   4. Log the loss and the recovery, once per change.
  *   Last, the contributors of the loss, by scope, written on every cycle.  On a board
  *   that runs the source manager (a source module: HAS_REMOTE_NODE, HAS_REMOTE_PS4),
@@ -152,8 +196,10 @@ void combus_link_supervisor_update( ComBus& bus )
 			// 3. Safe values on the loss
 		const bool alive = (combus_link_state(i) == ComLinkState::ALIVE);
 
-		if (rt.watch.wasAlive && !alive && rt.dev->peer && !rt.dev->source) {
-			combus_link_take_back_safe_values(*rt.dev->peer, bus);
+		if (rt.watch.wasAlive && !alive && !rt.dev->source) {
+				// Through its table, or the channels it brings without one
+			if (rt.dev->peer) { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
+			else              { takeBackReceived(rt.dev->scope, bus); }
 
 			sys_log_warn("[COMBUS_LINKS] link '%s': received channels back to their safe value\n",
 			             rt.dev->name ? rt.dev->name : "?");

@@ -1348,6 +1348,25 @@ static void test_loss_row3_board_link_alive_lost_back(void) {
     TEST_ASSERT_FALSE(boardLinkFailOnBus());
 }
 
+/**
+ * Row 3b: a link between boards has no table: lost, the channels it brings still get back
+ * their declared safe value, like those of a link with a table (review F01).
+ */
+static void test_loss_row3b_board_link_takes_back_its_safe_values(void) {
+    startHealthLink(LinkEnd::TX_RX, kHealthDev);
+
+    sendOneFrameAndReceive();
+    const uint16_t safe = rxTargetBus.analogBus[kThrottleIdx].safe;
+    TEST_ASSERT_TRUE(combus_link_state(kLinkIdx) == ComLinkState::ALIVE);
+    TEST_ASSERT_EQUAL_UINT16(txComBus.analogBus[kThrottleIdx].value, rxTargetBus.analogBus[kThrottleIdx].value);
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(safe, rxTargetBus.analogBus[kThrottleIdx].value, "the value received is the safe one: the test cannot bite");
+
+    delay(kHealthProtocol.linkTimeoutMs + 60u);
+    com_rx_update(rxTargetBus);
+    TEST_ASSERT_TRUE(combus_link_state(kLinkIdx) == ComLinkState::LOST);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(safe, rxTargetBus.analogBus[kThrottleIdx].value, "a lost link between boards keeps the value it brought");
+}
+
 /** Row 4: link to another node, no frame yet: NODE_LINK_FAIL at once (no grace), never BOARD_LINK_FAIL. */
 static void test_loss_row4_node_link_never_seen(void) {
     startHealthLink(LinkEnd::TX_RX, kInterDev);
@@ -2304,6 +2323,7 @@ void setup() {
     RUN_TEST(test_loss_row1_board_link_in_grace);
     RUN_TEST(test_loss_row2_board_link_never_seen_after_grace);
     RUN_TEST(test_loss_row3_board_link_alive_lost_back);
+    RUN_TEST(test_loss_row3b_board_link_takes_back_its_safe_values);
     RUN_TEST(test_loss_row4_node_link_never_seen);
     RUN_TEST(test_loss_row5_node_link_alive_lost_back);
     RUN_TEST(test_loss_row6_tx_only_link_never_contributes);
