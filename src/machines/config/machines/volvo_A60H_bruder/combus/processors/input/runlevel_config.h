@@ -8,7 +8,7 @@
  *     cb_runlevel_fn, cb_runlevel_once_fn, cb_runlevel_hold_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [halt_hold, failsafe, failsafe_soft, runlevel] → RUNLEVEL.
+ *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
  *
@@ -25,19 +25,18 @@
  *                 hardware safety reaction (stop/sleep/disable drivers)
  *                 in main.cpp's switch(curRunLevel).
  *
- *   1b failsafe_soft: inCh = FAILSAFE_SOFT.  EDGE-TRIGGERED (cb_runlevel_once_fn).
- *                 FAILSAFE_SOFT is the OR-aggregated health of all
- *                 remote input sources (PS4_BT, UART, …) computed by the
- *                 failsafe_soft_chain.  On its rising edge (0→1, link
- *                 just dropped), force RUNLEVEL=IDLE and claim the chain (so
- *                 the KEY_ACTIVE proc cannot immediately override).  On the
- *                 falling edge (1→0, link recovered), no write — recovery is
- *                 manual via the operator (KEY → STARTING).
- *                 This proc sits RIGHT AFTER failsafe in the priority order,
- *                 so a hard failsafe condition always wins.
- *                 Gated by `-D HAS_FAILSAFE` (mirrors the
- *                 umbrella pattern of the aggregator chain itself — no
- *                 chain → no edge-triggered proc needed).
+ *   4  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
+ *                 FAILSAFE_SOFT is the OR-aggregated health of the command
+ *                 sources and of the links to other nodes, computed by the
+ *                 failsafe_soft_chain.  While it is true, RUNLEVEL=IDLE on
+ *                 every cycle: neither the key nor the resume restarts during
+ *                 the fault.  Once false, no write: recovery is manual (KEY).
+ *                 Last, not right after failsafe: the key procs before it run
+ *                 on every cycle, so their edges stay current; a key turned
+ *                 during the fault never restarts the machine by itself when
+ *                 the fault clears.  Its write of IDLE wins over theirs.
+ *                 A hard failsafe still wins: it claims the chain first.
+ *                 Gated by `-D HAS_FAILSAFE`.
  *
  *   2  runlevel:  inCh = KEY_ACTIVE.  EDGE-TRIGGERED (cb_runlevel_once_fn).
  *                 On KEY_ACTIVE 0→1 → write RUNLEVEL=STARTING (once).
@@ -87,13 +86,11 @@ static constexpr CbRunlevelCfg kResumeRunlevelCfg {
 };
 
 #if defined(HAS_FAILSAFE)
-  ///  failsafe_soft — FAILSAFE_SOFT 0→1 → force RUNLEVEL=IDLE + claim.
-  ///  Rising edge only (edge-triggered).  Falling edge = manual recovery via KEY.
-  ///  Sits AFTER failsafe so a hard failsafe condition always wins.
+  ///  failsafe_soft — while FAILSAFE_SOFT is true, RUNLEVEL=IDLE on every cycle (last proc, see the header).
 static constexpr CbRunlevelCfg kFailsafeSoftRunlevelCfg {
-    .high  = RunLevel::IDLE,        ///< FAILSAFE_SOFT 0→1 → write IDLE.
-    .low   = std::nullopt,          ///< FAILSAFE_SOFT 1→0 → no write: the machine stays IDLE until the operator presses KEY.
-    .claim = true,                  ///< Block KEY_ACTIVE proc on link loss.
+    .high  = RunLevel::IDLE,        ///< FAILSAFE_SOFT true → write IDLE, every cycle.
+    .low   = std::nullopt,          ///< FAILSAFE_SOFT false → no write: the machine stays IDLE until the operator presses KEY.
+    .claim = false,                 ///< Last proc — nothing to protect behind.
 };
 #endif  // HAS_FAILSAFE
 
@@ -108,11 +105,6 @@ static CbRunlevelOnceState gRunlevelOnceState {};
   //  resume edge-triggered state — the press of KEY_BTN.
 static CbRunlevelOnceState gResumeOnceState {};
 
-#if defined(HAS_FAILSAFE)
-  //  failsafe_soft edge-triggered state — separate instance (one per proc).
-static CbRunlevelOnceState gFailsafeSoftOnceState {};
-#endif
-
 
 // =============================================================================
 // 3. PROC ARRAY
@@ -123,14 +115,14 @@ static CbRunlevelOnceState gFailsafeSoftOnceState {};
  * @details Steps:
  *   0  halt_hold   : HOLD — RUNLEVEL already HALT → claim (nothing behind runs, until a reboot).
  *   1  failsafe    : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=HALT + claim (highest priority).
- *   1b failsafe_soft : EDGE-TRIGGERED — FAILSAFE_SOFT 0→1 → RUNLEVEL=IDLE + claim.
  *   2  runlevel    : EDGE-TRIGGERED — KEY_ACTIVE transition → RUNLEVEL=STARTING or TURNING_OFF.
+ *   3  resume      : EDGE-TRIGGERED — KEY_BTN pressed while IDLE → STARTING.
+ *   4  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
- *   Priority: halt_hold > failsafe > failsafe_soft > runlevel.  Failsafe always
- *   wins (the safety condition overrides everything), and the HALT it writes
- *   is held by halt_hold.  failsafe_soft claims when active so KEY_ACTIVE
- *   cannot immediately recover — the operator must explicitly reset
- *   (KEY → STARTING) once the link is back.
+ *   Priority: halt_hold > failsafe > failsafe_soft > runlevel, resume.  Failsafe
+ *   always wins (it claims the chain), and the HALT it writes is held by
+ *   halt_hold.  failsafe_soft holds IDLE for as long as it is active: the
+ *   operator restarts (KEY) once the link is back.
  */
 static CbProc kRunlevelProcs[] = {
       // 0. halt_hold — HOLD: RUNLEVEL already HALT → claim the chain (only a reboot leaves HALT).
@@ -146,19 +138,6 @@ static CbProc kRunlevelProcs[] = {
       .cfg   = &kFailsafeRunlevelCfg,
       .state = nullptr,
     },
-#if defined(HAS_FAILSAFE)
-      // 1b. failsafe_soft — EDGE-TRIGGERED: FAILSAFE_SOFT 0→1 → RUNLEVEL=IDLE + claim.
-      //     Sits right after failsafe so it benefits from failsafe's claim
-      //     (no need to check FAILSAFE_HARD here — chain is already claimed).
-      //     Gated by HAS_FAILSAFE — without the aggregator
-      //     chain, the proc is meaningless (FAILSAFE_SOFT is never latched).
-    { .name  = "failsafe_soft",
-      .inCh  = DigitalComBusID::FAILSAFE_SOFT,
-      .fn    = cb_runlevel_once_fn,
-      .cfg   = &kFailsafeSoftRunlevelCfg,
-      .state = &gFailsafeSoftOnceState,
-    },
-#endif
       // 2. runlevel — EDGE-TRIGGERED: KEY_ACTIVE transition → STARTING/TURNING_OFF.
 #if defined(HAS_IGNIT_KEY)   // KEY_ACTIVE only exists with an ignition key
     { .name  = "runlevel",
@@ -173,6 +152,15 @@ static CbProc kRunlevelProcs[] = {
       .fn    = cb_runlevel_once_fn,
       .cfg   = &kResumeRunlevelCfg,
       .state = &gResumeOnceState,
+    },
+#endif
+#if defined(HAS_FAILSAFE)
+      // 4. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
+    { .name  = "failsafe_soft",
+      .inCh  = DigitalComBusID::FAILSAFE_SOFT,
+      .fn    = cb_runlevel_fn,
+      .cfg   = &kFailsafeSoftRunlevelCfg,
+      .state = nullptr,
     },
 #endif
 };

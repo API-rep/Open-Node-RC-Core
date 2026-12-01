@@ -17,7 +17,8 @@
  *     8  RUNNING, soft fault rising edge → IDLE;
  *     9  IDLE after a soft fault, KEY_ACTIVE still 1, short press of KEY_BTN → STARTING;
  *    10  RUNNING, short press of KEY_BTN → stays RUNNING;
- *    11  HALT, short press of KEY_BTN → stays HALT.
+ *    11  HALT, short press of KEY_BTN → stays HALT;
+ *    12  soft fault still raised: neither a short press nor the key restarts.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
  *   Then the brake input chain of the Volvo (INPUT_BRAKE, kBrakeInputProcs):
@@ -77,7 +78,6 @@ void setUp(void) {
     setKey(false);
     setKeyBtn(false);
     gRunlevelOnceState   = {};
-    gFailsafeSoftOnceState = {};
     gResumeOnceState     = {};
     setRunLevel(RunLevel::IDLE);
 }
@@ -204,6 +204,32 @@ void test_row10_short_press_while_running_changes_nothing(void) {
 }
 
 
+  /** Row 12: soft fault still raised, IDLE: neither a short press nor the key restarts (review 05, BUG03). */
+void test_row12_no_restart_while_the_soft_fault_holds(void) {
+    startRunning();
+    setSoft(true);
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+
+    cycle();                                                      // the fault holds
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "a short press restarted during the soft fault");
+    cycle();
+
+    setKey(false);                                                // key off ...
+    cycle();
+    setKey(true);                                                 // ... and on again
+    cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "the key restarted during the soft fault");
+
+    setSoft(false);                                               // the fault clears: no restart by itself ...
+    cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "the key turned during the fault restarted at its end");
+    pressKeyBtn();                                                // ... a press restarts
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+}
+
+
 void test_row11_short_press_does_not_leave_halt(void) {
     startRunning();
     setHard(true);
@@ -266,6 +292,7 @@ void setup() {
     RUN_TEST(test_row9_short_press_resumes_after_soft_fault);
     RUN_TEST(test_row10_short_press_while_running_changes_nothing);
     RUN_TEST(test_row11_short_press_does_not_leave_halt);
+    RUN_TEST(test_row12_no_restart_while_the_soft_fault_holds);
 
     RUN_TEST(test_brake_released_at_neutral);
     RUN_TEST(test_brake_full_at_max);
