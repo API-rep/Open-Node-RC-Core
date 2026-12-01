@@ -1877,6 +1877,25 @@ static void test_rx_frame_with_another_set_refused(void) {
     TEST_ASSERT_TRUE_MESSAGE(combus_link_state(kLinkIdx) == ComLinkState::ALIVE, "the whole set refused: the test cannot bite");
 }
 
+/** The snapshot is not applied once the contract is lost (review 02, BUG03). */
+static void test_rx_snapshot_not_applied_without_contract(void) {
+    startHealthLink(LinkEnd::TX_RX, kHealthDev);
+    sendOneFrameAndReceive();
+    TEST_ASSERT_TRUE_MESSAGE(combus_rx_apply_snapshot(kLinkIdx, rxTargetBus, ChanLayer::SYSTEM), "a live snapshot refused: the test cannot bite");
+
+    delay(kHealthProtocol.linkTimeoutMs + 60u);
+    com_rx_update(rxTargetBus);
+    TEST_ASSERT_FALSE(isStable());
+    TEST_ASSERT_FALSE_MESSAGE(combus_rx_apply_snapshot(kLinkIdx, rxTargetBus, ChanLayer::SYSTEM), "a snapshot applied without contract");
+
+        // A new contract: the snapshot of the previous one is not applied before a new frame
+    ensureStable();
+    TEST_ASSERT_FALSE_MESSAGE(combus_rx_apply_snapshot(kLinkIdx, rxTargetBus, ChanLayer::SYSTEM),
+                              "the snapshot of the previous contract applied under the new one");
+    sendOneFrameAndReceive();
+    TEST_ASSERT_TRUE_MESSAGE(combus_rx_apply_snapshot(kLinkIdx, rxTargetBus, ChanLayer::SYSTEM), "a new snapshot refused");
+}
+
 /** A header that announces more channels than the link carries is dropped at once (review 02, BUG04). */
 static void test_rx_false_sof_larger_than_the_link_dropped_at_once(void) {
     startHealthLink(LinkEnd::TX_RX, kHealthDev);
@@ -2741,6 +2760,7 @@ void setup() {
     RUN_TEST(test_contract_row12_no_reply_to_ack);
     RUN_TEST(test_contract_handshake_with_counts_refused);
     RUN_TEST(test_rx_frame_with_another_set_refused);
+    RUN_TEST(test_rx_snapshot_not_applied_without_contract);
     RUN_TEST(test_rx_false_sof_larger_than_the_link_dropped_at_once);
     RUN_TEST(test_contract_failsafe_keeps_contract);
 

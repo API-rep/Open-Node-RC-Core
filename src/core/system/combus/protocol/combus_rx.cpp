@@ -637,8 +637,10 @@ bool combus_rx_apply_snapshot( uint8_t linkIdx, ComBus& bus, ChanLayer caller )
 
 	const CombusRxState& st = s_rxStates[linkIdx];
 
-		// Check for a valid snapshot
+		// Check for a valid snapshot, received under the contract in force: no data without
+		// contract, and not the last frame of a previous contract under a new one
 	if (!st.snapValid) { return false; }
+	if (st.handshakeCtx && !(st.handshakeCtx->contractValidated && st.handshakeCtx->dataSinceStable)) { return false; }
 
 	writeSnapshot(st, bus, caller);
 
