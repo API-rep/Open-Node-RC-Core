@@ -159,8 +159,8 @@ uint8_t combus_handshake_tx_update( CombusHandshakeContext* ctx,
 
 		// Check for a burst in progress
 	if (ctx->burstActive) {
-			// First frame at once, then one per burst period
-		if (ctx->lastBurstMs == 0u
+			// First frame at once (none sent yet, whatever millis() reads), then one per burst period
+		if (ctx->burstRemaining == kCombusHandshakeBurstCount
 			|| (uint32_t)(nowMs - ctx->lastBurstMs) >= kCombusHandshakeBurstPeriodMs) {
 			written = (uint8_t)(written + sendHandshake(ctx, port, requestFlags(ctx)));
 

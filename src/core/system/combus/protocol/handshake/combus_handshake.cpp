@@ -177,7 +177,7 @@ namespace combus_handshake_internal {
 	}
 
 
-		/// Burst armed: both timestamps at 0, the TX side sends its first frame on its next update.
+		/// Burst armed: none of its frames sent, the TX side sends the first one on its next update.
 	void startBurst(CombusHandshakeContext* ctx) {
 			// Check the context
 		if (!ctx) { return; }
@@ -185,7 +185,7 @@ namespace combus_handshake_internal {
 			// Set the burst
 		ctx->burstActive    = true;
 		ctx->burstRemaining = kCombusHandshakeBurstCount;
-		ctx->lastBurstMs    = 0u;  // 0: first emission on the next update
+		ctx->lastBurstMs    = 0u;  // not read before the first emission: burstRemaining says it
 		ctx->lastRequestMs  = 0u;  // the periodic requests count from the end of the burst
 	}
 
