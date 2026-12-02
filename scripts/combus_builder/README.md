@@ -93,6 +93,8 @@ Input: all the active `SYSTEM` declarations per board (a declaration is active i
 | `n_up == 0`, `n_down >= 1` | "dead channel" warning, the absent boards get `none` |
 | only `none` | no diffusion, neither warning nor error |
 
+A `SYSTEM` channel is the same on every board of the node, its direction aside: two declarations whose type, theme, safe value or `zeroAt` differ are refused (`DiffusionContentConflictError`), instead of two firmwares that would refuse each other at the start.
+
 The same `id` declared twice on the same board raises `DiffusionSystemConflictError` before any other rule. The `*_or` variants follow the rule of their family (`uplink_or` counts as `uplink`, etc.); `both` and `both_or` on the same `id`: accepted with a "divergence" warning; `both_or` mixed with `uplink`/`downlink`: fatal error (`_resolve_group`).
 
 The diffused copy takes the fields of the original declaration (`theme`, `type`, `infoName`, `value`...) but **not its `requires`**: a board that receives the channel by diffusion always has it, even if the flags required by the source board are not defined there. The OR policy is not copied either, except for `both_or` (`uplink_or` is received as `downlink`).

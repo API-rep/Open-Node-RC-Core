@@ -125,3 +125,30 @@ def test_bug03_a_valued_flag_relays(tmp_path):
                       if "betweenBoards" in line])
     assert any("Uplink" in line for line in texts[0])
     assert texts[0] == texts[1]
+
+
+# --- BUG04: one description of a SYSTEM channel in the node ---
+
+def _two(a, b):
+    parsed = [(Path("a.cb"), "channel_def", {"channels": [_ch(direction="uplink", requires=["FA"], **a)]}),
+              (Path("b.cb"), "channel_def", {"channels": [_ch(direction="downlink", requires=["FB"], **b)]})]
+    return diffuse_system_channels(parsed, _node(A=["FA"], B=["FB"]))
+
+
+@pytest.mark.parametrize("field,a,b", [
+    ("value", {"value": "CbusNeutral"}, {"value": "CbusMinVal"}),
+    ("zeroAt", {"zeroAt": "neutral"}, {"zeroAt": "start"}),
+    ("zeroAt", {"zeroAt": "neutral"}, {}),
+    ("theme", {"theme": "core"}, {"theme": "light"}),
+    ("type", {}, {"type_": "digital"}),
+])
+def test_bug04_two_descriptions_of_a_system_channel_are_refused(field, a, b):
+    with pytest.raises(DiffusionError) as e:
+        _two(a, b)
+    for word in ("TEST_X", field, "a.cb", "b.cb"):
+        assert word in str(e.value)
+
+
+@pytest.mark.parametrize("a,b", [({}, {}), ({"zeroAt": "start"}, {}), ({"infoName": "one"}, {"infoName": "two"})])
+def test_bug04_the_same_description_is_accepted(a, b):
+    assert set(_two(a, b)) == {"A", "B"}

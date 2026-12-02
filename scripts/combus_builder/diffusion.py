@@ -168,6 +168,25 @@ class DiffusionSystemConflictError(DiffusionError):
         )
 
 
+class DiffusionContentConflictError(DiffusionError):
+    """Two boards of the node describe the same SYSTEM channel differently.
+
+    The direction depends on the board; the rest of the channel does not.
+    The contract would refuse the link between the boards at the start: it is
+    refused here, with the two files.
+    """
+
+    def __init__(self, channel_id, field, first, second):
+        self.channel_id = channel_id
+        self.field = field
+        (board_a, path_a, value_a), (board_b, path_b, value_b) = first, second
+        super().__init__(
+            f"SYSTEM channel {channel_id!r}: two descriptions in the node, `{field}` differs.\n"
+            f"  board {board_a!r}: {value_a} ({path_a})\n"
+            f"  board {board_b!r}: {value_b} ({path_b})"
+        )
+
+
 class DiffusionDeadChannelWarning(DiffusionError):
     """Non-fatal: a SYSTEM channel has only `downlink` consumers
     and no `uplink` producer in the node (canal mort).
@@ -357,6 +376,45 @@ class _ResolvedGroup:
     absent: list[str | None]
     synth_for_absent: list[tuple[str | None, str]]
     warning: str | None = None
+
+
+def _check_same_content(
+    channel_id: str,
+    declared: list[tuple[str | None, _RawChannelDecl]],
+) -> None:
+    """Refuse a SYSTEM channel that the boards of the node describe differently.
+
+    Compared in their canonical form: what the wire and the channel depend on
+    (type, theme, safe value, logical zero).  The theme counts: it is part of
+    the order of the channels.  A malformed declaration is left to canonize().
+    """
+    # Local import: the generator is not needed to diffuse.
+    from .canon.channels import ChannelError, validate_channel
+    from .generator import _render_value
+
+    reference = None
+    for board_id, decl in declared:
+        try:
+            ch = validate_channel(decl.source_path, decl.raw, 0)
+        except ChannelError:
+            continue
+        content = {
+            "type": ch.type,
+            "theme": ch.theme,
+            "value": _render_value(ch, ch.type),
+            "zeroAt": "neutral" if ch.zero_at_neutral else "start",
+        }
+        if reference is None:
+            reference = (board_id, decl, content)
+            continue
+        board_ref, decl_ref, content_ref = reference
+        for field_name, value in content.items():
+            if value != content_ref[field_name]:
+                raise DiffusionContentConflictError(
+                    channel_id, field_name,
+                    (board_ref, decl_ref.source_path, content_ref[field_name]),
+                    (board_id, decl.source_path, value),
+                )
 
 
 def _resolve_group(
@@ -666,6 +724,14 @@ def diffuse_system_channels(
             if b in per_board:
                 d, p = per_board[b]
                 explicit.append((b, d, p))
+
+        # The same channel on every board, direction aside.
+        _check_same_content(cid, [
+            (b, d) for b in all_board_ids if b in per_board
+            for d in decls_by_board[b]
+            if d.raw.get("id") == cid and d.raw.get("scope") == scope
+            and _is_active_for_board(d.raw, diffusion_boards[b])
+        ])
 
         # Apply the N-board rule. May raise DiffusionConflictError
         # (fatal) or emit a warning (rule 6, "canal mort") which is
