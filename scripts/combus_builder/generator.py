@@ -548,23 +548,22 @@ def _render_ids_header(view: View, ctx: BuildContext) -> str:
     body.append("// =============================================================================")
     body.append("")
 
-    if analog:
-        body.append(f"enum class Analog{cap}ID : uint8_t {{")
-        body.append("    // --- analog channels ---")
-        for vc in analog:
-            body.append(f"    {vc.ch.id} = {vc.numeric_id},")
-        body.append("    CH_COUNT")
-        body.append("};")
-        body.append("")
+    # Both enums always exist: without any channel of a type, CH_COUNT is 0.
+    body.append(f"enum class Analog{cap}ID : uint8_t {{")
+    body.append("    // --- analog channels ---")
+    for vc in analog:
+        body.append(f"    {vc.ch.id} = {vc.numeric_id},")
+    body.append("    CH_COUNT")
+    body.append("};")
+    body.append("")
 
-    if digital:
-        body.append(f"enum class Digital{cap}ID : uint8_t {{")
-        body.append("    // --- digital channels ---")
-        for vc in digital:
-            body.append(f"    {vc.ch.id} = {vc.numeric_id},")
-        body.append("    CH_COUNT")
-        body.append("};")
-        body.append("")
+    body.append(f"enum class Digital{cap}ID : uint8_t {{")
+    body.append("    // --- digital channels ---")
+    for vc in digital:
+        body.append(f"    {vc.ch.id} = {vc.numeric_id},")
+    body.append("    CH_COUNT")
+    body.append("};")
+    body.append("")
 
     # No wire-end constant: the wire dimensions are the CH_COUNT of the BASE
     # view enums (AnalogComBusBaseID, DigitalComBusBaseID), at the call site.
@@ -605,16 +604,11 @@ def _render_header(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
     body.append("// 1. EXTERN ARRAYS")
     body.append("// =============================================================================")
     body.append("")
-    if any(vc.ch.type == "analog" for vc in view.channels):
-        body.append(
-            f"extern AnalogComBus Analog{cap}Array"
-            f"[static_cast<uint8_t>(Analog{cap}ID::CH_COUNT)];"
-        )
-    if any(vc.ch.type == "digital" for vc in view.channels):
-        body.append(
-            f"extern DigitalComBus Digital{cap}Array"
-            f"[static_cast<uint8_t>(Digital{cap}ID::CH_COUNT)];"
-        )
+    # Without any channel of a type, one mute slot (see _mute_slot()).
+    for kind in ("Analog", "Digital"):
+        present = any(vc.ch.type == kind.lower() for vc in view.channels)
+        size = f"static_cast<uint8_t>({kind}{cap}ID::CH_COUNT)" if present else "1"
+        body.append(f"extern {kind}ComBus {kind}{cap}Array[{size}];")
 
     # Bus instance is only declared on the combus (full) view.
     if view.name == "combus":
@@ -630,13 +624,27 @@ def _render_header(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
     return "\n".join(body) + "\n"
 
 
+def _mute_slot(kind: str, cap: str) -> list[str]:
+    """The array of a type without any channel: one slot that no ID reaches.
+
+    The enum has no channel (CH_COUNT is 0), so no loop and no name ever reads
+    it: it only gives the bus a pointer that is never null, and an array that
+    is never empty.
+    """
+    return [
+        f"// No {kind.lower()} channel on this board: one mute slot, out of reach of the IDs.",
+        f"{kind}ComBus {kind}{cap}Array[1] = {{}};",
+        "",
+    ]
+
+
 def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") -> str:
     """
     Render the `<view>.cpp` file.
 
     Contains:
-      - AnalogComBusArray[] (if analog channels exist)
-      - DigitalComBusArray[] (if digital channels exist)
+      - AnalogComBusArray[] (one mute slot if no analog channel exists)
+      - DigitalComBusArray[] (one mute slot if no digital channel exists)
       - comBus definition (combus view only)
 
     `filename_prefix` (node mode): when non-empty, the `#include` directive
@@ -670,6 +678,8 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
             _emit_channel_init(body, vc, "analog", is_connected_board(ctx))
         body.append("};")
         body.append("")
+    else:
+        body += _mute_slot("Analog", cap)
 
     if digital:
         body.append("// =============================================================================")
@@ -684,6 +694,8 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
             _emit_channel_init(body, vc, "digital", is_connected_board(ctx))
         body.append("};")
         body.append("")
+    else:
+        body += _mute_slot("Digital", cap)
 
     if view.name == "combus":
         body.append("// =============================================================================")

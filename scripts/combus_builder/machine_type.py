@@ -81,6 +81,8 @@ MACHINE_TYPE_FLAGS: frozenset[str] = frozenset({
     # that a real machine excludes them.
     "MACHINE_TYPE_TEST_TRACTOR",
     "MACHINE_TYPE_TEST_TRAILER",
+    # Fictitious type without any analog channel (Unity suite test_one_type).
+    "MACHINE_TYPE_TEST_LIGHTS",
 })
 
 

@@ -43,6 +43,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 - **No silent resolution.** Duplicate `id`, unknown key, `channels: null`, direction conflict: explicit error, never "the last one wins".
 - **An `id` is unique across the whole project**, whatever its type, scope or theme (`ChannelConflictError`, `merge_channels`). Two definitions of the same `id` with different `value`s raise `ChannelValueConflictError`. It becomes a C++ name: capitals, digits and underscores, starting with a capital; `CH_COUNT` is reserved.
 - **The sort is global**, after reading all the files: the order of the files has no meaning.
+- **A type may have no channel.** A node, or a view, may have only digital or only analog channels: the enum exists with `CH_COUNT = 0`, and the array keeps one mute slot that no ID reaches, so that no pointer is null and no array empty.
 - **The default value is the safe value.** A `.cb` must write `value:` for each channel (`parse_yaml_file`); a failsafe alarm declares `value: fault`; an analog channel that is not at `CbusNeutral` is reported in the build log.
 
 ### `requires`: the Channel Only Exists If Its Flags Are Defined

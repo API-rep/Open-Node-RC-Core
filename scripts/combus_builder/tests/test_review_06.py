@@ -178,3 +178,45 @@ def test_bug06_an_id_out_of_the_convention_is_refused(cid):
 @pytest.mark.parametrize("cid", ["X", "PS4_L2_PRESSED", "STEERING_BUS"])
 def test_bug06_an_id_of_the_convention_is_accepted(cid):
     assert [c.id for c in _canon(_ch(cid))] == [cid]
+
+
+# --- BUG07: no channel of one type ---
+
+ONE_TYPE = {
+    "digital_only": [_ch("D1", "digital", "BASE", "downlink"), _ch("D2", "digital", "SYSTEM")],
+    "analog_only": [_ch("A1", "analog", "BASE", "downlink"), _ch("A2", "analog", "SYSTEM")],
+    "base_digital_only": [_ch("D1", "digital", "BASE", "downlink"), _ch("A2", "analog", "SYSTEM")],
+    "empty": [],
+}
+
+
+@pytest.mark.parametrize("name", ONE_TYPE)
+def test_bug07_both_enums_exist_in_every_view(tmp_path, name):
+    generate(_canon(*ONE_TYPE[name]), _ctx(), tmp_path)
+    for header, cap in (("combus_ids.h", "ComBus"), ("combus_system_ids.h", "ComBusSystem"),
+                        ("combus_base_ids.h", "ComBusBase")):
+        text = (tmp_path / header).read_text(encoding="utf-8")
+        for kind in ("Analog", "Digital"):
+            assert f"enum class {kind}{cap}ID : uint8_t {{" in text, (header, kind)
+
+
+@pytest.mark.parametrize("name", ONE_TYPE)
+def test_bug07_the_generated_code_compiles(tmp_path, name):
+    found = find_cpp_compiler()
+    if found is None:
+        pytest.skip("no C++ compiler available")
+    chs = _canon(*ONE_TYPE[name])
+    generate(chs, _ctx(), tmp_path)
+    analog, digital = (sum(1 for c in chs if c.type == t) for t in ("analog", "digital"))
+    main = tmp_path / "main.cpp"
+    main.write_text(
+        '#include "combus.cpp"\n#include "combus_system_ids.h"\n#include "combus_base_ids.h"\n'
+        f'static_assert(static_cast<int>(AnalogComBusID::CH_COUNT) == {analog}, "analog");\n'
+        f'static_assert(static_cast<int>(DigitalComBusID::CH_COUNT) == {digital}, "digital");\n'
+        'static_assert(sizeof(AnalogComBusArray) > 0 && sizeof(DigitalComBusArray) > 0, "a slot");\n',
+        encoding="utf-8")
+    cmd = [*found[0], "-std=gnu++17", "-DESP32", "-fsyntax-only", f"-I{tmp_path}", f"-I{SRC}", f"-I{REPO_ROOT / 'include'}"]
+    cmd += [f"-I{p}" for p in (REPO_ROOT / ".pio" / "libdeps").glob("*/common_defs*/include")
+            if (p / "pin_defs.h").exists()]
+    res = subprocess.run([*cmd, str(main)], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr[:1500]

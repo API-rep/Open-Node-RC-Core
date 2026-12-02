@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <algorithm>   // std::max
 
 #include <core/system/hw/com_port.h>
 #include <core/config/machines/combus_types.h>                       // AnalogComBusID, DigitalComBusID
@@ -27,13 +28,12 @@
 // 1. PER-LINK STORAGE
 // =============================================================================
 
-	/// Room of the RX buffers of a link: the SYSTEM next set, or the largest table of a link between nodes.
-inline constexpr uint8_t kComLinkRxAnalogCap =
-	(static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT) > combus::peer::kMaxLinkAnalogCount)
-		? static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT) : combus::peer::kMaxLinkAnalogCount;
-inline constexpr uint8_t kComLinkRxDigitalCap =
-	(static_cast<uint8_t>(DigitalComBusSystemID::CH_COUNT) > combus::peer::kMaxLinkDigitalCount)
-		? static_cast<uint8_t>(DigitalComBusSystemID::CH_COUNT) : combus::peer::kMaxLinkDigitalCount;
+	/// Room of the RX buffers of a link: the SYSTEM next set, or the largest table of a link
+	/// between nodes.  At least one: a node may have no channel of one type.
+inline constexpr uint8_t kComLinkRxAnalogCap = std::max<uint8_t>(
+	{ static_cast<uint8_t>(AnalogComBusSystemID::CH_COUNT), combus::peer::kMaxLinkAnalogCount, 1u });
+inline constexpr uint8_t kComLinkRxDigitalCap = std::max<uint8_t>(
+	{ static_cast<uint8_t>(DigitalComBusSystemID::CH_COUNT), combus::peer::kMaxLinkDigitalCount, 1u });
 
 
 /**
