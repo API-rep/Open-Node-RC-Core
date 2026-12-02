@@ -258,17 +258,17 @@ def parse_yaml_file(path: Path) -> tuple[Path, str, Any]:
     # The default value of a channel is its safe value (sent
     # until the writer has written, taken back when its source is lost). The
     # implicit default of the generator is not always safe: it must be written.
-    if type_label == "channel_def":
-        for ch in data.get("channels") or []:
-            if isinstance(ch, dict) and "value" not in ch:
-                raise ParseError(
-                    path,
-                    f"channel {ch.get('id')!r}: no `value:`. The default value is the "
-                    f"safe value of the channel and must be written",
-                )
-            if isinstance(ch, dict):
-                _check_fault_value(path, ch)
-                _check_neutral_value(path, ch)
+    # By key, whatever the extension: a package may hold its channels.
+    for ch in data.get("channels") or []:
+        if isinstance(ch, dict) and "value" not in ch:
+            raise ParseError(
+                path,
+                f"channel {ch.get('id')!r}: no `value:`. The default value is the "
+                f"safe value of the channel and must be written",
+            )
+        if isinstance(ch, dict):
+            _check_fault_value(path, ch)
+            _check_neutral_value(path, ch)
 
     return path, type_label, data
 

@@ -37,7 +37,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 
 ### Design Principles
 
-- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: `canon` reads the `channels:` key whatever the extension (`extract_channels_sections`).
+- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: the `channels:` key follows the same rules in every file, checks, diffusion and couplers included. A package of processors (`.cbch`) may hold the channels it produces.
 - **What a `.cb` describes.** A `.cb` says what exists and how it is exposed (identifier, type, scope, direction, activation, safe value). The business logic (thresholds, computations, processors) stays in C++.
 - **The flags come from the real build.** The builder does not reimplement PlatformIO: it reads `env["CPPDEFINES"]`, with `build_flags` as a fallback and an `override_cppdefines` parameter for the tests (`acquire_build_context`). The source used is traced in `BuildContext.cppdefines_source`. For the boards of a node that are not compiled, `node_context.py` reads the configuration through the PlatformIO API (`ProjectConfig`).
 - **No silent resolution.** Duplicate `id`, unknown key, `channels: null`, direction conflict: explicit error, never "the last one wins".

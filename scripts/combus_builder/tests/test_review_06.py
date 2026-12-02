@@ -1,0 +1,107 @@
+"""Review 06 of the builder: what it accepted, or lost, without a word.
+
+  - a `channels:` section follows the same rules in every file the builder reads
+    (a package of processors may hold its channels): checks, diffusion, couplers;
+  - a flag counts with or without a value;
+  - the boards of a node describe a SYSTEM channel the same way;
+  - a coupler has at least one channel;
+  - the id of a channel is a name in capitals, not the one of the counter;
+  - a bus, or a view, without any channel of one type compiles.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+THIS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = THIS_DIR.parent.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.combus_builder.canon import ChannelValidationError, canonize  # noqa: E402
+from scripts.combus_builder.diffusion import DiffusionError, diffuse_system_channels  # noqa: E402
+from scripts.combus_builder.flags import BuildContext  # noqa: E402
+from scripts.combus_builder.generator import GeneratorError, check_single_connected_board, generate  # noqa: E402
+from scripts.combus_builder.links import LinkError, load_coupler_channels, load_type_base_channels  # noqa: E402
+from scripts.combus_builder.node_context import NodeContext  # noqa: E402
+from scripts.combus_builder.parser import CONFIG_EXTENSIONS, ParseError, parse_yaml_file  # noqa: E402
+from scripts.combus_builder.tests._cpp_compiler import find_cpp_compiler  # noqa: E402
+
+SRC = REPO_ROOT / "src"
+ALL_EXTENSIONS = sorted(CONFIG_EXTENSIONS)
+PACKAGES = [e for e in ALL_EXTENSIONS if e != ".cb"]
+
+
+def _ctx(*flags, **valued):
+    return BuildContext(buildroot=SRC, defines=frozenset(flags), defines_with_value=valued,
+                        cppdefines_source="override")
+
+
+def _ch(id_="TEST_X", type_="analog", scope="SYSTEM", direction="uplink", **fields):
+    raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": scope, "theme": "core",
+           "direction": direction, "value": "low" if type_ == "digital" else "CbusNeutral"}
+    raw.update(fields)
+    return raw
+
+
+def _canon(*raws):
+    parsed = [(Path(f"ch{i}.cb"), "channel_def", {"channels": [r]}) for i, r in enumerate(raws)]
+    return canonize(parsed).canonical_definitions
+
+
+def _write(path, *lines):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("channels:\n" + "".join(f"  {line}\n" for line in lines), encoding="utf-8")
+    return path
+
+
+def _yaml(id_, type_="digital", scope="BASE", theme="core", direction="downlink", value="low"):
+    out = [f"- id: {id_}", "  infoName: x", f"  type: {type_}", f"  scope: {scope}", f"  theme: {theme}",
+           f"  direction: {direction}"]
+    return out + ([f"  value: {value}"] if value else [])
+
+
+def _node(**boards):
+    return NodeContext(mother_env="m", boards={b: _ctx(*flags) for b, flags in boards.items()}, is_node=True)
+
+
+# --- BUG01, BUG02: the rules of `channels:`, whatever the file ---
+
+def test_there_is_a_package_extension():
+    assert PACKAGES, "no extension but .cb: the tests below cannot bite"
+
+
+@pytest.mark.parametrize("ext", ALL_EXTENSIONS)
+def test_bug01_a_safe_value_is_required_in_every_file(tmp_path, ext):
+    path = _write(tmp_path / f"a{ext}", *_yaml("TEST_ALARM", theme="failsafe", value=None))
+    with pytest.raises(ParseError, match="no `value:`"):
+        parse_yaml_file(path)
+
+
+@pytest.mark.parametrize("ext", ALL_EXTENSIONS)
+def test_bug01_an_alarm_is_declared_fault_in_every_file(tmp_path, ext):
+    path = _write(tmp_path / f"a{ext}", *_yaml("TEST_ALARM", theme="failsafe", value="low"))
+    with pytest.raises(ParseError, match="fault"):
+        parse_yaml_file(path)
+
+
+@pytest.mark.parametrize("ext", ALL_EXTENSIONS)
+def test_bug02_the_channels_of_every_file_reach_the_boards_of_a_node(tmp_path, ext):
+    parsed = [parse_yaml_file(_write(tmp_path / f"a{ext}", *_yaml("TEST_X", scope="SYSTEM", direction="uplink",
+                                                                value="low")))]
+    parsed[0][2]["channels"][0]["requires"] = ["FA"]
+    out = diffuse_system_channels(parsed, _node(A=["FA"], B=["FB"]))
+    for board in ("A", "B"):
+        assert [c.id for c in canonize(out[board]).canonical_definitions] == ["TEST_X"], board
+
+
+@pytest.mark.parametrize("ext", ALL_EXTENSIONS)
+def test_bug02_a_coupler_and_a_machine_type_read_every_file(tmp_path, ext):
+    _write(tmp_path / "core/config/couplers/cpl" / f"a{ext}", *_yaml("TEST_X"))
+    _write(tmp_path / "core/config/machines/kind" / f"a{ext}", *_yaml("TEST_Y"))
+    assert [c.id for c in load_type_base_channels(tmp_path, "kind")] == ["TEST_Y"]
+    assert [c.id for c in load_coupler_channels(tmp_path, "cpl")] == ["TEST_X"]

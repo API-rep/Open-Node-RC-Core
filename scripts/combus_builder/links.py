@@ -71,7 +71,7 @@ import yaml
 
 from .canon import canonize
 from .canon.channels import ChannelDefinition
-from .parser import parse_yaml_file
+from .parser import CONFIG_EXTENSIONS, parse_yaml_file
 
 SOCKET_FLAG_PREFIX = "HAS_COUPLER_SOCKET_"   # the side that carries (0 to n)
 PLUG_FLAG_PREFIX = "HAS_COUPLER_PLUG_"       # the side that is carried (0 or 1)
@@ -166,13 +166,18 @@ def node_category(defines) -> str:
     return category
 
 
+def _folder_channels(folder: Path) -> list[ChannelDefinition]:
+    """The channels of every configuration file of a folder, read apart from the discovery."""
+    files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in CONFIG_EXTENSIONS)
+    return canonize([parse_yaml_file(p) for p in files]).canonical_definitions
+
+
 def load_type_base_channels(buildroot: Path, type_dir: str) -> list[ChannelDefinition]:
     """Read the BASE channels and the inputs of a machine type apart (tests and diagnostics)."""
     folder = Path(buildroot) / "core" / "config" / "machines" / type_dir
     if not folder.is_dir():
         raise LinkError(f"machine type {type_dir!r}: no profile folder {folder}")
-    parsed = [parse_yaml_file(p) for p in sorted(folder.rglob("*.cb"))]
-    return [ch for ch in canonize(parsed).canonical_definitions if ch.scope == "BASE" or is_remote_input(ch)]
+    return [ch for ch in _folder_channels(folder) if ch.scope == "BASE" or is_remote_input(ch)]
 
 
 def _side_flags(name: str) -> frozenset[str]:
@@ -194,8 +199,7 @@ def load_coupler_channels(buildroot: Path, name: str) -> list[ChannelDefinition]
     folder = Path(buildroot) / "core" / "config" / "couplers" / name
     if not folder.is_dir():
         raise LinkError(f"coupler {name!r}: no folder {folder}")
-    parsed = [parse_yaml_file(p) for p in sorted(folder.rglob("*.cb"))]
-    channels = canonize(parsed).canonical_definitions
+    channels = _folder_channels(folder)
     prefix = name.upper() + "_"
     for ch in channels:
         sides = ch.requires & _side_flags(name)

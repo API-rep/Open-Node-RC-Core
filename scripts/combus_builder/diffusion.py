@@ -300,17 +300,15 @@ def _extract_raw_declarations(
     """Extract raw channel declarations from parsed files for one board.
 
     Iterates over every (path, type_label, raw_dict) tuple, picks the
-    ones with type_label == "channel_def" and a `channels:` section,
-    and returns a flat list of _RawChannelDecl.
+    ones with a `channels:` section (by key, whatever the extension, as
+    canonize()), and returns a flat list of _RawChannelDecl.
 
     NOTE: this function does NOT filter by scope. The caller decides
     which declarations to keep (SYSTEM for diffusion, BASE/BOARD
     pass-through).
     """
     out: list[_RawChannelDecl] = []
-    for path, type_label, raw in parsed:
-        if type_label != "channel_def":
-            continue
+    for path, _type_label, raw in parsed:
         if not isinstance(raw, dict):
             continue
         section = raw.get("channels")
