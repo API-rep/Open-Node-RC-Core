@@ -38,9 +38,14 @@ Output:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
+
+# The id of a channel: capitals, digits, underscores; CH_COUNT is the counter of the enums.
+ID_PATTERN = re.compile(r"[A-Z][A-Z0-9_]*")
+RESERVED_IDS: frozenset[str] = frozenset({"CH_COUNT"})
 
 
 # =============================================================================
@@ -562,6 +567,13 @@ def validate_channel(
         raise ChannelValidationError(
             path, None,
             f"channel #{index} `id` must be a non-empty string, got {cid!r}",
+        )
+    # The id becomes the name of an enumerator, beside CH_COUNT.
+    if not ID_PATTERN.fullmatch(cid) or cid in RESERVED_IDS:
+        raise ChannelValidationError(
+            path, None,
+            f"channel #{index} `id` {cid!r} is refused: capitals, digits and underscores, starting "
+            f"with a capital, and none of {sorted(RESERVED_IDS)}",
         )
 
     # --- infoName (REQUIRED, non-empty) ---

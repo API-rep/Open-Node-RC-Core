@@ -164,3 +164,17 @@ def test_bug05_a_coupler_without_channel_is_refused(tmp_path, content):
         (folder / "a.cb").write_text(content, encoding="utf-8")
     with pytest.raises(LinkError, match="no channel"):
         load_coupler_channels(tmp_path, "cpl")
+
+
+# --- BUG06: the id of a channel ---
+
+@pytest.mark.parametrize("cid", ["THROTTLE-BUS", "1STEERING", "throttle", "Throttle", "A B", "É", "_X", "X\n",
+                                 "CH_COUNT"])
+def test_bug06_an_id_out_of_the_convention_is_refused(cid):
+    with pytest.raises(ChannelValidationError, match="`id`"):
+        _canon(_ch(cid))
+
+
+@pytest.mark.parametrize("cid", ["X", "PS4_L2_PRESSED", "STEERING_BUS"])
+def test_bug06_an_id_of_the_convention_is_accepted(cid):
+    assert [c.id for c in _canon(_ch(cid))] == [cid]
