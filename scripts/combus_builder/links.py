@@ -200,6 +200,8 @@ def load_coupler_channels(buildroot: Path, name: str) -> list[ChannelDefinition]
     if not folder.is_dir():
         raise LinkError(f"coupler {name!r}: no folder {folder}")
     channels = _folder_channels(folder)
+    if not channels:
+        raise LinkError(f"coupler {name!r}: no channel in {folder} (a passive coupler has at least its local channels)")
     prefix = name.upper() + "_"
     for ch in channels:
         sides = ch.requires & _side_flags(name)

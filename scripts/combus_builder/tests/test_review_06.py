@@ -152,3 +152,15 @@ def test_bug04_two_descriptions_of_a_system_channel_are_refused(field, a, b):
 @pytest.mark.parametrize("a,b", [({}, {}), ({"zeroAt": "start"}, {}), ({"infoName": "one"}, {"infoName": "two"})])
 def test_bug04_the_same_description_is_accepted(a, b):
     assert set(_two(a, b)) == {"A", "B"}
+
+
+# --- BUG05: an empty coupler ---
+
+@pytest.mark.parametrize("content", [None, "channels: []\n", "chains: []\n"])
+def test_bug05_a_coupler_without_channel_is_refused(tmp_path, content):
+    folder = tmp_path / "core/config/couplers/cpl"
+    folder.mkdir(parents=True)
+    if content is not None:
+        (folder / "a.cb").write_text(content, encoding="utf-8")
+    with pytest.raises(LinkError, match="no channel"):
+        load_coupler_channels(tmp_path, "cpl")
