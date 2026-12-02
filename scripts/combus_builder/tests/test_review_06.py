@@ -105,3 +105,23 @@ def test_bug02_a_coupler_and_a_machine_type_read_every_file(tmp_path, ext):
     _write(tmp_path / "core/config/machines/kind" / f"a{ext}", *_yaml("TEST_Y"))
     assert [c.id for c in load_type_base_channels(tmp_path, "kind")] == ["TEST_Y"]
     assert [c.id for c in load_coupler_channels(tmp_path, "cpl")] == ["TEST_X"]
+
+
+# --- BUG03: a flag with a value ---
+
+def test_bug03_a_valued_flag_connects_the_board():
+    boards = {"A": _ctx(HAS_REMOTE="1"), "B": _ctx(HAS_REMOTE="1")}
+    with pytest.raises(GeneratorError, match="several boards"):
+        check_single_connected_board(boards)
+
+
+def test_bug03_a_valued_flag_relays(tmp_path):
+    chs = _canon(_ch("TEST_X", scope="BASE", direction="downlink_pt"), _ch("TEST_D", "digital", "BASE", "downlink"))
+    texts = []
+    for i, ctx in enumerate((_ctx("HAS_REMOTE"), _ctx(HAS_REMOTE="1"))):
+        out = tmp_path / str(i)
+        generate(chs, ctx, out)
+        texts.append([line for line in (out / "combus.cpp").read_text(encoding="utf-8").splitlines()
+                      if "betweenBoards" in line])
+    assert any("Uplink" in line for line in texts[0])
+    assert texts[0] == texts[1]

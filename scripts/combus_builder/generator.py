@@ -717,7 +717,7 @@ INTER_NODE_FLAGS: frozenset[str] = frozenset({
 
 def is_connected_board(ctx: BuildContext) -> bool:
     """True if the board of `ctx` establishes a connection with another node."""
-    return bool(INTER_NODE_FLAGS & ctx.defines)
+    return any(ctx.has(flag) for flag in INTER_NODE_FLAGS)
 
 
 def node_direction(ch: ChannelDefinition, connected: bool) -> frozenset[str]:
