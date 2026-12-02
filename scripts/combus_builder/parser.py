@@ -19,7 +19,7 @@ Out of scope (the next modules):
   - MD5 computation.
   - Full field validation.
   - Processor lookup.
-  - .cbch wiring.
+  - .cbproc wiring.
 
 Buildroot strategy:
   Prefer the value already resolved by PlatformIO / SCons when available
@@ -73,7 +73,7 @@ except ImportError:  # pragma: no cover
 
 CONFIG_EXTENSIONS: set[str] = {
     ".cb",
-    ".cbch",
+    ".cbproc",
 }
 
 # Recognized extension -> type label (used only for diagnostic/routing).
@@ -81,7 +81,7 @@ CONFIG_EXTENSIONS: set[str] = {
 # YAML schema beyond routing to the right parser entry point.
 EXTENSION_TYPE: dict[str, str] = {
     ".cb": "channel_def",
-    ".cbch": "chain_def",
+    ".cbproc": "chain_def",
 }
 
 # Explicitly excluded top-level directories (in addition to .pio/).

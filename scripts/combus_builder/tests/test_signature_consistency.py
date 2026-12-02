@@ -39,7 +39,7 @@ def _env_with_src() -> FakeEnv:
 def test_env_signature_resolves_src():
     buildroot, files, _ = discover_and_parse(env=_env_with_src())
     assert buildroot == (REPO_ROOT / "src").resolve()
-    assert files, "no .cb/.cbch file found under src/"
+    assert files, "no .cb/.cbproc file found under src/"
 
 
 def test_project_root_signature_resolves_src():

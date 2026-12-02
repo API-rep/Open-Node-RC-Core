@@ -7,7 +7,7 @@
 #
 # Modules:
 #   scripts/combus_builder/
-#       parser.py        — discovery + parsing of .cb / .cbch
+#       parser.py        — discovery + parsing of .cb / .cbproc
 #       flags.py         — BuildContext (defines)
 #       canon/           — validation, merge, canonical sort
 #       machine_type.py  — machine type filter

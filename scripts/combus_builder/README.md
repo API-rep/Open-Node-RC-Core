@@ -18,7 +18,7 @@ Two entry points, outside the package:
 ## 2. Pipeline
 
 ```text
-platformio.ini (flags)            .cb / .cbch files
+platformio.ini (flags)            .cb / .cbproc files
         │                                  │
    flags.py (BuildContext)            parser.py (discovery + YAML)
         │                                  │
@@ -37,7 +37,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 
 ### Design Principles
 
-- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: the `channels:` key follows the same rules in every file, checks, diffusion and couplers included. A package of processors (`.cbch`) may hold the channels it produces.
+- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: the `channels:` key follows the same rules in every file, checks, diffusion and couplers included. A package of processors (`.cbproc`) may hold the channels it produces.
 - **What a `.cb` describes.** A `.cb` says what exists and how it is exposed (identifier, type, scope, direction, activation, safe value). The business logic (thresholds, computations, processors) stays in C++.
 - **The flags come from the real build.** The builder does not reimplement PlatformIO: it reads `env["CPPDEFINES"]`, with `build_flags` as a fallback and an `override_cppdefines` parameter for the tests (`acquire_build_context`). The source used is traced in `BuildContext.cppdefines_source`. For the boards of a node that are not compiled, `node_context.py` reads the configuration through the PlatformIO API (`ProjectConfig`).
 - **No silent resolution.** Duplicate `id`, unknown key, `channels: null`, direction conflict: explicit error, never "the last one wins".
@@ -56,7 +56,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 
 | Module | Role |
 |---|---|
-| `parser.py` | Searches recursively for `.cb` and `.cbch` under `PROJECT_SRC_DIR` (default `src/`), skips `.pio`, `.git`, `__pycache__`, `node_modules` (`discover_config_files`). Loads the YAML (`safe_load`), requires a mapping at the root. Never enters `core/config/couplers/`. |
+| `parser.py` | Searches recursively for `.cb` and `.cbproc` under `PROJECT_SRC_DIR` (default `src/`), skips `.pio`, `.git`, `__pycache__`, `node_modules` (`discover_config_files`). Loads the YAML (`safe_load`), requires a mapping at the root. Never enters `core/config/couplers/`. |
 | `machine_type.py` | Detects the machine type through a single `MACHINE_TYPE_*` flag of `MACHINE_TYPE_FLAGS`. Two flags: `AmbiguousMachineTypeError`. Filters the `.cb` files under `core/config/machines/<other_type>/`. |
 | `flags.py` | `BuildContext`: the `-D` flags seen by the compiler (`defines`, `defines_with_value`). Used to resolve `requires`. |
 | `node_context.py` | Node detection from the env names `<root>_<board_id>` (`parse_env_hierarchy`). Static resolution of the context of each board, without compiling. |
@@ -208,7 +208,7 @@ The CLI writes by default into `<root>/out/combus_generated`.
 
 ## 9. SCons Hook
 
-- A single deferred `env.Command`: the generation happens at build time, when `CPPDEFINES` is complete. `varlist=["CPPDEFINES", "CPPPATH", "LIBDEPS"]`. Sources of the command: the `.cb` and `.cbch` files found by `rglob` under the source folder, the code of the builder and `project_version.h`.
+- A single deferred `env.Command`: the generation happens at build time, when `CPPDEFINES` is complete. `varlist=["CPPDEFINES", "CPPPATH", "LIBDEPS"]`. Sources of the command: the `.cb` and `.cbproc` files found by `rglob` under the source folder, the code of the builder and `project_version.h`.
 - Why `pre:` and a deferred command: in `pre:`, `CPPDEFINES` is not populated yet; in `post:`, the list of sources is already frozen. By only registering a SCons command when the hook loads, the generation runs later with the full environment, before the compilation of the files that include the generated headers. The variables of the `varlist` enter the SCons signature: a change of flags runs the generation again, an identical build does not. An `AddPostAction` would be too late to generate headers (`scripts/combus_builder_dump_ctx.py` uses it legitimately, see §11).
 - The parser resolves its source folder in this order (`resolve_buildroot`): `env["PROJECT_SRC_DIR"]`, then `env["PROJECT_DIR"]/src`, then `project_root/src` (CLI mode), then `cwd/src`. The hook passes `env`, the CLI passes `project_root`.
 - Anti-stale: writing into `<folder>.new`, completeness check (`_check_staging_complete`), then publication (`_publish`). Any error returns a non-zero code to SCons.

@@ -25,13 +25,13 @@ Il ne s'agit pas de reprendre le code son et lumière d'origine pour l'adapter. 
 Une partie du travail est déjà faite ou en cours. Le chantier complet est prévu à long terme (environ un an), une fois le projet de base mûr et bien ancré.
 
 
-### Chaînes de processors déclaratives (`.cbch`) ###
+### Chaînes de processors déclaratives (`.cbproc`) ###
 
 Aujourd'hui, le câblage des chaînes de ComBus Processors (qui est branché sur qui, dans quel ordre) est écrit à la main en C++. Exemple : `src/core/system/failsafe/failsafe_chain.cpp`, avec `cb_reset_fn` en tête puis les `cb_or_fn`.
 
-**Idée :** décrire ce câblage dans des fichiers `.cbch`, lus par le ComBus Builder. Chaque fichier donnerait une liste ordonnée de processors et leurs entrées/sorties. Le builder générerait la table de câblage et refuserait le build si un processor cité n'existe pas en C++. Les processors et leur logique restent en C++.
+**Idée :** décrire ce câblage dans des fichiers `.cbproc`, lus par le ComBus Builder. Chaque fichier donnerait une liste ordonnée de processors et leurs entrées/sorties. Le builder générerait la table de câblage et refuserait le build si un processor cité n'existe pas en C++. Les processors et leur logique restent en C++.
 
-**État :** rien n'est implémenté. Le builder ne lit que la section `channels:` des fichiers ; aucun fichier `.cbch` n'existe dans `src/`.
+**État :** rien n'est implémenté. Le builder ne lit que la section `channels:` des fichiers ; aucun fichier `.cbproc` n'existe dans `src/`.
 
 **À faire si le sujet est repris :**
 - définir le format du fichier ;

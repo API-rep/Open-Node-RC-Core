@@ -766,7 +766,7 @@ def extract_channels_sections(
     """
     Extract the `channels:` section of each document parsed by parser.py.
 
-    The selection is by KEY, not by extension: a `.cbch` with a `channels:`
+    The selection is by KEY, not by extension: a `.cbproc` with a `channels:`
     section is handled as a `.cb` with a `channels:` section.
 
     Precisely:

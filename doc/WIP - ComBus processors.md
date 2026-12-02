@@ -25,8 +25,9 @@ Le recadrage des `BASE none` (2026-10-25) a montré le besoin. Un channel calcul
 
 ### 2.2 Paquets de traitement
 
-- Une chaîne vit dans le dossier de son thème, sous la forme d'un **paquet** (`.cbproc` ou `.cbprocpkg`). Il contient la chaîne, la configuration de ses processors **et les `.cb` des channels qu'elle produit** (le contenu des `.cb` peut être inclus dans le paquet).
+- Une chaîne vit dans le dossier de son thème, sous la forme d'un **paquet** (`.cbproc`, extension choisie le 2026-12-02 ; l'ancien nom `.cbch` est retiré). Il contient la chaîne, la configuration de ses processors **et les `.cb` des channels qu'elle produit** (le contenu des `.cb` peut être inclus dans le paquet).
 - Le paquet n'est actif que sur la carte qui a le flag de son thème. C'est ce qui garantit **un seul producteur** pour chaque channel calculé.
+- Le builder lit déjà les `channels:` d'un `.cbproc` comme ceux d'un `.cb` : mêmes contrôles, même diffusion dans le nœud, coupleurs et types de machine compris (revue 06, 2026-12-02). Le reste du paquet (`chains:`) n'est pas lu.
 - `esc_rpm_bus.cb` annonçait déjà ce paquet : « a package that bundles processor + combus together ».
 
 ### 2.3 Redéfinition à plusieurs niveaux
@@ -201,7 +202,7 @@ Les deux flags sont posés sur la carte mère de la Volvo et du nœud d'essai. L
   - `cb_gear.cpp:285-291` (`dampEndMs`, `upshiftDampMs` 500 ms) : l'accélération reste gelée ; en plus, 0 sert de marqueur « pas de fenêtre ».
   - Correctif proposé : `(int32_t)(now - deadline) >= 0` (la forme de `combus_pairing`), un booléen de fenêtre active dans `cb_gear`, un test Unity à cheval sur le passage. Le protocole, lui, est sain.
 
-- Format du paquet : extension (`.cbproc` ou `.cbprocpkg`), contenu (YAML qui décrit la chaîne, ou YAML qui pointe vers le C++ des processors), place des `.cb` inclus. Champs déjà décidés : `stage` et, pour l'étage `source`, `source` (§2.9).
+- Format du paquet (`.cbproc`) : contenu (YAML qui décrit la chaîne, ou YAML qui pointe vers le C++ des processors), place des `.cb` inclus. Champs déjà décidés : `stage` et, pour l'étage `source`, `source` (§2.9).
 - Ce qui est généré à partir du paquet (tableaux `CbProc` / `CbChain`, aujourd'hui écrits à la main dans `proc_config.cpp` et les `*_config.h`), et ce qui reste du C++ écrit à la main (les fonctions des processors).
 - Comment se déclare une redéfinition de configuration seule (nom du traitement type, champs remplaçables).
 - Liste des thèmes qui ont des chaînes, et nom de leurs flags ; place de la chaîne du runlevel, aujourd'hui dans les chaînes d'entrée.
