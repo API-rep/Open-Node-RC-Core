@@ -9,8 +9,13 @@
  *   - an analog trigger: [min..max] to [neutral..max], neutral when released, with a
  *     deadband above the rest;
  *   - a button: as read.
- *   Not connected, every channel at its safe value.  The module (remote_module.h)
- *   takes ps4_backend_begin() and ps4_backend_refresh() as its RemoteBackend.
+ *   Not alive, every channel at its safe value.  The module (remote_module.h) takes
+ *   ps4_backend_begin(), ps4_backend_sample_age_ms() and ps4_backend_refresh() as its
+ *   RemoteBackend.
+ *
+ *   The library says "connected" long after the last report (16.8 s measured at the limit
+ *   of range), and again before the first report of a new connection is readable: only the
+ *   time of the reports is used here.
  *****************************************************************************/
 #pragma once
 
@@ -78,15 +83,26 @@ void ps4_backend_begin( void* ctx );
 
 
 /**
- * @brief Read the controller, and write every channel of the source.
+ * @brief Age of the last report of the controller.
  *
- * @param bus  ComBus the channels are written to.
  * @param ctx  Unused.
  *
- * @return true if the controller is connected.
+ * @return The age in ms; kRemoteNoSample if the controller is not connected, or has sent
+ *   no readable report since its connection.
  */
 
-bool ps4_backend_refresh( ComBus& bus, void* ctx );
+uint32_t ps4_backend_sample_age_ms( void* ctx );
+
+
+/**
+ * @brief Write every channel of the source.
+ *
+ * @param bus    ComBus the channels are written to.
+ * @param alive  true: from the controller; false: their safe value.
+ * @param ctx    Unused.
+ */
+
+void ps4_backend_refresh( ComBus& bus, bool alive, void* ctx );
 
 #endif  // HAS_REMOTE_PS4
 

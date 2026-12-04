@@ -13,17 +13,31 @@
 
 
 // =============================================================================
-// 1. API
+// 1. HELPERS
+// =============================================================================
+
+	/// True if the module can tell a source that went silent: an age, and its maximum.
+static bool ageChecked( const RemoteModuleCfg& cfg )
+{
+	return cfg.backend.sampleAgeMs && cfg.backend.refresh && cfg.maxAgeMs > 0u && cfg.maxAgeMs < kRemoteNoSample;
+}
+
+
+
+// =============================================================================
+// 2. API
 // =============================================================================
 
 /**
- * @brief Boot of a module. The backend, then the table retained.
+ * @brief Boot of a module. The age, the backend, then the table retained.
  *
  * @details In order:
- *   1. Start the backend.
- *   2. Retain the table of the most customised level that declares one: the instance,
+ *   1. Check that the age of the samples is known and bounded; otherwise, the source is
+ *      refused and its backend is not started.
+ *   2. Start the backend.
+ *   3. Retain the table of the most customised level that declares one: the instance,
  *      else the type.  No fusion: the table retained is complete.
- *   3. Put it through the door; refused, the source is refused.
+ *   4. Put it through the door; refused, the source is refused.
  */
 
 bool remote_module_begin( RemoteModule& module )
@@ -31,10 +45,17 @@ bool remote_module_begin( RemoteModule& module )
 	const RemoteModuleCfg& cfg = *module.cfg;
 	RemoteModuleState&     st  = *module.state;
 
-		// 1. Backend
+		// 1. Age
+	if (!ageChecked(cfg)) {
+		sys_log_err("[REMOTE_SOURCE] source '%s' refused: no age of its samples, or no maximum age\n", cfg.name);
+		st.mapReady = false;
+		return false;
+	}
+
+		// 2. Backend
 	if (cfg.backend.begin) { cfg.backend.begin(cfg.backend.ctx); }
 
-		// 2. Table retained
+		// 3. Table retained
 	const RemoteMapTable* table = cfg.instanceMap ? cfg.instanceMap : cfg.typeMap;
 
 		// Check for a table and the inputs to check it against
@@ -44,7 +65,7 @@ bool remote_module_begin( RemoteModule& module )
 		return false;
 	}
 
-		// 3. Door
+		// 4. Door
 	st.mapReady = remote_map_apply(st.map, *table, *cfg.inputs);
 
 	if (!st.mapReady) { sys_log_err("[REMOTE_SOURCE] source '%s' refused\n", cfg.name); }
@@ -54,13 +75,14 @@ bool remote_module_begin( RemoteModule& module )
 
 
 /**
- * @brief Read pass. One read per period; the reframer after a read that succeeded.
+ * @brief Read pass. One read per period; the reframer for a source alive only.
  *
  * @details In order:
  *   1. A refused source is never alive: no read either.
  *   2. Within the period, nothing is read: the last state stands.
- *   3. Read the backend; connected, run the reframer on the fresh channels.  The
- *      subtraction of millis() values is safe across the wrap.
+ *   3. Alive: a sample, recent enough.  Have the channels rewritten; alive, run the
+ *      reframer on the fresh channels.  The subtraction of millis() values is safe
+ *      across the wrap.
  */
 
 bool remote_module_poll( ComBus& bus, void* ctx )
@@ -75,16 +97,20 @@ bool remote_module_poll( ComBus& bus, void* ctx )
 		// 2. Period
 	const uint32_t now = millis();
 
-	if (st.everRead && (now - st.lastReadMs) < cfg.periodMs) { return st.connected; }
+	if (st.everRead && (now - st.lastReadMs) < cfg.periodMs) { return st.alive; }
 
-		// 3. Read, then reframe a fresh sample
-	st.connected  = cfg.backend.refresh(bus, cfg.backend.ctx);
+		// 3. Age, read, then reframe a fresh sample
+	const uint32_t age = cfg.backend.sampleAgeMs(cfg.backend.ctx);
+
+	st.alive      = (age != kRemoteNoSample) && (age <= cfg.maxAgeMs);
 	st.lastReadMs = now;
 	st.everRead   = true;
 
-	if (st.connected && cfg.reframer.chains) { proc_chain_update(cfg.reframer.chains, cfg.reframer.count, bus); }
+	cfg.backend.refresh(bus, st.alive, cfg.backend.ctx);
 
-	return st.connected;
+	if (st.alive && cfg.reframer.chains) { proc_chain_update(cfg.reframer.chains, cfg.reframer.count, bus); }
+
+	return st.alive;
 }
 
 
@@ -100,8 +126,8 @@ void remote_module_apply( ComBus& bus, void* ctx )
 	/// The previous table and the right to drive stay when the table is refused.
 bool remote_module_map_apply( RemoteModule& module, const RemoteMapTable& table )
 {
-		// Check for the inputs to check the table against
-	if (!module.cfg->inputs) { return false; }
+		// Check for the inputs to check the table against, and for the age of the samples
+	if (!module.cfg->inputs || !ageChecked(*module.cfg)) { return false; }
 
 	const bool ok = remote_map_apply(module.state->map, table, *module.cfg->inputs);
 

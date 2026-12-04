@@ -7,6 +7,7 @@
 
 #include "ps4_backend.h"
 
+#include <Arduino.h>         // millis()
 #include <PS4Controller.h>   // DualShock 4 over Bluetooth: the PS4 object
 
 #include <core/system/combus/combus_access.h>   // combus_set_raw_analog(), combus_set_digital()
@@ -111,10 +112,29 @@ uint16_t ps4_scale_axis( int16_t raw, const Ps4AxisScale& scale, uint32_t busMax
 // 3. BACKEND
 // =============================================================================
 
+	/// Last readable report: written by the Bluetooth task, read by the loop.
+static volatile uint32_t s_lastReportMs = 0u;
+static volatile bool     s_hasReport    = false;
+
+
+	/// Called by the library once the report is copied, at each report but the first of a connection.
+static void onReport( void )
+{
+	s_lastReportMs = millis();
+	s_hasReport    = true;
+}
+
+	/// Called at the first report of a connection, not copied: the values are still those of before.
+static void onConnect( void ) { s_hasReport = false; }
+
+
 	/// The library keeps the address; the controller pairs to it.
 void ps4_backend_begin( void* ctx )
 {
 	const char* address = static_cast<const char*>(ctx);
+
+	PS4.attach(onReport);
+	PS4.attachOnConnect(onConnect);
 
 	if (address) {
 		PS4.begin(address);
@@ -127,30 +147,46 @@ void ps4_backend_begin( void* ctx )
 
 
 /**
- * @brief Read of the controller. Every channel rewritten, on every call.
+ * @brief Age of the last report. The library does not signal a disconnection: it is seen here.
  *
- * @details Not connected: every channel at its safe value (neutral, released), and
- *   false.  Connected: each axis read and scaled, each button read.
+ * @details The time of the report is read before the current time: a report that arrives
+ *   in between would give a negative age.
  */
 
-bool ps4_backend_refresh( ComBus& bus, void* /*ctx*/ )
+uint32_t ps4_backend_sample_age_ms( void* /*ctx*/ )
 {
-	const bool connected = PS4.isConnected();
+		// Check for a connection: what was received before a loss is forgotten
+	if (!PS4.isConnected()) { s_hasReport = false; }
 
+	if (!s_hasReport) { return kRemoteNoSample; }
+
+	const uint32_t last = s_lastReportMs;
+
+	return millis() - last;
+}
+
+
+/**
+ * @brief Channels of the source. Every channel rewritten, on every call.
+ *
+ * @details Alive: each axis read and scaled, each button read.  Otherwise: every channel
+ *   at its safe value (neutral, released).
+ */
+
+void ps4_backend_refresh( ComBus& bus, bool alive, void* /*ctx*/ )
+{
 		// Each axis
 	for (const Ps4Axis& a : kAxes) {
-		const uint16_t v = connected ? ps4_scale_axis(a.read(), a.scale, bus.analogBusMaxVal)
-		                             : bus.analogBus[static_cast<uint8_t>(a.ch)].safe;
+		const uint16_t v = alive ? ps4_scale_axis(a.read(), a.scale, bus.analogBusMaxVal)
+		                         : bus.analogBus[static_cast<uint8_t>(a.ch)].safe;
 		combus_set_raw_analog(bus, a.ch, v);
 	}
 
 		// Each button
 	for (const Ps4Button& b : kButtons) {
-		const bool v = connected ? b.read() : bus.digitalBus[static_cast<uint8_t>(b.ch)].safe;
+		const bool v = alive ? b.read() : bus.digitalBus[static_cast<uint8_t>(b.ch)].safe;
 		combus_set_digital(bus, b.ch, v);
 	}
-
-	return connected;
 }
 
 #endif  // HAS_REMOTE_PS4

@@ -19,7 +19,7 @@
 #include <combus_peer_links.h>                                    // generated: kRemoteAnalogInputs, kRemoteDigitalInputs
 #include <core/system/input/remote_source.h>                      // remote_sources_update()
 #include <core/system/input/remote_module.h>                      // RemoteModule
-#include <core/system/input/ps4/ps4_backend.h>                    // ps4_backend_begin(), ps4_backend_refresh()
+#include <core/system/input/ps4/ps4_backend.h>                    // ps4_backend_begin(), ps4_backend_sample_age_ms(), ps4_backend_refresh()
 #include <core/config/machines/dumper_truck/inputs/ps4_map.h>     // kPs4TypeMap, ps4_instance_map()
 
 
@@ -39,6 +39,10 @@ static const RemoteInputs kInputs = {
 static constexpr uint32_t kPs4PeriodMs = 10u;
 static_assert(remote_period_ok(kPs4PeriodMs), "PS4 module: read period over kRemoteSourceMaxHz");
 
+	/// Oldest report that still drives.  Measured on the Volvo: about 760 reports per second, 55 ms between
+	/// two at most in good reception, over 130 ms at the limit of range.
+static constexpr uint32_t kPs4MaxAgeMs = 250u;
+
 #if defined(PS4_BLUETOOTH_ADDRESS)
 static const char kPs4Address[] = PS4_BLUETOOTH_ADDRESS;
 #endif
@@ -46,11 +50,12 @@ static const char kPs4Address[] = PS4_BLUETOOTH_ADDRESS;
 static RemoteModuleCfg s_ps4Cfg = {
 	.name        = "ps4",
 #if defined(PS4_BLUETOOTH_ADDRESS)
-	.backend     = { ps4_backend_begin, ps4_backend_refresh, const_cast<char*>(kPs4Address) },
+	.backend     = { ps4_backend_begin, ps4_backend_sample_age_ms, ps4_backend_refresh, const_cast<char*>(kPs4Address) },
 #else
-	.backend     = { ps4_backend_begin, ps4_backend_refresh, nullptr },
+	.backend     = { ps4_backend_begin, ps4_backend_sample_age_ms, ps4_backend_refresh, nullptr },
 #endif
 	.periodMs    = kPs4PeriodMs,
+	.maxAgeMs    = kPs4MaxAgeMs,
 	.reframer    = { nullptr, 0u },
 	.typeMap     = &kPs4TypeMap,
 	.instanceMap = nullptr,          // set at boot: ps4_instance_map()

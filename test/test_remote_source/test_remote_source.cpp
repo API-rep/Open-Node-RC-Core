@@ -24,11 +24,15 @@
  *     m3  a refused table at boot: the source is refused, never alive;
  *     m4  a refused table at the door: the previous one stays;
  *     m5  the checks: an input twice, a channel read twice, not an input, too long;
- *     m6  the reframer runs after a read that succeeded only;
+ *     m6  the reframer runs for a source alive only;
  *     m7  one read per period;
  *     m8  the table of the type for the PS4 passes the checks;
  *     m9  the scaling of the PS4 axes;
- *     m10 the cost of a read with a reframer of six chains (measure, printed).
+ *     m10 the cost of a read with a reframer of six chains (measure, printed);
+ *     m11 a source that went silent is not alive, up to the maximum age, and comes back;
+ *     m12 a module without an age, or without a maximum age, is refused, at the door too;
+ *     m13 the PS4 backend, fed through the library: the silence, and the values of before
+ *         a loss, which never count (review 08).
  *
  *   No jumper needed.  Run: pio test -e test_remote_source
  *****************************************************************************/
@@ -47,6 +51,12 @@
 #include <core/config/machines/dumper_truck/inputs/ps4_map.h>           // kPs4TypeMap, ps4_instance_map()
 #include <core/system/combus/processors/math/cb_scale.h>                 // cb_scale_fn, for the cost
 #include <core/system/combus/processors/proc_chain.h>                    // proc_chain_update()
+
+#include <PS4Controller.h>
+
+	// The entries of the library its Bluetooth task calls (ps4_int.h): the controller, played by the test
+extern "C" void ps4ConnectEvent( uint8_t isConnected );
+extern "C" void ps4PacketEvent( ps4_t ps4, ps4_event_t event );
 
 
 
@@ -327,9 +337,10 @@ void test_row7_a_lost_link_to_another_node_counts( void )
 // MODULE FIXTURE
 // =============================================================================
 
-	/// A scripted backend: connected or not, and what the controller gives.
+	/// A scripted backend: connected or not, the age of its sample, and what the controller gives.
 struct FakeBackend {
 	bool     connected = false;
+	uint32_t ageMs     = 0u;
 	uint16_t ly        = CbusNeutral;
 	bool     circle    = false;
 	uint16_t reads     = 0u;
@@ -338,16 +349,22 @@ struct FakeBackend {
 static FakeBackend s_backend;
 
 
+static uint32_t fakeSampleAge( void* ctx )
+{
+	const FakeBackend* b = static_cast<const FakeBackend*>(ctx);
+
+	return b->connected ? b->ageMs : kRemoteNoSample;
+}
+
+
 	/// Rewrites both channels on every call, as the contract of refresh() wants.
-static bool fakeRefresh( ComBus& bus, void* ctx )
+static void fakeRefresh( ComBus& bus, bool alive, void* ctx )
 {
 	FakeBackend* b = static_cast<FakeBackend*>(ctx);
 	++b->reads;
 
-	combus_set_raw_analog(bus, AnalogComBusID::PS4_LY, b->connected ? b->ly : CbusNeutral);
-	combus_set_digital(bus, DigitalComBusID::PS4_CIRCLE, b->connected && b->circle);
-
-	return b->connected;
+	combus_set_raw_analog(bus, AnalogComBusID::PS4_LY, alive ? b->ly : CbusNeutral);
+	combus_set_digital(bus, DigitalComBusID::PS4_CIRCLE, alive && b->circle);
 }
 
 
@@ -407,6 +424,7 @@ static const RemoteMapTable     kBadMap        = { "bad", { kBadAnalog, 2u }, { 
 
 
 static constexpr uint32_t kPeriodMs = 20u;
+static constexpr uint32_t kMaxAgeMs = 250u;
 static_assert(remote_period_ok(kPeriodMs), "the period of the fake module is over the ceiling");
 
 static RemoteModuleCfg   s_modCfg;
@@ -422,8 +440,9 @@ static void freshModule( const RemoteMapTable* typeMap, const RemoteMapTable* in
 	s_modState = {};
 	s_modCfg   = {
 		.name        = "fake_ps4",
-		.backend     = { nullptr, fakeRefresh, &s_backend },
+		.backend     = { nullptr, fakeSampleAge, fakeRefresh, &s_backend },
 		.periodMs    = kPeriodMs,
+		.maxAgeMs    = kMaxAgeMs,
 		.reframer    = { s_reframeChains, static_cast<uint8_t>(std::size(s_reframeChains)) },
 		.typeMap     = typeMap,
 		.instanceMap = instanceMap,
@@ -574,7 +593,7 @@ void test_m5_the_checks_of_a_table( void )
 }
 
 
-void test_m6_the_reframer_runs_after_a_read_that_succeeded_only( void )
+void test_m6_the_reframer_runs_for_a_source_alive_only( void )
 {
 	freshModule(&kTypeMap, nullptr);
 	TEST_ASSERT_TRUE(remote_module_begin(s_module));
@@ -700,6 +719,148 @@ void test_m10_the_cost_of_a_read_with_a_reframer( void )
 
 
 
+void test_m11_a_silent_source_is_not_alive( void )
+{
+	freshModule(&kTypeMap, nullptr);
+	TEST_ASSERT_TRUE(remote_module_begin(s_module));
+
+	s_backend.connected = true;
+	s_backend.ly        = 60000u;
+	s_backend.circle    = true;
+
+		// Up to the maximum age: alive
+	s_backend.ageMs = kMaxAgeMs;
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+	TEST_ASSERT_EQUAL_UINT16(60000u + kOffset, analog(AnalogComBusID::PS4_LY));
+
+		// Beyond, still "connected": not alive, the channels at their safe value, no reframing
+	const uint16_t reframes = s_reframes;
+
+	s_backend.ageMs = kMaxAgeMs + 1u;
+	nextSample();
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "a source that went silent still drives");
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, analog(AnalogComBusID::PS4_LY));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::PS4_CIRCLE));
+	TEST_ASSERT_EQUAL_UINT16(reframes, s_reframes);
+
+		// No sample at all: the largest age, whatever the maximum
+	s_backend.connected = false;
+	nextSample();
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+
+		// It speaks again
+	s_backend.connected = true;
+	s_backend.ageMs     = 0u;
+	nextSample();
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+}
+
+
+void test_m12_a_module_without_an_age_is_refused( void )
+{
+		// No maximum age
+	freshModule(&kTypeMap, nullptr);
+	s_modCfg.maxAgeMs   = 0u;
+	s_backend.connected = true;
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_begin(s_module), "a module without a maximum age is accepted");
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_map_apply(s_module, kInstMap), "the door of the mapper brings it back");
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+
+		// A maximum age that accepts "no sample"
+	freshModule(&kTypeMap, nullptr);
+	s_modCfg.maxAgeMs = kRemoteNoSample;
+	TEST_ASSERT_FALSE(remote_module_begin(s_module));
+
+		// No age
+	freshModule(&kTypeMap, nullptr);
+	s_modCfg.backend.sampleAgeMs = nullptr;
+	TEST_ASSERT_FALSE(remote_module_begin(s_module));
+	TEST_ASSERT_FALSE(remote_module_map_apply(s_module, kInstMap));
+
+		// No read
+	freshModule(&kTypeMap, nullptr);
+	s_modCfg.backend.refresh = nullptr;
+	TEST_ASSERT_FALSE(remote_module_begin(s_module));
+}
+
+
+	/** One report of the controller: the stick fully up or at rest, the triangle pressed or not. */
+static void ps4Report( int8_t ly, bool triangle )
+{
+	ps4_t       report = {};
+	ps4_event_t event  = {};
+
+	report.analog.stick.ly = static_cast<int8_t>(-ly);   // the library gives the Y axes back inverted
+	report.button.triangle = triangle;
+	ps4PacketEvent(report, event);
+}
+
+
+void test_m13_the_ps4_never_drives_with_old_values( void )
+{
+	static char address[] = "02:00:00:00:00:01";
+
+	freshModule(&kPs4TypeMap, nullptr);
+	s_modCfg.backend  = { ps4_backend_begin, ps4_backend_sample_age_ms, ps4_backend_refresh, address };
+	s_modCfg.reframer = { nullptr, 0u };
+	TEST_ASSERT_TRUE(remote_module_begin(s_module));
+
+		// Never connected
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+
+		// First report: connected, but not readable yet; then reports
+	ps4Report(127, true);
+	TEST_ASSERT_TRUE_MESSAGE(PS4.isConnected(), "the library is not fed: the test cannot bite");
+	nextSample();
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "alive before the first readable report");
+	ps4Report(127, true);
+	nextSample();
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+	TEST_ASSERT_EQUAL_UINT16(65535u, analog(AnalogComBusID::PS4_LY));
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::PS4_TRIANGLE));
+
+		// Silence, the library still says connected
+	delay(kMaxAgeMs + 20u);
+	TEST_ASSERT_TRUE(PS4.isConnected());
+	nextSample();
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "the silence is not seen");
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, analog(AnalogComBusID::PS4_LY));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::PS4_TRIANGLE));
+
+		// It speaks again
+	ps4Report(127, true);
+	nextSample();
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+
+		// A maximum age far over the 250 ms the library waits at a connection: the age alone would let the old
+		// values through
+	s_modCfg.maxAgeMs = 5000u;
+
+		// Disconnected, then back with everything released: the old values never reach the bus
+	ps4ConnectEvent(0u);
+	nextSample();
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+	ps4Report(0, false);
+	TEST_ASSERT_TRUE(PS4.isConnected());
+	nextSample();
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "alive with the values of before the loss");
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::PS4_TRIANGLE));
+	ps4Report(0, false);
+	nextSample();
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, analog(AnalogComBusID::PS4_LY));
+
+		// Lost and back between two reads: the loss was not seen here, the old report is forgotten all the same
+	ps4Report(127, true);
+	ps4ConnectEvent(0u);
+	ps4Report(0, false);
+	nextSample();
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "a report of before an unseen loss counts");
+}
+
+
+
 // =============================================================================
 // RUNNER
 // =============================================================================
@@ -725,11 +886,14 @@ void setup()
 	RUN_TEST(test_m3_a_refused_table_at_boot_refuses_the_source);
 	RUN_TEST(test_m4_a_refused_table_at_the_door_leaves_the_previous_one);
 	RUN_TEST(test_m5_the_checks_of_a_table);
-	RUN_TEST(test_m6_the_reframer_runs_after_a_read_that_succeeded_only);
+	RUN_TEST(test_m6_the_reframer_runs_for_a_source_alive_only);
 	RUN_TEST(test_m7_one_read_per_period);
 	RUN_TEST(test_m8_the_table_of_the_type_for_the_ps4_passes_the_checks);
 	RUN_TEST(test_m9_the_scaling_of_the_ps4_axes);
 	RUN_TEST(test_m10_the_cost_of_a_read_with_a_reframer);
+	RUN_TEST(test_m11_a_silent_source_is_not_alive);
+	RUN_TEST(test_m12_a_module_without_an_age_is_refused);
+	RUN_TEST(test_m13_the_ps4_never_drives_with_old_values);
 
 	UNITY_END();
 }

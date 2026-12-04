@@ -4,11 +4,13 @@
  *
  * @details The layers of a module (src/core/system/input/README.md):
  *   - backend: reads the device, writes the channels of the source (already scaled),
- *     says if the source is connected;
- *   - reframer: a chain of the `source` stage, run right after each read that
- *     succeeded, on the channels of the source, which it overwrites in place;
+ *     says how old the last sample of the device is;
+ *   - reframer: a chain of the `source` stage, run right after each read of a source
+ *     alive, on the channels of the source, which it overwrites in place;
  *   - mapper: the table in RAM (remote_map.h), from the channels of the source to the
  *     inputs of the type.
+ *   The module decides if the source is alive, from the age of its last sample: what a
+ *   device says of its own connection is not trusted.
  *   The module plugs into the source manager (remote_source.h) through remote_module_poll() and
  *   remote_module_apply(), with a RemoteModule as context.  Its memory is the caller's.
  *****************************************************************************/
@@ -44,18 +46,27 @@ constexpr bool remote_period_ok( uint32_t periodMs )
 // 2. A MODULE
 // =============================================================================
 
+	/// No sample since the device is connected, or not connected.
+inline constexpr uint32_t kRemoteNoSample = UINT32_MAX;
+
+
 /**
  * @brief The backend of a module: the device of the source.
  *
- * @details Contract of refresh(): it rewrites every channel of the source on each call,
- *   from the state of the device, so that the reframer always starts from the raw
- *   value.  Not connected, it writes their safe value and returns false.
+ * @details Contract:
+ *   - sampleAgeMs(): age of the last sample received from the device and readable by
+ *     refresh(); kRemoteNoSample when not connected, or nothing received since the
+ *     connection.  A sample of before a loss never counts.
+ *   - refresh(): rewrites every channel of the source on each call, so that the reframer
+ *     always starts from the raw value: from the device when the source is alive, their
+ *     safe value otherwise.
  */
 
 struct RemoteBackend {
-	void  (*begin)(void* ctx);                  ///< start the device; nullptr = nothing to start
-	bool  (*refresh)(ComBus& bus, void* ctx);   ///< read the device; true = connected
-	void* ctx;                                  ///< state of the backend, owned by the caller
+	void     (*begin)(void* ctx);                              ///< start the device; nullptr = nothing to start
+	uint32_t (*sampleAgeMs)(void* ctx);                        ///< age of the last sample, in ms
+	void     (*refresh)(ComBus& bus, bool alive, void* ctx);   ///< write the channels of the source
+	void*    ctx;                                              ///< state of the backend, owned by the caller
 };
 
 
@@ -77,6 +88,7 @@ struct RemoteModuleCfg {
 	const char*           name;
 	RemoteBackend         backend;
 	uint32_t              periodMs;                ///< one read per period (remote_period_ok())
+	uint32_t              maxAgeMs;                ///< a sample older than that: not alive; 0 = the source is refused
 	RemoteReframer        reframer;
 
 		// Mapper: the table of the instance replaces the one of the type
@@ -93,7 +105,7 @@ struct RemoteModuleCfg {
 struct RemoteModuleState {
 	RemoteMapRam map        = {};
 	bool         mapReady   = false;   ///< a table passed the checks: the source may drive
-	bool         connected  = false;   ///< at the last read
+	bool         alive      = false;   ///< at the last read
 	bool         everRead   = false;
 	uint32_t     lastReadMs = 0u;
 };
@@ -117,8 +129,9 @@ struct RemoteModule {
 /**
  * @brief Start a module, once at boot.
  *
- * @details Starts the backend, then puts in RAM the table of the instance if it
- *   declares one, else the table of the type (remote_map_apply()).  A refused table:
+ * @details Checks that the module can tell a source that went silent, starts the
+ *   backend, then puts in RAM the table of the instance if it declares one, else the
+ *   table of the type (remote_map_apply()).  No age, no maximum age, or a refused table:
  *   the source is refused, with its cause in the log, and is never alive.
  *
  * @param module  The module.
@@ -132,14 +145,14 @@ bool remote_module_begin( RemoteModule& module );
 /**
  * @brief RemoteSourceDev::poll of a module. Reads the source once per period.
  *
- * @details When the period has elapsed (or on the first call), reads the backend and,
- *   only when the read succeeded, runs the reframer: once per sample, never between
- *   two.  A refused source is never alive.
+ * @details When the period has elapsed (or on the first call), compares the age of the
+ *   last sample with maxAgeMs, has the channels rewritten and, only for a source alive,
+ *   runs the reframer: once per read, never between two.  A refused source is never alive.
  *
  * @param bus  ComBus the channels of the source are written to.
  * @param ctx  The RemoteModule.
  *
- * @return true if the source is connected, at its last read.
+ * @return true if the source was alive at its last read.
  */
 
 bool remote_module_poll( ComBus& bus, void* ctx );
@@ -159,7 +172,8 @@ void remote_module_apply( ComBus& bus, void* ctx );
  * @brief The door of the mapper of a module: check a table, then put it in place.
  *
  * @details remote_map_apply() on the table in RAM of the module.  Refused, the table in
- *   place stays, and so does the right of the source to drive.
+ *   place stays, and so does the right of the source to drive.  A module refused for want
+ *   of an age stays refused.
  *
  * @param module  The module.
  * @param table   The table to put in place.
