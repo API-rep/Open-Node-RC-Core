@@ -84,6 +84,34 @@ An AI may introduce new internal mechanisms when they simplify a local implement
 
 ---
 
+### 3.7 Proving a Change
+
+An author tests what they thought of. Passing tests, mutants and random runs on valid configurations all miss the same thing: the test nobody thought of. These rules are for the changes of behavior (protocol, failsafe, state machines, builder), not for a comment or a rename.
+
+**Before the code**
+
+* **The rules first.** Write each rule as one sentence, with an example, and have the owner validate them. The rule is the oracle, never the code.
+* **State × event.** For a state machine, fill every cell of the table. "Nothing happens" is an answer, an empty cell is not. Include two events in the same cycle, and the event that never comes.
+
+**With the code**
+
+* **One rule, one test**, or the rule is listed as not tested, with the reason.
+* **A test fails first** on the old code, for the right reason: read the message, a build error is not a failure. A fix that has no such test says so.
+* **Every entry is tried with wrong values**: zero, null, empty, too many, duplicated, out of order.
+* **The combinations the project allows count**, not only the ones it uses today: several links of a kind, no channel of a type, a flag with a value. "Nobody uses it" is a fact to report, not a reason to skip.
+
+**When something is found**
+
+* **A limit discovered is a question to the owner**, never a note at the end of a report.
+* **A fix is a change like any other**: same rules, and it is reviewed too.
+
+**At the end of each step**, not only at the end of a work site
+
+* **An independent review**, by an agent that did not write the code and does not get the author's conclusions. It starts from the documents, gives a verdict per rule (respected, violated, or NOT FOUND) with file and line, then searches freely. At least one review of a work site has no imposed theme.
+* **The reviewer searches, the author proves, the owner decides.** Every finding is checked in the code, and reproduced when it can be, before any fix. Severity is judged again: what else in the firmware limits the effect?
+
+---
+
 ## 4. Simplified Checklist
 
 Before validating a modification:
