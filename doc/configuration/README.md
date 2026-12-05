@@ -17,5 +17,5 @@ How the ComBus Builder works inside (to modify the builder itself): [ComBus Buil
 ## Related Documentation
 
 - [Machine configuration system](../../src/machines/config/~README.md)
-- [Machine family configuration](../../src/core/config/machines/README.md)
+- [Machine families](../../src/core/config/machines/README.md)
 - [Shared data definitions (`include/`)](../../include/README.md)

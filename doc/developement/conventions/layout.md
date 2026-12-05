@@ -243,6 +243,7 @@ Rules:
 * Separate system and project includes.
 * Include annotations are encouraged whenever they improve understanding.
 * Include comments explain purpose rather than repeating filenames.
+* A shared header that only needs the ComBus channel IDs as a type declares them ahead, with their underlying type (`enum class AnalogComBusID : uint8_t;`), and never includes the generated headers: the size is enough to lay out a structure, and the generated headers would bring back include cycles.
 
 Example:
 

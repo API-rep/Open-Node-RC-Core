@@ -1,24 +1,8 @@
-# Machine Family Configuration
+# Machine Families
 
-## Design Philosophy
+A machine family describes a category of vehicle, such as a dumper truck or an excavator. Every machine of the family shares it: its ComBus channels, the couplers it supports, the inputs a driver acts on and the default tables of the command sources, its presets of motion, light and sound. A family is what the code calls a machine type (`MACHINE_TYPE_*`).
 
-Machine family configurations are **definitions** of a vehicle category.
-
-They describe what exists and how components are connected. They act both as reusable templates and as a common reference shared by multiple node sub-projects for inter-node interactions such as ComBus communication.
-
-They define:
-
-- communication channels (the ComBus contract, written as `.cb` files);
-- subsystem descriptors;
-- hardware mappings;
-- routing and ComBus processing chains;
-- reusable machine presets.
-
-They do not implement runtime behavior.
-
-Runtime behavior is implemented elsewhere by Runtime Engines, CBProc chains, device processors, and subsystem execution code.
-
-This separation helps keep configurations reusable, minimizes duplication between machine variants, and allows execution logic to evolve independently from machine definitions.
+A family is a definition, not code that runs. The core does the work (its processors and modules), and a machine instance (`src/machines/config/machines/`) picks a family and the hardware it runs on. So the same family serves every machine of its category, and the nodes that talk to it (its remote, a trailer) rely on the same channels.
 
 ---
 
@@ -31,7 +15,9 @@ machines/
 ├── machine_type.h             ← Dispatcher: MACHINE_TYPE_* → <family>_config.h
 ├── combus_types.h             ← Entry point for core code needing the ComBus IDs
 ├── dumper_truck/              ← One machine family
-│   ├── combus/*.cb            ← ComBus channels of the family (BASE scope)
+│   ├── dumper_truck.mtype     ← The couplers the family supports
+│   ├── combus/*.cb            ← ComBus channels of the family
+│   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM)
 │   ├── inputs/
 │   │   ├── input.cb           ← Inputs of the type (*_STICK, *_BTN: BOARD, HAS_REMOTE)
 │   │   └── ps4_map.*          ← Mapper of the PS4 source: its channels → the inputs
@@ -40,7 +26,8 @@ machines/
 │   ├── sound/                 ← Sound presets (see the roadmap, Machine / Sound convergence)
 │   └── dumper_truck_config.h  ← Family umbrella
 ├── excavator/                 ← Stub (config skeleton + sound, not dispatched yet)
-└── loader/                    ← Stub (config skeleton + sound, not dispatched yet)
+├── loader/                    ← Stub (config skeleton + sound, not dispatched yet)
+└── test_*/                    ← Fictitious families of the tests (.cb and .mtype only)
 ```
 
 A machine family is **not** a single vehicle instance. It is a reusable configuration pattern that can be instantiated on any compatible hardware platform. Vehicle instances (for example the Volvo A60H Bruder) live under `src/machines/config/machines/`.
@@ -78,44 +65,11 @@ The ComBus channels of a family are declared in `.cb` files, not in C++. The **C
 
 For core code that only needs the ID enums, include `core/config/machines/combus_types.h` (it includes `<combus_ids.h>`).
 
-The `.cb` files of a family use the `BASE` scope: the standard profile of the machine type, common to all its machines. Its inputs are the exception: `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only. Channels that belong to one machine instance or to one board use the `SYSTEM` and `BOARD` scopes. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
-
-`combus.h` is unique in the project: it is always the generated file. The former `core/system/combus/combus.h` (the `combus_init()` API) is now `core/system/combus/combus_init.h`.
+The `.cb` files of a family mostly use the `BASE` scope: the standard profile of the machine type, common to all its machines. Two exceptions: its inputs are `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only; the channels its processing chains produce (`processors/`) are `SYSTEM`, shared by the boards of the node. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
 
 ---
 
-## 4. Include Cycles and Forward Declarations
-
-### 4.1 The Problem
-
-`machines_struct.h` (in `include/struct/`) needs `AnalogComBusID` and `DigitalComBusID` as field types:
-
-```cpp
-struct MachineCfg {
-    // …
-    std::optional<AnalogComBusID> tractionLeft;
-    // …
-};
-```
-
-The compiler only needs the **size** of the enum to lay out this structure, not the enumerator values. Including the full generated headers from shared structure headers would couple them to the ComBus runtime and recreate include cycles.
-
-### 4.2 The Solution: Forward Declaration
-
-C++11 allows forward declaration of scoped enums when the underlying type is known:
-
-```cpp
-enum class AnalogComBusID  : uint8_t;
-enum class DigitalComBusID : uint8_t;
-```
-
-Struct headers and core modules (`machines_struct.h`, `combus_defs.h`, `combus_access.h`, the `hw/dev` headers, `light_interpreter.h`...) only forward declare the enums. The enumerator values are resolved by the translation units that include the generated headers.
-
-The generated enums are emitted in the **global scope**, without a per-family namespace.
-
----
-
-## 5. Adding a New Machine Family
+## 4. Adding a New Machine Family
 
 ### Step 1 — Create the Family Directory
 
@@ -146,11 +100,11 @@ Guard it with `#if defined(MACHINE_TYPE_<FAMILY>)` and include the sub-modules o
 
 Under `src/machines/config/machines/<instance>/`: an instance header that defines `MACHINE_TYPE_<FAMILY>`, and a branch for it in `machines.h`. Then add the `MACHINE_*` build flag in `platformio.ini`.
 
-Also declare the new type in the builder's `MACHINE_TYPE_FLAGS` (`scripts/combus_builder/machine_type.py`) so channels under the family folder are filtered by machine type.
+Also declare the new type in the builder's `MACHINE_TYPE_FLAGS` (`scripts/combus_builder/machine_type.py`) so channels under the family folder are filtered by machine type. If the family supports couplers, list them in `<family_name>/<family_name>.mtype`; without the file, it supports none.
 
 ---
 
-## 6. Configuration Domains
+## 5. Configuration Domains
 
 ### ComBus
 
@@ -159,8 +113,6 @@ Reference communication layout for the machine family: channel identifiers, type
 ### Motion
 
 Motion-related configuration: drive train descriptors, steering models, transmission presets, actuator configuration, simulation parameters.
-
-The current implementation also hosts CBProc chains used to derive and process machine states. This organization may evolve; CBProc configurations are generic enough to become a dedicated configuration domain if required.
 
 ### Input Mapping
 
@@ -176,19 +128,7 @@ Optional sound-related definitions (engine sound profile of the family). They ar
 
 ---
 
-## 7. Key Invariants
-
-| Invariant | Rationale |
-|------------|------------|
-| Consumers include `machine_type.h`, never a per-family path | Keeps every `MACHINE_TYPE_*` dispatch in one place |
-| ComBus channels are declared in `.cb` files only | The generated C++ is rebuilt on every build and must not be edited or committed |
-| `combus.h`, `combus_ids.h` and `combus_*_ids.h` are generated | They come from `<build_dir>/combus_generated/`, not from this tree |
-| Shared structure headers only forward declare the ComBus ID enums (`: uint8_t`) | Guarantees the enum size without the definition and avoids include cycles |
-| One branch per family in `machine_type.h` | Keeps scaling predictable |
-
----
-
-## 8. Build Environment Reference
+## 6. Build Environment Reference
 
 ```ini
 [volvo_A60H_id]
@@ -215,6 +155,6 @@ A coupler declared on both sides of one node, two plugs, or a remote with a coup
 
 ---
 
-## 9. History
+## 7. History
 
-Until August 2026 the ComBus definitions were hand-written per family (`.inc` fragments assembled by `combus.h` / `combus_ids.h` dispatchers, enums wrapped in a per-family namespace and a `using namespace <Family>` in the dispatchers, and a two-section layout guarded by `#ifdef IS_MACHINE`). The ComBus Builder (2026-08-22) replaced all of it with generated headers in the global scope. The `.inc` fragments, the per-instance `combus.h` / `combus_ids.h` redirection headers and the namespaces were removed (the last cleanup is dated 2026-10-18). Older commits and documents use these names.
+Until August 2026 the ComBus definitions were hand-written per family (`.inc` fragments assembled by `combus.h` / `combus_ids.h` dispatchers, enums wrapped in a per-family namespace and a `using namespace <Family>` in the dispatchers, and a two-section layout guarded by `#ifdef IS_MACHINE`). The ComBus Builder (2026-08-22) replaced all of it with generated headers in the global scope. The `.inc` fragments, the per-instance `combus.h` / `combus_ids.h` redirection headers and the namespaces were removed (the last cleanup is dated 2026-10-18). The former `core/system/combus/combus.h` (the `combus_init()` API) became `core/system/combus/combus_init.h`: `combus.h` is now always the generated file. Older commits and documents use these names.
