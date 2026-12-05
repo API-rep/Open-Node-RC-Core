@@ -41,7 +41,7 @@ static_assert(remote_period_ok(kPs4PeriodMs), "PS4 module: read period over kRem
 
 	/// Oldest report that still drives.  Measured on the Volvo: about 760 reports per second, 55 ms between
 	/// two at most in good reception, over 130 ms at the limit of range.
-static constexpr uint32_t kPs4MaxAgeMs = 250u;
+static constexpr uint32_t kPs4MaxAgeMs = 250u;   // under a Bluetooth reconnection (> 1 s): the values of before a loss never drive (review 09)
 
 #if defined(PS4_BLUETOOTH_ADDRESS)
 static const char kPs4Address[] = PS4_BLUETOOTH_ADDRESS;

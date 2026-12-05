@@ -172,8 +172,8 @@ void remote_module_apply( ComBus& bus, void* ctx );
  * @brief The door of the mapper of a module: check a table, then put it in place.
  *
  * @details remote_map_apply() on the table in RAM of the module.  Refused, the table in
- *   place stays, and so does the right of the source to drive.  A module refused for want
- *   of an age stays refused.
+ *   place stays, and so does the right of the source to drive.  A module without a valid
+ *   age (its age function, or its maximum age) is refused, as at boot, and stays refused.
  *
  * @param module  The module.
  * @param table   The table to put in place.

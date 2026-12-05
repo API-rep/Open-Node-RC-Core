@@ -176,6 +176,7 @@ uint32_t ps4_backend_sample_age_ms( void* /*ctx*/ )
 
 void ps4_backend_refresh( ComBus& bus, bool alive, void* /*ctx*/ )
 {
+		// The library copies a report without a lock: a read may mix two reports, accepted until Bluetooth leaves (review 09)
 		// Each axis
 	for (const Ps4Axis& a : kAxes) {
 		const uint16_t v = alive ? ps4_scale_axis(a.read(), a.scale, bus.analogBusMaxVal)

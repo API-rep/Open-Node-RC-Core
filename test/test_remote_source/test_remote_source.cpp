@@ -43,6 +43,10 @@
  *     m10 the cost of a read with a reframer of six chains (measure, printed);
  *     m11 a source that went silent is not alive, up to the maximum age, and comes back;
  *     m12 a module without an age, or without a maximum age, is refused, at the door too;
+ *     m14 the maximum age holds on every cycle, not only once per read (review 09, A1);
+ *     m15 a module whose age goes missing at the door is refused, never kept (review 09, A3);
+ *     16  a rest list or a list of inputs with a count but no array: never at rest, no
+ *         crash, and nothing reaches the bus through the inputs (review 09, finding 2);
  *     m13 the PS4 backend, fed through the library: the silence, and the values of before
  *         a loss, which never count (review 08).
  *
@@ -1122,6 +1126,76 @@ void test_m13_the_ps4_never_drives_with_old_values( void )
 
 
 
+	/** m14: a sample over the maximum age never drives, even within the period of the read. */
+void test_m14_the_maximum_age_holds_on_every_cycle( void )
+{
+	freshModule(&kTypeMap, nullptr);
+	s_modCfg.periodMs = 1000u;                            // one read a second, the age bound at 250 ms
+	TEST_ASSERT_TRUE(remote_module_begin(s_module));
+
+	s_backend.connected = true;
+	s_backend.ageMs     = 0u;
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+
+	s_backend.ageMs = kMaxAgeMs + 50u;                    // silent since: within the same period
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "a sample over the maximum age drove within the period");
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, s_backend.reads, "the read is no longer once per period");
+
+	s_backend.ageMs = 0u;                                 // fresh again
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+}
+
+
+	/** m15: a module whose age goes missing, then put through the door: refused, it no longer drives. */
+void test_m15_a_module_without_an_age_at_the_door_is_refused( void )
+{
+	freshModule(&kTypeMap, nullptr);
+	TEST_ASSERT_TRUE(remote_module_begin(s_module));
+	s_backend.connected = true;
+	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
+
+	s_modCfg.backend.sampleAgeMs = nullptr;               // the configuration broken while running
+	TEST_ASSERT_FALSE(remote_module_map_apply(s_module, kTypeMap));
+	TEST_ASSERT_FALSE_MESSAGE(remote_module_poll(comBus, &s_module), "a module without an age kept driving");
+	nextSample();
+	TEST_ASSERT_FALSE(remote_module_poll(comBus, &s_module));
+}
+
+
+	/** Row 16: a list with a count but no array: never at rest, and nothing read through it. */
+void test_row16_a_list_without_its_array( void )
+{
+	setUp();
+	s_sources.rest = { { nullptr, 1u }, { nullptr, 0u } };
+	s_a.throttle   = CbusNeutral;
+	s_a.horn       = false;
+	s_a.alive      = true;
+	cyclesFor(kRemoteRestHoldMs * 2u);
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()),
+	                          "a rest list without its array let the source drive");
+	TEST_ASSERT_FALSE(inputsSafeInit());
+	TEST_ASSERT_TRUE(nodeLinkFail());
+
+	s_sources.inputs = { { nullptr, 2u }, { nullptr, 2u } };   // the inputs too: nothing to take back
+	s_a.alive = false;
+	cycle();
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::NONE), static_cast<int>(state()));
+
+		// A valid rest list, the inputs without their array: no source is run, nothing reaches the bus
+	restOnThrottleAndHorn();
+	combus_set_raw_analog(comBus, AnalogComBusID::THROTTLE_STICK, CbusNeutral);
+	s_a.throttle = 60000u;
+	s_a.applies  = 0u;
+	s_a.alive    = true;
+	cycle();
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(CbusNeutral, analog(AnalogComBusID::THROTTLE_STICK),
+	                                 "a value reached the bus through a list of inputs without its array");
+	TEST_ASSERT_EQUAL_UINT16(0u, s_a.applies);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::NONE), static_cast<int>(state()));
+	TEST_ASSERT_TRUE(nodeLinkFail());
+}
+
+
 // =============================================================================
 // RUNNER
 // =============================================================================
@@ -1163,6 +1237,9 @@ void setup()
 	RUN_TEST(test_m11_a_silent_source_is_not_alive);
 	RUN_TEST(test_m12_a_module_without_an_age_is_refused);
 	RUN_TEST(test_m13_the_ps4_never_drives_with_old_values);
+	RUN_TEST(test_m14_the_maximum_age_holds_on_every_cycle);
+	RUN_TEST(test_m15_a_module_without_an_age_at_the_door_is_refused);
+	RUN_TEST(test_row16_a_list_without_its_array);
 
 	UNITY_END();
 }

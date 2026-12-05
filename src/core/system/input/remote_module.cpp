@@ -79,8 +79,9 @@ bool remote_module_begin( RemoteModule& module )
  *
  * @details In order:
  *   1. A refused source is never alive: no read either.
- *   2. Within the period, nothing is read: the last state stands.
- *   3. Alive: a sample, recent enough.  Have the channels rewritten; alive, run the
+ *   2. The age of the sample, on every cycle: the maximum age holds between two reads too.
+ *   3. Within the period, nothing is read: alive while the last read was, and still fresh.
+ *   4. Read: alive, a sample recent enough.  Have the channels rewritten; alive, run the
  *      reframer on the fresh channels.  The subtraction of millis() values is safe
  *      across the wrap.
  */
@@ -94,15 +95,16 @@ bool remote_module_poll( ComBus& bus, void* ctx )
 		// 1. Refused source
 	if (!st.mapReady) { return false; }
 
-		// 2. Period
-	const uint32_t now = millis();
+		// 2. Age, on every cycle
+	const uint32_t now   = millis();
+	const uint32_t age   = cfg.backend.sampleAgeMs(cfg.backend.ctx);
+	const bool     fresh = (age != kRemoteNoSample) && (age <= cfg.maxAgeMs);
 
-	if (st.everRead && (now - st.lastReadMs) < cfg.periodMs) { return st.alive; }
+		// 3. Period
+	if (st.everRead && (now - st.lastReadMs) < cfg.periodMs) { return st.alive && fresh; }
 
-		// 3. Age, read, then reframe a fresh sample
-	const uint32_t age = cfg.backend.sampleAgeMs(cfg.backend.ctx);
-
-	st.alive      = (age != kRemoteNoSample) && (age <= cfg.maxAgeMs);
+		// 4. Read, then reframe a fresh sample
+	st.alive      = fresh;
 	st.lastReadMs = now;
 	st.everRead   = true;
 
@@ -123,11 +125,19 @@ void remote_module_apply( ComBus& bus, void* ctx )
 }
 
 
-	/// The previous table and the right to drive stay when the table is refused.
+	/// The previous table and the right to drive stay when the table is refused; a module without an age is refused.
 bool remote_module_map_apply( RemoteModule& module, const RemoteMapTable& table )
 {
-		// Check for the inputs to check the table against, and for the age of the samples
-	if (!module.cfg->inputs || !ageChecked(*module.cfg)) { return false; }
+		// Check for the age of the samples: without it, the source is refused, as at boot
+	if (!ageChecked(*module.cfg)) {
+		module.state->mapReady = false;
+		module.state->alive    = false;
+		sys_log_err("[REMOTE_SOURCE] source '%s' refused: no age of its samples, or no maximum age\n", module.cfg->name);
+		return false;
+	}
+
+		// Check for the inputs to check the table against
+	if (!module.cfg->inputs) { return false; }
 
 	const bool ok = remote_map_apply(module.state->map, table, *module.cfg->inputs);
 

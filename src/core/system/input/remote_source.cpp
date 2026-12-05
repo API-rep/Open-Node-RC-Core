@@ -33,14 +33,14 @@
 
 static void takeBackSafeValues( const RemoteInputs& inputs, ComBus& bus )
 {
-		// Each analog input
-	for (uint8_t i = 0u; i < inputs.analog.count; ++i) {
+		// Each analog input; a list without its array has nothing to take back
+	for (uint8_t i = 0u; inputs.analog.ids && i < inputs.analog.count; ++i) {
 		const AnalogComBusID id = inputs.analog.ids[i];
 		combus_set_raw_analog(bus, id, bus.analogBus[static_cast<uint8_t>(id)].safe);
 	}
 
 		// Each digital input
-	for (uint8_t i = 0u; i < inputs.digital.count; ++i) {
+	for (uint8_t i = 0u; inputs.digital.ids && i < inputs.digital.count; ++i) {
 		const DigitalComBusID id = inputs.digital.ids[i];
 		combus_set_digital(bus, id, bus.digitalBus[static_cast<uint8_t>(id)].safe);
 	}
@@ -56,6 +56,9 @@ static void takeBackSafeValues( const RemoteInputs& inputs, ComBus& bus )
 
 static bool inputsAtRest( const RemoteInputs& rest, const ComBus& bus )
 {
+		// Check for the arrays: a list with a count but no array is never at rest
+	if ((rest.analog.count && !rest.analog.ids) || (rest.digital.count && !rest.digital.ids)) { return false; }
+
 		// Each analog input
 	for (uint8_t i = 0u; i < rest.analog.count; ++i) {
 		const AnalogComBus& ch = bus.analogBus[static_cast<uint8_t>(rest.analog.ids[i])];
@@ -124,6 +127,8 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  * @brief Sources pass. One source alive drives; otherwise safe values and the loss.
  *
  * @details In order:
+ *   0. The lists of sources and of inputs: invalid, no source runs, and the inputs keep the
+ *      safe values they have since boot.
  *   1. Ask each source if it is alive.  Every source is asked, even once a second one
  *      is found: each module keeps its own state up to date.
  *   2. Every source that cannot drive this cycle (not the only one alive) gives back
@@ -153,7 +158,10 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 	uint8_t aliveCount                   = 0u;
 	uint8_t active                       = 0u;
 
-	const uint8_t count = (sources.devs && sources.count <= kRemoteSourceMaxCount) ? sources.count : 0u;
+		// Check the lists: no source runs without them, so that nothing reaches the bus (fixed at boot: not re-checked while running, review 09)
+	const bool inputsOk = (sources.inputs.analog.ids  || sources.inputs.analog.count  == 0u)
+	                   && (sources.inputs.digital.ids || sources.inputs.digital.count == 0u);
+	const uint8_t count = (sources.devs && sources.count <= kRemoteSourceMaxCount && inputsOk) ? sources.count : 0u;
 
 		// 1. Alive sources
 	for (uint8_t i = 0u; i < count; ++i) {
