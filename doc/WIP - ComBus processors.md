@@ -195,6 +195,7 @@ Origine : le constat 3 de la revue 08 (une source qui revient avec un stick tenu
 - L'étage système tourne après les chaînes de la machine, avant le `switch` de `main.cpp`. Il n'apparaît dans aucun fichier de la machine, qui ne peut ni l'oublier ni le désordonner. Il est activé par les flags (`HAS_FAILSAFE`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`).
 - Il reçoit : le verrou `HALT`, le failsafe dur, le failsafe doux, le refus de démarrer quand une entrée est tenue, le `HALT` de la carte fille (WIP Master, « Première carte fille »).
 - Avant le merge du link rework, il ne contient que le refus de démarrer, qui n'a pas de souvenir. Le reste y est déplacé à ce chantier : un failsafe validé sur la carte ne bouge pas juste avant le merge.
+  - **Incertain** (relecture doc du 2026-12-05) : l'étage système n'existe pas dans le code mergé. Le refus de démarrer est la ligne `safe_init` de la chaîne du runlevel de la Volvo (`runlevel_config.h`, `a934928`), soit la solution écartée plus haut. À trancher avec ce chantier : y créer l'étage et y déplacer `safe_init` avec le reste.
 
 **Le bus porte les faits partagés ; ce qui est privé vit dans le `state` de son processeur.**
 1. Un canal peut avoir plusieurs écrivains : la mise en commun est le principe du ComBus. Un canal privé ou à propriétaire serait un contrôle d'accès, ce que le link rework supprime.
