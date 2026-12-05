@@ -2,7 +2,7 @@
 
 Statut : **en cours de rédaction** (document `WIP`), ouvert le 2026-10-25 pendant le *ComBus link rework* (recadrage avant l'étape 2.4). Rien n'est implémenté de ce document, sauf les deux premiers flags de traitement (§3).
 Public : le propriétaire et les futures sessions de travail sur la norme des processors.
-Plan : §1 objectif, §2 intentions (dont §2.5 sécurité, décidé le 2026-10-26, §2.8 norme des channels communs, à traiter tôt, et §2.9 étages d'exécution et chaînes sans état, décidé le 2026-11-23), §3 premier pas fait, §4 questions ouvertes.
+Plan : §1 objectif, §2 intentions (dont §2.5 sécurité, décidé le 2026-10-26, §2.8 norme des channels communs, à traiter tôt, et §2.9 étages d'exécution et chaînes sans état, décidé le 2026-11-23, §2.10 étage système et état privé, décidé le 2026-12-05), §3 premier pas fait, §4 questions ouvertes.
 
 ## 1. Objectif
 
@@ -186,6 +186,22 @@ Inventaire du 2026-11-23 (`src/core/system/combus/processors/`) :
 - `cb_runlevel*` écrit `RUNLEVEL` : hors de propos dans un recadreur, refusé par la règle des channels de la source ;
 - `cb_center` et `cb_abs` raisonnent sur 16 bits signés : à revoir avec le pipeline `int32_t` (§2.7).
 
+### 2.10 Étage système et état privé (décidé le 2026-12-05, revue 08 du link rework)
+
+Origine : le constat 3 de la revue 08 (une source qui revient avec un stick tenu) a montré le même défaut au démarrage par la clé : Triangle pressé avec un stick tenu démarre la machine à fond. Le correctif aurait été une ligne de plus dans la chaîne du runlevel de la machine, à côté de `halt_hold`, `failsafe` et `failsafe_soft`, déjà copiées là (`volvo_A60H_bruder/.../input/runlevel_config.h`). Une machine qui oublie ces lignes n'a pas de failsafe, sans que rien ne le signale.
+
+**Les chaînes de la machine disent des intentions ; un étage système, propre au core, les borne.**
+- L'étage système tourne après les chaînes de la machine, avant le `switch` de `main.cpp`. Il n'apparaît dans aucun fichier de la machine, qui ne peut ni l'oublier ni le désordonner. Il est activé par les flags (`HAS_FAILSAFE`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`).
+- Il reçoit : le verrou `HALT`, le failsafe dur, le failsafe doux, le refus de démarrer quand une entrée est tenue, le `HALT` de la carte fille (WIP Master, « Première carte fille »).
+- Avant le merge du link rework, il ne contient que le refus de démarrer, qui n'a pas de souvenir. Le reste y est déplacé à ce chantier : un failsafe validé sur la carte ne bouge pas juste avant le merge.
+
+**Le bus porte les faits partagés ; ce qui est privé vit dans le `state` de son processeur.**
+1. Un canal peut avoir plusieurs écrivains : la mise en commun est le principe du ComBus. Un canal privé ou à propriétaire serait un contrôle d'accès, ce que le link rework supprime.
+2. Un front, un souvenir, un verrou vivent dans le `state` du processeur qui en a besoin, jamais sur le bus. Protégés par l'appel du processeur, ils avancent à son rythme, quel que soit celui des autres, et sont remis à zéro au reboot. Exemple écarté : un canal `PREV_RUNLEVEL` pour le verrou `HALT` ; lu par un étage à un autre rythme, « précédent » n'y veut plus rien dire, et la paire `RUNLEVEL` / `PREV_RUNLEVEL` peut être lue à moitié mise à jour.
+3. Un `state` appartient à une seule ligne de chaîne (comme `gKeyOnState` et `gKeyOffState`).
+4. La sécurité (runlevel, failsafe) reste dans la boucle principale, en séquence.
+5. Un étage qui tournerait vraiment en parallèle (second cœur, tâche) travaille sur une copie du bus prise en une fois, pas sur le bus vivant.
+
 ## 3. Premier pas fait (recadrage du 2026-10-25)
 
 | Flag | Chaîne | Code | Channels produits |
@@ -205,6 +221,7 @@ Les deux flags sont posés sur la carte mère de la Volvo et du nœud d'essai. L
 - Format du paquet (`.cbproc`) : contenu (YAML qui décrit la chaîne, ou YAML qui pointe vers le C++ des processors), place des `.cb` inclus. Champs déjà décidés : `stage` et, pour l'étage `source`, `source` (§2.9).
 - Ce qui est généré à partir du paquet (tableaux `CbProc` / `CbChain`, aujourd'hui écrits à la main dans `proc_config.cpp` et les `*_config.h`), et ce qui reste du C++ écrit à la main (les fonctions des processors).
 - Comment se déclare une redéfinition de configuration seule (nom du traitement type, champs remplaçables).
-- Liste des thèmes qui ont des chaînes, et nom de leurs flags ; place de la chaîne du runlevel, aujourd'hui dans les chaînes d'entrée.
+- Liste des thèmes qui ont des chaînes, et nom de leurs flags ; place de la chaîne du runlevel, aujourd'hui dans les chaînes d'entrée (piste : l'étage système, §2.10).
+- **Le verrou `HALT` dans l'étage système** (§2.10) : un processeur avec un état `{ latched }`, mais il doit voir `HALT` avant qu'on puisse l'écraser. Le `HALT` écrit par le `default` de `main.cpp` arrive dans `RUNLEVEL` au cycle suivant ; placé après les chaînes de la machine, le verrou arrive trop tard (sur un front de `KEY_ACTIVE`, `runlevel` a déjà écrit `STARTING` par-dessus). Deux pistes : le processeur a deux points d'appel (il observe en tête de boucle, il impose après les chaînes) ; ou l'automate de `main.cpp` garde le verrou avec son `lastRunLevel`, vérifié avant le `switch` (sinon `STARTING` réveille les moteurs un cycle).
 - Fichier mort à nettoyer : `volvo_A60H_bruder/combus/processors/runlevel/runlevel_procs.h` n'est inclus nulle part (remplacé par `input/runlevel_config.h`).
 - Les autres boutons bruts de `inputs/input.cb` (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) : commandes qu'une télécommande pourra envoyer, donc `BASE downlink` comme `KEY_BTN` ? Les sticks bruts restent `SYSTEM` (périphérique local, avant conditionnement). **Tranché le 2026-11-24** ([sources de commandes](../src/core/system/input/README.md)) : tous les boutons et sticks, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris, deviennent les entrées `BOARD` du type, sous `requires: [HAS_REMOTE]`, sur la carte d'acquisition.
