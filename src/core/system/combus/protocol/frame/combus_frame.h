@@ -122,7 +122,7 @@ bool combus_frame_decode( const ComBusFrameCfg& cfg,
  * @details Stamps `combus->lastFrameMs`, then writes the channels this node receives:
  *   the direction of the channel decides without a table, the table of the link
  *   with one.  A channel this node sends is never overwritten by its peer, and a
- *   both_or channel is never written (combus_rx merges it, see protocol/both_or.md).
+ *   both_or channel is never written (combus_rx merges it, see failsafe_module.md#shared-across-the-node).
  *   Channels beyond the effective count stay untouched.
  *
  * @note Writes go through combus_set_*(): a channel whose scope does not match

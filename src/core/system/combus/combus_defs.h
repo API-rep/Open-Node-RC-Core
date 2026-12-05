@@ -125,7 +125,7 @@ struct ChanFlow {
 
 
 /**
- * @brief OR merge of a both_or channel (anti ping-pong, see protocol/both_or.md).
+ * @brief OR merge of a both_or channel (anti ping-pong, see failsafe_module.md#shared-across-the-node).
  *
  * @details The value read by everyone is this board's own value OR the values
  *   received from the live links.  A received frame never overwrites it:

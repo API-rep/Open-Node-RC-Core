@@ -484,7 +484,7 @@ void combus_rx_init( uint8_t        linkIdx,
 /**
  * @brief both_or merge of one bus. Its both_or channels take the OR of the live links.
  *
- * @details This board's value OR the live links (anti ping-pong, both_or.md), through
+ * @details This board's value OR the live links (anti ping-pong, failsafe_module.md#shared-across-the-node), through
  *   combus_rx_peer_or() over all the links.
  *   TODO(remote, several driven machines): one bus per machine; the OR should then only
  *   count the links of @p bus.

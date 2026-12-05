@@ -383,7 +383,7 @@ bool combus_frame_decode( const ComBusFrameCfg& cfg,
  *
  *   A both_or channel is never written here: the value received stays in the snapshot
  *   of the link, and combus_rx_update() merges it with the value of this board on every
- *   cycle (anti ping-pong, see protocol/both_or.md).
+ *   cycle (anti ping-pong, see failsafe_module.md#shared-across-the-node).
  */
 
 void combus_frame_apply( const ComBusFrameCfg& cfg,

@@ -155,7 +155,7 @@ void combus_rx_init( uint8_t        linkIdx,
  *   after kCombusHandshakeAckTimeoutMs without ACK on a bidirectional end.
  *
  *   Last, the both_or channels of each target bus take the OR of the live links as
- *   their remote part (combus_rx_peer_or(), anti ping-pong, both_or.md).  A link
+ *   their remote part (combus_rx_peer_or(), anti ping-pong, failsafe_module.md#shared-across-the-node).  A link
  *   without a target bus has nothing merged.
  */
 
@@ -273,7 +273,7 @@ void combus_rx_set_mode( uint8_t linkIdx, CombusRxMode mode );
 /**
  * @brief OR of one digital channel over the values received from the live links.
  *
- * @details The both_or merge (anti ping-pong, see both_or.md).  Only the links that
+ * @details The both_or merge (anti ping-pong, see failsafe_module.md#shared-across-the-node).  Only the links that
  *   are alive, with their own timeout, and whose last frame carried the channel count.
  *   @p excludeLink is left out: the value sent on a link never includes what that link
  *   sent.

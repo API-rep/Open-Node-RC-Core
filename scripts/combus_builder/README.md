@@ -219,7 +219,7 @@ The CLI writes by default into `<root>/out/combus_generated`.
 
 ## 10. Limits and Not Implemented
 
-- **OR merge in C++**: done for `both_or` (`src/core/system/combus/protocol/both_or.md`), state in `DigitalComBus.bothOr` (`BothOrMerge`); `uplink_or` and `downlink_or` stay declarative.
+- **OR merge in C++**: done for `both_or` (`src/core/system/failsafe/failsafe_module.md#shared-across-the-node`), state in `DigitalComBus.bothOr` (`BothOrMerge`); `uplink_or` and `downlink_or` stay declarative.
 - **Real build with two physical boards**: not tested yet.
 - **YAML to `platformio.ini` script**: planned, not written. It must produce a root env (common configuration) and one sub-env per board, single board included, with `HAS_RUNLEVEL_MANAGER` on a single board per machine.
 - **`chains:`**: no canoniser yet (`TODO(ComBus processors)` in `canon/__init__.py`).

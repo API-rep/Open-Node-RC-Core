@@ -20,7 +20,7 @@
  *
  * @details In order:
  *   1. Receiving links: decode the frames, apply them to the bus, merge the both_or
- *      channels (inside combus_rx_update(), anti ping-pong, both_or.md).
+ *      channels (inside combus_rx_update(), anti ping-pong, failsafe_module.md#shared-across-the-node).
  *   2. Supervisor: couplings, safe values, logs, contributors of the loss.
  */
 
