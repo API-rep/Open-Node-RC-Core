@@ -127,6 +127,24 @@ void combus_coupling_publish( ComLinkRuntime& rt, ComBus& bus, bool lost )
 
 
 
+	/// No link: a hitched trailer can never pair, so the hitch is at fault while hitched.
+void combus_coupling_follow_refused( ComLinkRuntime& rt, ComBus& bus )
+{
+	const CouplingDev& dev = *rt.dev->coupling;
+
+		// Chain, then the debounced trigger
+	if (dev.chain) { dev.chain(bus); }
+
+	const bool trig = bus.digitalBus[static_cast<uint8_t>(dev.trigger)].value;
+	const PairingState st = combus_pairing_update_passive(rt.coupling.pairing, dev, trig, millis());
+
+		// Contributors
+	if (dev.fail)    { combus_set_digital(bus, *dev.fail, st == PairingState::COUPLED); }
+	if (dev.coupled) { combus_set_digital(bus, *dev.coupled, false); }
+}
+
+
+
 // =============================================================================
 // 2. PASSIVE COUPLER
 // =============================================================================

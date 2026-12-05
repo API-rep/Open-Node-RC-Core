@@ -39,6 +39,9 @@
  *   TEST_HITCH_LINK_FAIL) is inactive while unhitched, active with a grace
  *   once hitched, and reports its loss only through its contributor.
  *
+ *   Then a link refused at init (review 08, finding 4): the board acts as if
+ *   the link never spoke, rules R1 to R7 in their section.
+ *
  *   What the trailer would send is forged.  Requires the TX<->RX jumper on
  *   Serial2 (GPIO 17 <-> 16) for rows 6 and 7.  Run: pio test -e test_peer_link
  *****************************************************************************/
@@ -1956,6 +1959,180 @@ void test_source_row5_the_check_of_a_source(void) {
 }
 
 
+
+// =============================================================================
+// LINK REFUSED AT INIT (review 08, finding 4)
+// A configuration error makes combus_links_init() refuse a link: the link does
+// not exist.  The board then acts as if the link never spoke:
+//   R1  the main board whose link FROM an extension is refused: at the end of
+//       the startup grace, BOARD_LINK_FAIL (HALT), until a reboot;
+//   R2  a machine whose link FROM another node (not the remote, not a trailer)
+//       is refused: NODE_LINK_FAIL at once (no grace between nodes);
+//   R3  a refused link this board only SENDS on: nothing raised here, the board
+//       in front, which receives nothing, raises its own loss;
+//   R4  the link of the remote refused: not counted by the link watch, the
+//       source manager never sees the remote alive and raises the loss;
+//   R5  a row of the table without its description (nullptr): from where, to
+//       where, unknown: both losses raised;
+//   R6  the hitch of a trailer whose link is refused: still watched; its fault
+//       (CouplingDev::fail) is healthy with no trailer, at fault once a trailer
+//       is hitched (no link can ever pair), healthy again once unhitched;
+//   R7  a hitch without its CouplingDev: the channel of its fault is unknown,
+//       nothing is written, the fault keeps its boot value.
+// The protocol below is refused on both ends (txHz 0, linkTimeoutMs 0), with a
+// startup grace of 300 ms.
+// =============================================================================
+
+static constexpr uint32_t       kRefusedGraceMs = 300u;
+static constexpr ComProtocolCfg kRefusedProto   = { 115200u, 0u, 0u, kRefusedGraceMs };
+
+static constexpr uint8_t kRefMax = 4u;
+static CombusTxState  s_refTx[kRefMax];
+static CombusRxState  s_refRx[kRefMax];
+static ComLinkRuntime s_refRuntime[kRefMax];
+static ComBusLink     s_refLinks[kRefMax];
+
+/** Init a table whose links are all refused. */
+static void initRefused(const ComDevMap* maps, uint8_t count) {
+    resetBus();
+    const ComLinksStorage storage = { s_refTx, s_refRx, s_refRuntime, s_refLinks };
+    TEST_ASSERT_FALSE_MESSAGE(combus_links_init(maps, count, storage, nullptr, &bus), "a refused link reported as up");
+}
+
+/** The pools of the other rows, back in place. */
+static void putBackThePools(void) {
+    combus_tx_register_pool(s_txStates, 1);
+    combus_rx_register_pool(s_rxStates, 1);
+    combus_link_supervisor_start(&s_runtime, 0u);
+}
+
+/** Run the reception and the link watch for `ms`. */
+static void runRefused(uint32_t ms) {
+    for (uint32_t t0 = millis(); (millis() - t0) < ms; ) { com_rx_update(bus); delay(2u); }
+}
+
+
+/** R1: the main board whose link FROM an extension is refused: BOARD_LINK_FAIL at the end of the grace, for good. */
+static void test_refused_r1_extension_silent_by_mistake(void) {
+    static constexpr ComDev kFromExtension = {
+        "refused_from_extension", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL,
+        &kRefusedProto, LinkActivation::ALWAYS, nullptr
+    };
+    const ComDevMap maps[] = { { &kFromExtension, &s_portCfg, LinkEnd::TX_RX } };
+    initRefused(maps, 1u);
+
+    TEST_ASSERT_FALSE_MESSAGE(combus_links_lost(LinkScope::INTRA_NODE), "lost before the end of the grace");
+    runRefused(kRefusedGraceMs + 50u);
+    TEST_ASSERT_TRUE_MESSAGE(combus_links_lost(LinkScope::INTRA_NODE), "a refused link from an extension is never lost");
+    TEST_ASSERT_FALSE(combus_links_lost(LinkScope::INTER_NODE));
+
+    runRefused(200u);
+    TEST_ASSERT_TRUE(combus_links_lost(LinkScope::INTRA_NODE));
+    putBackThePools();
+}
+
+/** R1, the other way to be refused: the description is sound, but its port does not open. */
+static void test_refused_r1_the_port_does_not_open(void) {
+    static constexpr ComProtocolCfg kSoundProto = { 115200u, 50u, 200u, kRefusedGraceMs };
+    static constexpr ComDev kFromExtension = {
+        "refused_port", LinkScope::INTRA_NODE, LinkType::UNIDIRECTIONAL,
+        &kSoundProto, LinkActivation::ALWAYS, nullptr
+    };
+    static const ComPortCfg kNoPort;                                  // type NONE: no port to open
+    const ComDevMap maps[] = { { &kFromExtension, &kNoPort, LinkEnd::RX } };
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_check(maps[0]), "refused by the check: the test does not reach the port");
+    initRefused(maps, 1u);
+
+    runRefused(kRefusedGraceMs + 50u);
+    TEST_ASSERT_TRUE_MESSAGE(combus_links_lost(LinkScope::INTRA_NODE), "a link whose port does not open is never lost");
+    putBackThePools();
+}
+
+/** R2: a machine whose link FROM another node is refused: NODE_LINK_FAIL at once. */
+static void test_refused_r2_other_node_silent_by_mistake(void) {
+    static constexpr ComDev kFromNode = {
+        "refused_from_node", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &kRefusedProto, LinkActivation::ALWAYS, nullptr, &kLink
+    };
+    const ComDevMap maps[] = { { &kFromNode, &s_portCfg, LinkEnd::RX } };
+    initRefused(maps, 1u);
+
+    TEST_ASSERT_TRUE_MESSAGE(combus_links_lost(LinkScope::INTER_NODE), "a refused link from another node is not lost");
+    TEST_ASSERT_FALSE(combus_links_lost(LinkScope::INTRA_NODE));
+    putBackThePools();
+}
+
+/** R3 and R4: a refused link this board only sends on, and the refused link of the remote: never counted here. */
+static void test_refused_r3_r4_send_only_and_remote_not_counted(void) {
+    static constexpr ComDev kToExtension = {
+        "refused_to_extension", LinkScope::INTRA_NODE, LinkType::UNIDIRECTIONAL,
+        &kRefusedProto, LinkActivation::ALWAYS, nullptr
+    };
+    static constexpr ComDev kRemote = {
+        "refused_remote", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &kRefusedProto, LinkActivation::ALWAYS, nullptr, &combus::peer::kRemoteLink, true
+    };
+    const ComDevMap maps[] = { { &kToExtension, &s_portCfg, LinkEnd::TX }, { &kRemote, &s_portCfg, LinkEnd::TX_RX } };
+    initRefused(maps, 2u);
+
+    runRefused(kRefusedGraceMs + 50u);
+    TEST_ASSERT_FALSE_MESSAGE(combus_links_lost(LinkScope::INTRA_NODE), "a link this board only sends on counted");
+    TEST_ASSERT_FALSE_MESSAGE(combus_links_lost(LinkScope::INTER_NODE), "the link of the remote counted by the link watch");
+    putBackThePools();
+}
+
+/** R5: a row of the table without its description: both losses. */
+static void test_refused_r5_empty_row_raises_both_losses(void) {
+    const ComDevMap maps[] = { { nullptr, &s_portCfg, LinkEnd::TX_RX } };
+    initRefused(maps, 1u);
+
+    TEST_ASSERT_TRUE(combus_links_lost(LinkScope::INTRA_NODE));
+    TEST_ASSERT_TRUE(combus_links_lost(LinkScope::INTER_NODE));
+    putBackThePools();
+}
+
+/** R6: the hitch of a trailer whose link is refused: healthy with no trailer, at fault once hitched. */
+static void test_refused_r6_hitch_healthy_until_a_trailer_is_hitched(void) {
+    static constexpr ComDev kToTrailer = {
+        "refused_to_trailer", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &kRefusedProto, LinkActivation::ON_COUPLING, &kHitch, &kLink
+    };
+    const ComDevMap maps[] = { { &kToTrailer, &s_portCfg, LinkEnd::TX_RX } };
+    initRefused(maps, 1u);
+
+    bus.digitalBus[kHitchFail].value = true;          // its boot value: fault until written
+    bus.digitalBus[kHitched].value   = false;
+    runRefused(20u);
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kHitchFail].value, "no trailer, and the hitch is at fault");
+
+    bus.digitalBus[kHitched].value = true;            // a trailer hitched: no link can ever pair
+    runRefused(20u);
+    TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kHitchFail].value, "a trailer hitched, and the hitch is healthy");
+
+    bus.digitalBus[kHitched].value = false;           // unhitched
+    runRefused(20u);
+    TEST_ASSERT_FALSE(bus.digitalBus[kHitchFail].value);
+    TEST_ASSERT_FALSE_MESSAGE(combus_links_lost(LinkScope::INTER_NODE), "a hitch counted in NODE_LINK_FAIL");
+    putBackThePools();
+}
+
+/** R7: a hitch without its CouplingDev: nothing written, the fault keeps its boot value. */
+static void test_refused_r7_hitch_without_its_description(void) {
+    static constexpr ComDev kNoCoupling = {
+        "refused_no_coupling", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &kProto, LinkActivation::ON_COUPLING, nullptr, &kLink
+    };
+    const ComDevMap maps[] = { { &kNoCoupling, &s_portCfg, LinkEnd::TX_RX } };
+    initRefused(maps, 1u);
+
+    bus.digitalBus[kHitchFail].value = true;
+    bus.digitalBus[kHitched].value   = false;
+    runRefused(20u);
+    TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kHitchFail].value, "a fault written without the CouplingDev");
+    TEST_ASSERT_FALSE(combus_links_lost(LinkScope::INTER_NODE));
+    putBackThePools();
+}
+
 // =============================================================================
 // RUNNER
 // =============================================================================
@@ -2000,6 +2177,14 @@ void setup() {
     RUN_TEST(test_source_row3_loss_gives_the_safe_values_back);
     RUN_TEST(test_source_row4_the_supervisor_leaves_a_source_alone);
     RUN_TEST(test_source_row5_the_check_of_a_source);
+
+    RUN_TEST(test_refused_r1_extension_silent_by_mistake);
+    RUN_TEST(test_refused_r1_the_port_does_not_open);
+    RUN_TEST(test_refused_r2_other_node_silent_by_mistake);
+    RUN_TEST(test_refused_r3_r4_send_only_and_remote_not_counted);
+    RUN_TEST(test_refused_r5_empty_row_raises_both_losses);
+    RUN_TEST(test_refused_r6_hitch_healthy_until_a_trailer_is_hitched);
+    RUN_TEST(test_refused_r7_hitch_without_its_description);
 
     RUN_TEST(test_coupling_row1_unhitched_link_is_inactive);
     RUN_TEST(test_coupling_row2_unhitched_frame_not_applied);

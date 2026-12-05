@@ -46,6 +46,8 @@ struct ComLinkWatch {
 	uint32_t startupGraceMs = 0u;      ///< link between boards: wait for a first frame before it counts as lost (ms)
 	uint32_t watchStartMs   = 0u;      ///< start of the grace: set when the watch starts, and at the hitch
 	bool     reportedLost   = false;   ///< last loss state logged
+	bool     refused        = false;   ///< refused at init (combus_links_init()): no port, never started
+	bool     refusedReceives = false;  ///< refused: this board would have received on it
 };
 
 
@@ -79,7 +81,7 @@ struct ComLinkCoupling {
 
 struct ComLinkRuntime {
 		// The link
-	const ComDev* dev = nullptr;   ///< description of the link; nullptr = never built
+	const ComDev* dev = nullptr;   ///< description of the link; nullptr = none (empty slot, or a refused row without it)
 	ComPort*      port = nullptr;  ///< transport: the pairing writes its coupling frames to it
 
 		// State: contract, watch, coupling
@@ -125,6 +127,7 @@ struct ComLinkView {
 
 		// Watch
 	bool         receives       = false;                     ///< the link has an RX side
+	bool         refused        = false;                     ///< refused at init: it does not exist
 	uint32_t     linkTimeoutMs  = 0u;
 	uint32_t     startupGraceMs = 0u;
 	ComLinkState state          = ComLinkState::NEVER_SEEN;

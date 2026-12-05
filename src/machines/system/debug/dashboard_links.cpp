@@ -91,7 +91,7 @@ static void render_links_view() {
 		return;
 	}
 
-	dLine("  %-2s  %-20s  %-6s  %-5s  %-8s  %-6s  %s", "#", "Name", "Scope", "State", "Contract", "Mode", "Coupler / pairing");
+	dLine("  %-2s  %-20s  %-6s  %-7s  %-8s  %-6s  %s", "#", "Name", "Scope", "State", "Contract", "Mode", "Coupler / pairing");
 	dMid();
 	for (uint8_t i = 0u; i < nLinks; ++i) {
 		ComLinkView v;
@@ -105,8 +105,8 @@ static void render_links_view() {
 				snprintf(cpl, sizeof(cpl), "%s (%s)", v.peer->coupler, roleName(v.peer->role));
 			}
 		}
-		dLine("  %2u  %-20.20s  %-6s  %-5s  %-8s  %-6s  %s", i, v.name ? v.name : "?", scopeName(v.scope),
-		      v.receives ? stateName(v.state) : "TX", v.contractStable ? "STABLE" : "UNKNOWN",
+		dLine("  %2u  %-20.20s  %-6s  %-7s  %-8s  %-6s  %s", i, v.name ? v.name : "?", scopeName(v.scope),
+		      v.refused ? "REFUSED" : (v.receives ? stateName(v.state) : "TX"), v.contractStable ? "STABLE" : "UNKNOWN",
 		      v.nextMode ? "next" : "stable", cpl);
 	}
 

@@ -401,11 +401,43 @@ bool combus_link_build( const ComDevMap& map,
 // =============================================================================
 
 /**
+ * @brief Refused link. Keeps what the watch needs to count it as a link that never speaks.
+ *
+ * @details The slot stays without a port and is never started, and its RX side stays
+ *   off (`receives` false): only combus_links_lost() and the hitch watch read it.  A row
+ *   without its description: unknown, so it would receive, without a grace.
+ *
+ * @param map      The row of the table that was refused.
+ * @param runtime  Its storage.
+ */
+
+static void markRefused( const ComDevMap& map, ComLinkRuntime& runtime )
+{
+	runtime.dev                   = map.dev;
+	runtime.watch.refused         = true;
+	runtime.watch.refusedReceives = !map.dev || endReceives(map.end);
+	runtime.watch.startupGraceMs  = (map.dev && map.dev->protocol) ? map.dev->protocol->startupGraceMs : 0u;
+
+		// Log what it becomes
+	const char* name = (map.dev && map.dev->name) ? map.dev->name : "?";
+
+	if (map.dev && map.dev->activation == LinkActivation::ON_COUPLING) {
+		sys_log_err("[COMBUS_LINKS] link '%s' refused: its hitch is at fault once hitched\n", name);
+	} else if (runtime.watch.refusedReceives && !(map.dev && map.dev->source)) {
+		sys_log_err("[COMBUS_LINKS] link '%s' refused: counted as lost until a reboot\n", name);
+	} else {
+		sys_log_err("[COMBUS_LINKS] link '%s' refused: not counted on this board\n", name);
+	}
+}
+
+
+/**
  * @brief Links bring-up. From the table of a board to links under watch.
  *
  * @details In order:
  *   1. Each map: validate before claiming the port, open it, build the link.  A failure
  *      leaves an empty slot, which the next steps skip: the other links still start.
+ *      The slot is marked refused: the watch counts it as a link that never speaks.
  *      Frames are written to the target on the receiving links only, a command source
  *      left out: its module reads the snapshot (ComDev::source).
  *   2. Pools, then each link.
@@ -427,14 +459,23 @@ bool combus_links_init( const ComDevMap*       maps,
 	bool allUp = true;
 
 	for (uint8_t i = 0u; i < count; ++i) {
-		storage.links[i] = ComBusLink{};
+		storage.links[i]            = ComBusLink{};
+		storage.runtime[i].dev      = nullptr;
+		storage.runtime[i].port     = nullptr;
+		storage.runtime[i].watch    = {};
+		storage.runtime[i].coupling = {};
 
 			// Check the wiring before claiming the port
-		if (!combus_link_check(maps[i])) { allUp = false; continue; }
+		if (!combus_link_check(maps[i])) {
+			markRefused(maps[i], storage.runtime[i]);
+			allUp = false;
+			continue;
+		}
 
 		ComPort* port = setupPort(maps[i], pinReg);
 
 		if (!combus_link_build(maps[i], port, storage.runtime[i], storage.links[i])) {
+			markRefused(maps[i], storage.runtime[i]);
 			allUp = false;
 			continue;
 		}

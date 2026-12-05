@@ -52,6 +52,20 @@ void combus_coupling_follow( ComLinkRuntime& rt, uint8_t linkIdx, ComBus& bus );
 void combus_coupling_publish( ComLinkRuntime& rt, ComBus& bus, bool lost );
 
 
+/**
+ * @brief Watch the hitch of a coupled link refused at init, once per cycle.
+ *
+ * @details No link can ever pair: the hitch is followed as a passive coupler (chain,
+ *   debounced trigger).  `fail`: false with nothing hitched, true once hitched.
+ *   `coupled`: always false.
+ *
+ * @param rt   Storage of the refused link; `rt.dev->coupling` is set.
+ * @param bus  ComBus of the node.
+ */
+
+void combus_coupling_follow_refused( ComLinkRuntime& rt, ComBus& bus );
+
+
 
 // =============================================================================
 // 2. PASSIVE COUPLER

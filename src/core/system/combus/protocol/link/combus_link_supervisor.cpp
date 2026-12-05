@@ -174,6 +174,7 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count )
  * @brief Supervision pass. Follows the couplings, then the loss of each link.
  *
  * @details First the passive couplers.  Then, for each link, in order:
+ *   0. A link refused at init: only the hitch of a coupled one is watched.
  *   1. Coupling: step the pairing, write the contributors.  An unhitched link stops here.
  *   2. A link that only transmits has nothing to watch.
  *   3. A link not alive that applied a frame since its last safe values: safe values,
@@ -195,6 +196,14 @@ void combus_link_supervisor_update( ComBus& bus )
 		// Each link
 	for (uint8_t i = 0u; i < s_watchedCount; ++i) {
 		ComLinkRuntime& rt = s_watched[i];
+
+			// 0. Refused at init
+		if (rt.watch.refused) {
+			if (rt.dev && rt.dev->activation == LinkActivation::ON_COUPLING && rt.dev->coupling) {
+				combus_coupling_follow_refused(rt, bus);
+			}
+			continue;
+		}
 
 			// 1. Coupling
 		if (rt.coupling.dev) {
@@ -264,6 +273,9 @@ ComLinkState combus_link_state( uint8_t linkIdx )
  *   link between boards waits for the startup grace, since the boards start together.
  *   A command source never counts: the source manager counts it, so that a machine
  *   driven by another source is not at fault because its remote is away.
+ *
+ *   A link refused at init counts as a link that never speaks: where it would count,
+ *   with the same grace.  A row without its description counts in both scopes.
  */
 
 bool combus_links_lost( LinkScope scope )
@@ -273,7 +285,13 @@ bool combus_links_lost( LinkScope scope )
 		const ComLinkRuntime& rt = s_watched[i];
 
 			// Check that this link counts: a coupled link has its own contributor, a command source the source manager
-		if (!rt.watch.receives || rt.dev->scope != scope || rt.coupling.dev || rt.dev->source) { continue; }
+		const bool receives = rt.watch.refused ? rt.watch.refusedReceives : rt.watch.receives;
+
+		if (!receives) { continue; }
+
+		if (rt.dev && (rt.dev->scope != scope || rt.dev->activation == LinkActivation::ON_COUPLING || rt.dev->source)) {
+			continue;
+		}
 
 		if (scope == LinkScope::INTER_NODE && combus_link_state(i) != ComLinkState::ALIVE) { return true; }
 		if (scope == LinkScope::INTRA_NODE && lostAfterGrace(i))                           { return true; }
@@ -350,6 +368,7 @@ bool combus_links_view( uint8_t linkIdx, ComLinkView& out )
 	}
 
 	out.receives       = rt.watch.receives;
+	out.refused        = rt.watch.refused;
 	out.linkTimeoutMs  = rt.watch.linkTimeoutMs;
 	out.startupGraceMs = rt.watch.startupGraceMs;
 	out.state          = combus_link_state(linkIdx);

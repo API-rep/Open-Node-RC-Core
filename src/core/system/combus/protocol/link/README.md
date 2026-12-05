@@ -89,6 +89,15 @@ When a link counts as lost depends on what it connects:
 
 A send-only link never counts: it knows nothing of the other end.
 
+**A link refused at boot.** A configuration error (a rate too high for its line, a missing table...) makes the board refuse a link: it does not exist, the cause is in the boot log. The board then acts as if the link never spoke, so that the error cannot pass for a healthy link:
+
+- from an extension: at the end of the startup grace, `BOARD_LINK_FAIL`, and the machine halts until a reboot;
+- from another node: `NODE_LINK_FAIL` at once;
+- a link the board only sends on: nothing here, the board in front receives nothing and raises its own loss;
+- the link of a command source: the source manager never sees it alive, and raises the loss;
+- a row of the table without its description: from where and to where are unknown, both losses are raised;
+- through a coupler: its hitch is still watched; its contributor is healthy with nothing hitched, at fault once something is hitched, since no link can pair. Without its `CouplingDev`, nothing is known: the contributor keeps its boot value, a fault.
+
 When a link with a table stops being alive, the channels it brought return to their safe value, the one declared in the `.cb`; what the node sends does not move. In the same cycle, the [failsafe](../../../failsafe/failsafe_module.md) reads the contributors and decides the severity.
 
 ## Going Further
