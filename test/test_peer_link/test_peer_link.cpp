@@ -39,6 +39,8 @@
  *   TEST_HITCH_LINK_FAIL) is inactive while unhitched, active with a grace
  *   once hitched, and reports its loss only through its contributor.
  *
+ *   Then the remote that does not drive (review 08, finding 5): its commands for the
+ *   trailer back to their safe value, rules R1 to R4 in their section.
  *   Then a link refused at init (review 08, finding 4): the board acts as if
  *   the link never spoke, rules R1 to R7 in their section.
  *
@@ -1825,7 +1827,7 @@ static constexpr ComDev kRemoteSourceDev = {
 };
 
 static RemoteNodeSource      s_remoteSrc;
-static const RemoteSourceDev kRemoteSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc } };
+static const RemoteSourceDev kRemoteSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc, remote_node_release } };
 static RemoteSources         s_remoteBase;
 
 
@@ -1958,6 +1960,102 @@ void test_source_row5_the_check_of_a_source(void) {
     TEST_ASSERT_TRUE(combus_link_check({ &kRemoteSourceDev, &s_portCfg, LinkEnd::TX_RX }));
 }
 
+
+
+// =============================================================================
+// THE REMOTE THAT DOES NOT DRIVE (review 08, finding 5)
+// The remote also sends commands for the trailer (TEST_BRAKE_BUS, TEST_LIGHTS),
+// which the tractor relays.  While the remote does not drive, they go back to
+// their safe value, like the inputs:
+//   R1  two sources alive: the commands for the trailer back to their safe value;
+//   R2  the remote back, waiting for its inputs at rest: nothing it sends for the
+//       trailer passes before it drives;
+//   R3  the remote that drives: its commands for the trailer pass (row 2 above);
+//   R4  another source that drives: what the remote gives back never overwrites it.
+// A second, fake source stands for the PS4 controller: it writes the input of the
+// type only (TEST_COUPLER_BTN), and gives nothing back.
+// =============================================================================
+
+struct FakeDriver {
+    bool alive = false;
+    bool btn   = false;
+};
+
+static FakeDriver s_fake;
+
+static bool fakeDriverPoll(ComBus& /*bus*/, void* ctx)  { return static_cast<FakeDriver*>(ctx)->alive; }
+static void fakeDriverApply(ComBus& b, void* ctx)       { combus_set_digital(b, DigitalComBusID::TEST_COUPLER_BTN, static_cast<FakeDriver*>(ctx)->btn); }
+
+static const RemoteSourceDev kTwoSources[] = {
+    { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc, remote_node_release },
+    { "fake",   fakeDriverPoll,   fakeDriverApply,   &s_fake },
+};
+
+/** The remote and the fake source under the source manager. */
+static void startTwoSources(void) {
+    startRemoteSource();
+    s_fake = {};
+    s_remoteBase.devs  = kTwoSources;
+    s_remoteBase.count = 2u;
+}
+
+static RemoteSourceState sourceState(void) { return s_remoteBase.watch.state; }
+
+
+/** R1: two sources alive: the commands for the trailer back to their safe value. */
+void test_not_driving_r1_two_sources_give_the_trailer_back(void) {
+    startTwoSources();
+    receiveFromRemote(4321u, false, true, 20u);
+    sourcesCycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
+    TEST_ASSERT_TRUE(bus.digitalBus[kLights].value);
+    TEST_ASSERT_EQUAL_UINT16(4321u, bus.analogBus[kBrake].value);
+
+    s_fake.alive = true;                                          // the PS4 switched on too
+    receiveFromRemote(4321u, false, true, 21u);
+    sourcesCycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::SEVERAL), static_cast<int>(sourceState()));
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kLights].value, "the lights of the trailer kept with two sources alive");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(bus.analogBus[kBrake].safe, bus.analogBus[kBrake].value,
+                                     "the brake of the trailer kept with two sources alive");
+}
+
+/** R2: the remote back, waiting for its inputs at rest: nothing for the trailer passes. */
+void test_not_driving_r2_nothing_for_the_trailer_during_the_wait(void) {
+    static const DigitalComBusID kRest[] = { DigitalComBusID::TEST_COUPLER_BTN };
+    startTwoSources();
+    s_remoteBase.rest = { { nullptr, 0u }, { kRest, 1u } };
+
+    receiveFromRemote(4321u, true, true, 30u);                    // the coupler button held
+    sourcesCycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(sourceState()));
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kLights].value, "the lights of the trailer passed during the wait");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(bus.analogBus[kBrake].safe, bus.analogBus[kBrake].value,
+                                     "the brake of the trailer passed during the wait");
+
+    uint8_t seq = 31u;                                            // released: it drives after the hold
+    for (uint32_t t0 = millis(); (millis() - t0) < kRemoteRestHoldMs + 100u; ) {
+        receiveFromRemote(4321u, false, true, seq++);
+        sourcesCycle();
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
+    TEST_ASSERT_TRUE(bus.digitalBus[kLights].value);
+    TEST_ASSERT_EQUAL_UINT16(4321u, bus.analogBus[kBrake].value);
+}
+
+/** R4: another source drives, the remote silent: what the remote gives back never overwrites the driver. */
+void test_not_driving_r4_the_driver_is_never_overwritten(void) {
+    startTwoSources();                                            // the remote never sends
+    s_fake.alive = true;
+    s_fake.btn   = true;
+    sourcesCycle();
+    sourcesCycle();
+
+    TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
+    TEST_ASSERT_EQUAL_UINT8(1u, s_remoteBase.watch.active);
+    TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "the remote that does not drive overwrote the driver");
+    TEST_ASSERT_FALSE(bus.digitalBus[kLights].value);
+}
 
 
 // =============================================================================
@@ -2177,6 +2275,9 @@ void setup() {
     RUN_TEST(test_source_row3_loss_gives_the_safe_values_back);
     RUN_TEST(test_source_row4_the_supervisor_leaves_a_source_alone);
     RUN_TEST(test_source_row5_the_check_of_a_source);
+    RUN_TEST(test_not_driving_r1_two_sources_give_the_trailer_back);
+    RUN_TEST(test_not_driving_r2_nothing_for_the_trailer_during_the_wait);
+    RUN_TEST(test_not_driving_r4_the_driver_is_never_overwritten);
 
     RUN_TEST(test_refused_r1_extension_silent_by_mistake);
     RUN_TEST(test_refused_r1_the_port_does_not_open);

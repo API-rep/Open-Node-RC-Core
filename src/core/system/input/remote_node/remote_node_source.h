@@ -11,8 +11,8 @@
  *     inputs of the type, and the commands a coupler relays;
  *   - at the loss of the link, the module sends every position it receives back to its
  *     safe value, the relayed commands included: the source manager takes back the inputs only.
- *   Plugged into the source manager (remote_source.h) through remote_node_poll() and
- *   remote_node_apply(), with a RemoteNodeSource as context.
+ *   Plugged into the source manager (remote_source.h) through remote_node_poll(),
+ *   remote_node_apply() and remote_node_release(), with a RemoteNodeSource as context.
  *   Design: src/core/system/input/README.md.
  *****************************************************************************/
 #pragma once
@@ -74,6 +74,20 @@ bool remote_node_poll( ComBus& bus, void* ctx );
  */
 
 void remote_node_apply( ComBus& bus, void* ctx );
+
+
+/**
+ * @brief RemoteSourceDev::release of the remote. Not driving: every position it receives back to its safe value.
+ *
+ * @details The relayed commands included: while the remote does not drive (two sources
+ *   alive, the wait for rest, another source), nothing it sent reaches the machine or a
+ *   coupler.
+ *
+ * @param bus  ComBus the positions received are written to.
+ * @param ctx  The RemoteNodeSource.
+ */
+
+void remote_node_release( ComBus& bus, void* ctx );
 
 #endif  // HAS_REMOTE_NODE
 

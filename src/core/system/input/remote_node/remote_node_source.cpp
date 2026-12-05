@@ -51,6 +51,15 @@ void remote_node_apply( ComBus& bus, void* ctx )
 	combus_rx_apply_snapshot(src.linkIdx, bus, ChanLayer::BOARD);
 }
 
+
+	/// The table of the link decides what is taken back: the positions this node receives.
+void remote_node_release( ComBus& bus, void* ctx )
+{
+	const RemoteNodeSource& src = *static_cast<RemoteNodeSource*>(ctx);
+
+	if (src.peer) { combus_link_take_back_safe_values(*src.peer, bus, ChanLayer::BOARD); }
+}
+
 #endif  // HAS_REMOTE_NODE
 
 // EOF remote_node_source.cpp

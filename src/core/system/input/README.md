@@ -23,10 +23,11 @@ A machine can be driven by the remote of the project, by a controller plugged in
 
 The source manager (`remote_source.*`) asks each source, on every cycle, whether it is alive, then lets the only one alive write the inputs. It has no state of its own: the caller owns the sources (at most `kRemoteSourceMaxCount`) and their watch.
 
-A source, for the source manager, is two calls (`RemoteSourceDev`):
+A source, for the source manager, is two calls, and an optional third (`RemoteSourceDev`):
 
 * `poll()`: read the source, say whether it is alive. Called for every source, on every cycle.
 * `apply()`: write the inputs. Called only for the source that drives, right after.
+* `release()`: give back what the source writes beyond the inputs (the commands the remote relays for a trailer). Called on every cycle the source does not drive: two sources alive, the wait for rest, another source that drives; before the driver writes, so that it never overwrites it.
 
 A source that is not alive keeps its hands off the inputs: the source manager writes their safe value.
 
@@ -88,7 +89,7 @@ The remote is another node: its commands arrive through a real link (UART today,
 
 * **alive**: the link is `ALIVE`, with a valid snapshot;
 * **mapper**: the table the ComBus Builder generates for the link (`kRemoteLink`), applied to the snapshot by `combus_rx_apply_snapshot()`, with the identity of the board (`BOARD`), so that it reaches the inputs. It is the same code as the one a link uses on its target bus: only the bus and the identity differ;
-* **at the loss**: the module sends every position it receives back to its safe value, the commands relayed by a coupler included. The source manager takes back the inputs only.
+* **when it does not drive** (its loss, two sources alive, the wait for rest, another source): the module sends every position it receives back to its safe value, the commands relayed by a coupler included (`release()`). The commands for a trailer never outlive the driving of the remote.
 
 The link supervisor leaves a source link out of `combus_links_lost()` and out of its safe values: the source manager and the module take care of both.
 
@@ -132,7 +133,6 @@ Paths set aside, and why:
 
 * **The identity of the writes** (`layerOk()`): with command sources, it only filters the links, which already write only the positions of their table. To be examined at the final audit of the link rework.
 * **What the remote receives back**: today the link only carries what the remote sends. The feedback of a controller (rumble, light bar) would be output channels of its source, with their own mapper. To be seen with the firmware of the remote.
-* **Two sources alive**: the source manager gives the safe value back to the inputs only. The commands a remote relays for a coupler keep their last value until its link is lost.
 * **Changing a mapper while running**: when a change is allowed, who calls the door, and where the table is kept across reboots.
 
 ## Going Further
