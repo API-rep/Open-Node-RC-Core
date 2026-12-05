@@ -4,7 +4,7 @@ The remote is a node like any other: it has its own ComBus and a link to the mac
 
 ## What It Sends
 
-A machine type (`-D MACHINE_TYPE_<TYPE>`, for example `dumper_truck`) has an **input contract**: its inputs (`*_STICK`, `*_BTN`), which exist on the board of the machine that acquires the commands. The remote has their mirror, built by the ComBus Builder: what the machine receives, the remote sends. It therefore only sends inputs (sticks, buttons), and the machine alone decides what to do with them.
+A machine type (`-D MACHINE_TYPE_<TYPE>`, for example `dumper_truck`) has an **input contract**: its inputs (`*_STICK`, `*_BTN`), which exist on the board of the machine that acquires the commands. The remote has their mirror, built by the ComBus Builder: what the machine receives, the remote sends. It therefore only sends commands: the sticks and buttons of the machine, and the commands for what is hitched to it. The machine alone decides what to do with them.
 
 On the machine, the remote is a command source like any other, such as a controller plugged into the machine: its link writes no bus, and its module applies what the link received when the remote is the source that drives. See the [command sources](../core/system/input/README.md).
 
