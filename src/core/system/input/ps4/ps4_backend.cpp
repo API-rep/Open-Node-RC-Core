@@ -128,7 +128,7 @@ static void onReport( void )
 static void onConnect( void ) { s_hasReport = false; }
 
 
-	/// The library keeps the address; the controller pairs to it.
+	/// The library keeps the address; the controller pairs to it.  A failed start is only logged: no report, never alive.
 void ps4_backend_begin( void* ctx )
 {
 	const char* address = static_cast<const char*>(ctx);
@@ -136,10 +136,11 @@ void ps4_backend_begin( void* ctx )
 	PS4.attach(onReport);
 	PS4.attachOnConnect(onConnect);
 
-	if (address) {
-		PS4.begin(address);
-	} else {
-		PS4.begin();
+	const bool started = address ? PS4.begin(address) : PS4.begin();
+
+	if (!started) {
+		sys_log_err("[PS4] Bluetooth failed to start: the controller will never connect\n");
+		return;
 	}
 
 	sys_log_info("[PS4] Bluetooth started, waiting for the controller (%s)\n", address ? address : "stored address");
