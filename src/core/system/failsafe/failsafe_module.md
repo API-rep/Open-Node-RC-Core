@@ -40,7 +40,7 @@ A contributor states a **fact** ("the battery is failing", "a link between board
 |---|---|---|---|---|
 | `VBAT_FAIL` | battery below the threshold | `vbat_update()` (`src/core/system/vbat/vbat.cpp`) | `HAS_VBAT_FAILSAFE` | hard |
 | `BOARD_LINK_FAIL` | a receiving link, between boards of the node, is lost | `combus_link_supervisor_update()` (`src/core/system/combus/protocol/link/combus_link_supervisor.cpp`) | `HAS_BOARD_LINK_FAILSAFE` | hard |
-| `NODE_LINK_FAIL` | no command source drives (none alive, or several), or a receiving link to another node is lost | the base of the sources (`remote_sources_update()`, `src/core/system/input/remote_source.cpp`) on a board with a source module; `combus_link_supervisor_update()` elsewhere | `HAS_NODE_LINK_FAILSAFE` | soft |
+| `NODE_LINK_FAIL` | no command source drives (none alive, or several), or a receiving link to another node is lost | the source manager (`remote_sources_update()`, `src/core/system/input/remote_source.cpp`) on a board with a source module; `combus_link_supervisor_update()` elsewhere | `HAS_NODE_LINK_FAILSAFE` | soft |
 
 A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a chain: it stays neutral and **pluggable**.
 
@@ -48,7 +48,7 @@ A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a 
 
 **A coupled link** (`ON_COUPLING`) has its own contributor, named by its `CouplingDev` (`fail`, for example `TRAILER_LINK_FAIL`): healthy while unhitched and during pairing; at fault when hitched without a healthy link: pairing in conflict (two candidates) or failed (too few answers), or a paired link lost after the grace counted from pairing. A coupled link never counts in `NODE_LINK_FAIL`: the machine puts this contributor in the chain of its choice. A coupled link refused at boot keeps this rule: healthy while unhitched, at fault once hitched, since it can never pair (see the [links](../combus/protocol/link/README.md)).
 
-`BOARD_LINK_FAIL` and `NODE_LINK_FAIL` are fed by the **scope** of the link: a link between boards counts as lost if it is silent, or never seen once its startup grace (`startupGraceMs`) is over; a link to another node counts as soon as it is not alive, never seen included. There is no per-link loss policy: the severity is decided by placing the contributor in a chain. The link of a command source (the remote) does not count in `combus_links_lost()`: its loss is the loss of a source, counted by the base of the sources ([command sources](../input/README.md)).
+`BOARD_LINK_FAIL` and `NODE_LINK_FAIL` are fed by the **scope** of the link: a link between boards counts as lost if it is silent, or never seen once its startup grace (`startupGraceMs`) is over; a link to another node counts as soon as it is not alive, never seen included. There is no per-link loss policy: the severity is decided by placing the contributor in a chain. The link of a command source (the remote) does not count in `combus_links_lost()`: its loss is the loss of a source, counted by the source manager ([command sources](../input/README.md)).
 
 ---
 
@@ -80,7 +80,7 @@ Both chains have the same shape: a reset first (`cb_reset_fn`, aggregate to 0 = 
 
 Each contributor is in an `#if defined(HAS_<SOURCE>_FAILSAFE)` block. A chain without a contributor writes `false` on every cycle.
 
-**Execution order** (`sys_manager_update()`, `src/machines/system/sys_manager.cpp`): reception (`com_rx_update`, whose supervisor writes the link contributors), command sources (`input_sources_update`, whose base writes `NODE_LINK_FAIL` on a board with a source module), battery (`vbat_update`), hard chain, soft chain. All the sources have therefore written before the chains, and both aggregates are fresh before the run level chain and the state machine of `main.cpp`. The startup value of the aggregates never reaches the state machine.
+**Execution order** (`sys_manager_update()`, `src/machines/system/sys_manager.cpp`): reception (`com_rx_update`, whose supervisor writes the link contributors), command sources (`input_sources_update`, whose source manager writes `NODE_LINK_FAIL` on a board with a source module), battery (`vbat_update`), hard chain, soft chain. All the sources have therefore written before the chains, and both aggregates are fresh before the run level chain and the state machine of `main.cpp`. The startup value of the aggregates never reaches the state machine.
 
 ### Shared Across the Node
 
@@ -123,8 +123,9 @@ The module knows neither run levels nor machines. The reaction lives in the run 
 
 1. **holding `HALT`** (`cb_runlevel_hold_fn`): if the run level is already `HALT`, it makes a *claim*, which skips all the following steps;
 2. **`FAILSAFE_HARD`** (`cb_runlevel_fn`, on every cycle): while it is true, writes `HALT` and makes a *claim*;
-3. **`FAILSAFE_SOFT`** (`cb_runlevel_once_fn`, on a rising edge): writes `IDLE` and makes a *claim*;
-4. **the key** (`KEY_ACTIVE`, on its edges): `STARTING` or `TURNING_OFF`.
+3. **the key** (`KEY_ACTIVE`, on its edges): `STARTING` or `TURNING_OFF`; in `IDLE`, a short press of the key (`KEY_BTN`) also writes `STARTING`;
+4. **`INPUTS_SAFE_INIT`** (`cb_runlevel_fn`, on every cycle): a `STARTING` written while an input is held goes back to `IDLE` ([command sources](../input/README.md));
+5. **`FAILSAFE_SOFT`** (`cb_runlevel_fn`, on every cycle, last): while it is true, writes `IDLE`, over what the key wrote ([failsafe_soft.md](failsafe_soft.md)).
 
 `main.cpp` reacts to the run level: `case RunLevel::HALT` stops, puts to sleep and disables the motors on entry.
 
@@ -158,7 +159,7 @@ src/core/system/failsafe/
 The contributors stay next to the module that writes them:
 
 src/core/system/com/board_link_fail.cb      // BOARD_LINK_FAIL (BOARD), written by combus_link_supervisor_update()
-src/core/system/com/node_link_fail.cb       // NODE_LINK_FAIL (BOARD), written by the base of the sources or by combus_link_supervisor_update()
+src/core/system/com/node_link_fail.cb       // NODE_LINK_FAIL (BOARD), written by the source manager or by combus_link_supervisor_update()
 src/core/system/vbat/vbat_fail.cb           // VBAT_FAIL (SYSTEM, uplink_or)
 src/core/system/combus/processors/logic/cb_or.h   // cb_or_fn
 ```

@@ -13,10 +13,9 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 **Le prochain chantier est à choisir** dans le §2 (ordre 1 proposé).
 
-**Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues, limites acceptées, ce qui est repris ailleurs). Branche `combus-link-rework`, tout commité et poussé (`7ddf45a`, 2026-12-05). Reste, dans l'ordre proposé :
+**Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues 08 et 09 closes, limites acceptées, ce qui est repris ailleurs). Mergé dans `main` le 2026-12-05 (`26f5940`, poussé) : le chantier suivant part de `main`. Reste :
 
-1. **Merge** dans `main` (`--no-ff`), sur feu vert du propriétaire : le chantier suivant part de `main`.
-2. **Doc** : relecture et mise à jour par la session doc, en parallèle du chantier suivant (la liste de ce qui a changé et de ce qui est à revoir lui a été donnée le 2026-12-05).
+- **Doc** : relecture et mise à jour par la session doc, en parallèle du chantier suivant (la liste de ce qui a changé et de ce qui est à revoir lui a été donnée le 2026-12-05).
 
 ## 2. Chantiers suivants (ordre proposé, à valider)
 

@@ -47,6 +47,7 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 | `requires` | no | build flags without which the channel does not exist |
 | `zeroAt` | no | analog only: where the logical zero sits (see below) |
 | `candidate` | no | `true` for a `BASE` channel on trial (see below) |
+| `safeAtInit` | no | an input of the machine type only: `false` if it may stay held when a driver takes the machine (see below) |
 
 ### `scope`
 
@@ -78,6 +79,10 @@ Analog only: fixes the logical zero of the value. `start` (the default) puts it 
 
 `candidate: true` marks a `BASE` channel on trial: it travels only between nodes that both have it, and the others keep working without it. Write its final name; the builder adds `_NEXT` until it is promoted.
 
+### `safeAtInit`
+
+Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_REMOTE]`): `true` (the default) or `false`. A command source drives, and the key starts the machine, only once every input at `true` is at its safe value: a stick held never reaches the machine. Write `false` on an input that may stay held without danger, such as a light switch, or the key itself. See the [command sources](../../src/core/system/input/README.md).
+
 ---
 
 ## When the Build Fails
@@ -90,6 +95,7 @@ Analog only: fixes the logical zero of the value. `start` (the default) puts it 
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |
 | `channel BASE 'X' declares requires=...` | remove `requires`, or move the channel to `SYSTEM` or `BOARD` |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
+| `` `safeAtInit` is for an input of the machine type only `` | remove the field, or declare the channel `BOARD` with `requires: [HAS_REMOTE]` |
 | `unknown field(s)` | a typo in a field name |
 
 ---

@@ -59,7 +59,7 @@ The link then starts like the others: [handshake](../handshake/README.md), then 
 
 ## Loss
 
-A coupled link has its own failsafe contributor, named by its `CouplingDev` (for example `TRAILER_LINK_FAIL`), never `NODE_LINK_FAIL`: the machine puts it in the chain of its choice. It is at fault only when hitched without a healthy link: a pairing that failed or conflicts, or a paired link lost. A short loss of contact, under `releaseMs`, is tolerated: it does not release the coupling.
+A coupled link has its own failsafe contributor, named by its `CouplingDev` (for example `TRAILER_LINK_FAIL`), never `NODE_LINK_FAIL`: the machine puts it in the chain of its choice. It is at fault only when hitched without a healthy link: a pairing that failed or conflicts, a paired link lost, or a link [refused at boot](../link/README.md#at-runtime-the-supervisor), which can never pair. A short loss of contact, under `releaseMs`, is tolerated: it does not release the coupling.
 
 The `CouplingDev` can also name a `coupled` channel, true once paired, for the chains that need to know that the element is there.
 
