@@ -122,19 +122,21 @@ def test_refused_off_an_input(kw, safe):
 # The generated list
 # =============================================================================
 
-def test_every_input_is_checked_by_default(tmp_path, dumper):
+def test_every_input_but_the_key_is_checked(tmp_path, dumper):
+    """Every input at rest by default; the key is exempt in key.cb (pressed precisely to start)."""
     generate(dumper, _ctx(*MACHINE), tmp_path)
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")
     assert _list(text, "AnalogRestInput") == _list(text, "AnalogInput")
-    assert _list(text, "DigitalRestInput") == _list(text, "DigitalInput")
-    assert _list(text, "DigitalRestInput")[1] == 8
+    digital_inputs, count = _list(text, "DigitalInput")
+    assert "KEY_BTN" in digital_inputs and count == 8
+    assert _list(text, "DigitalRestInput") == ([i for i in digital_inputs if i != "KEY_BTN"], 7)
 
 
 def test_an_exempt_input_is_left_out(tmp_path, dumper):
     generate(_exempt(dumper, "HORN_BTN", "DUMP_STICK"), _ctx(*MACHINE), tmp_path)
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")
     assert _list(text, "DigitalRestInput") == (["CRUISE_TOGGLE_BTN", "CRUISE_UPDATE_BTN", "DIRECT_DRIVE_BTN",
-                                                "GEAR_DOWN_BTN", "GEAR_UP_BTN", "KEY_BTN", "SUBGEAR_SET_BTN"], 7)
+                                                "GEAR_DOWN_BTN", "GEAR_UP_BTN", "SUBGEAR_SET_BTN"], 6)
     assert _list(text, "AnalogRestInput") == (["BRAKE_STICK", "STEERING_STICK", "THROTTLE_STICK"], 3)
     assert _list(text, "DigitalInput")[1] == 8                     # still an input a source may write
 
@@ -177,3 +179,33 @@ def test_the_remote_does_not_carry_the_field(dumper):
     remote = {c.id: c for c in remote_channels(_exempt(dumper, "HORN_BTN"), "dumper_truck")}
     assert remote["HORN_BTN"].scope == "BASE"
     assert "safeAtInit" not in remote["HORN_BTN"].raw
+
+
+# =============================================================================
+# INPUTS_SAFE_INIT: the fact, published by the source manager
+# =============================================================================
+
+def _generated(folder: Path) -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*")))
+
+
+def test_the_fact_is_declared_on_the_board_that_acquires(dumper):
+    """SYSTEM uplink under HAS_REMOTE, digital, false until the source manager writes it."""
+    ch = next(c for c in dumper if c.id == "INPUTS_SAFE_INIT")
+    assert (ch.type, ch.scope, set(ch.direction), ch.requires) == ("digital", "SYSTEM", {"uplink"},
+                                                                  frozenset({"HAS_REMOTE"}))
+    assert ch.value == "low"
+
+
+def test_the_fact_is_not_an_input(tmp_path, dumper):
+    """Never an input of the type: out of the lists, never sent by the remote."""
+    generate(dumper, _ctx(*MACHINE), tmp_path)
+    text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")
+    assert "INPUTS_SAFE_INIT" in (tmp_path / "combus_ids.h").read_text(encoding="utf-8")
+    assert "INPUTS_SAFE_INIT" not in text                          # no list, no row of the link of the remote
+
+
+@pytest.mark.parametrize("flags", [("IS_MACHINE", TYPE), ("IS_REMOTE", TYPE)], ids=["no_has_remote", "remote"])
+def test_no_fact_off_the_board_that_acquires(tmp_path, dumper, flags):
+    generate(dumper, _ctx(*flags), tmp_path)
+    assert "INPUTS_SAFE_INIT" not in _generated(tmp_path)

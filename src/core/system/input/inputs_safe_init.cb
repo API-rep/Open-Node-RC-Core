@@ -1,0 +1,28 @@
+# inputs_safe_init.cb — the commands are at rest: a driver may take the machine
+#
+# INPUTS_SAFE_INIT is true when every input of the type marked `safeAtInit`
+# (true by default) is at its safe value, the `value:` of its .cb.  It is the
+# condition of every init: a source may drive, the key may start.  Read by the
+# runlevel chain: a start while it is false goes back to IDLE.
+#
+# Notes:
+# - The position of the commands, not their health: during a loss the inputs
+#   are at their safe value, so it is true; the health is NODE_LINK_FAIL.
+# - Written every cycle by remote_sources_update(), on the inputs as the source
+#   manager leaves them; the inputs at `safeAtInit: false` (the key) do not
+#   count.  An empty list gives true.
+# - SYSTEM, uplink: the board that acquires the commands (HAS_REMOTE, the main
+#   board) publishes it, the other boards of the node receive it.
+# - value: false (not proven at rest) until the source manager writes it: a
+#   start is refused.
+
+channels:
+  - id: INPUTS_SAFE_INIT
+    infoName: "Inputs at their safe value (a driver may take the machine)"
+    type: digital
+    scope: SYSTEM
+    theme: input
+    direction: uplink
+    value: low
+    requires:
+      - HAS_REMOTE

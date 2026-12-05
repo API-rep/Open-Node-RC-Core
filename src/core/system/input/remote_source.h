@@ -148,10 +148,11 @@ struct RemoteSources {
  *   once they have been at rest, or sends every input back to its safe value.  A change of state is logged once,
  *   with its cause.  Then, when the build has the contributor (HAS_FAILSAFE,
  *   HAS_NODE_LINK_FAILSAFE), writes NODE_LINK_FAIL: true unless exactly one source
- *   drives, or when a link to another node is lost (combus_links_lost()).
+ *   drives, or when a link to another node is lost (combus_links_lost()).  Last,
+ *   INPUTS_SAFE_INIT: true when every input of the rest list is at its safe value.
  *
  * @param sources  The sources of the board, and their watch.
- * @param bus      ComBus the inputs and the contributor are written to.
+ * @param bus      ComBus the inputs, the contributor and INPUTS_SAFE_INIT are written to.
  */
 
 void remote_sources_update( RemoteSources& sources, ComBus& bus );

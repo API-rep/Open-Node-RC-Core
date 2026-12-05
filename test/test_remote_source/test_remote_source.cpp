@@ -22,7 +22,11 @@
  *     10 a break in the rest starts the hold again;
  *     11 an exempt input (not in the rest list) may be held, but not before the source drives;
  *     12 each way a source becomes the driver waits: return, end of two alive, another source;
- *     13 nothing to find at rest: the source drives at once.
+ *     13 nothing to find at rest: the source drives at once;
+ *     14 INPUTS_SAFE_INIT, written every cycle: true when the inputs of the rest list are at
+ *        their safe value, false when one is held; true without a source and during the wait
+ *        (the position of the commands, not their health);
+ *     15 an exempt input held, or an empty rest list: INPUTS_SAFE_INIT stays true.
  *
  *   Then a module (remote_module.h), with a fake backend that writes PS4_LY and
  *   PS4_CIRCLE, a reframer that adds an offset and counts its passes, and the
@@ -516,6 +520,76 @@ void test_row13_nothing_to_find_at_rest_drives_at_once( void )
 
 	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
 	TEST_ASSERT_EQUAL_UINT16(50000u, analog(AnalogComBusID::THROTTLE_STICK));
+}
+
+
+static bool inputsSafeInit( void )         { return digital(DigitalComBusID::INPUTS_SAFE_INIT); }
+static void setInputsSafeInit( bool v )    { combus_set_digital(comBus, DigitalComBusID::INPUTS_SAFE_INIT, v); }
+
+
+void test_row14_the_fact_follows_the_inputs( void )
+{
+	restOnThrottleAndHorn();
+
+		// No source: the inputs at their safe value
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_TRUE_MESSAGE(inputsSafeInit(), "not written, or false without a source");
+
+		// A source back with a command held waits: the inputs stay at their safe value
+	s_a.alive = true;                     // throttle 50000, horn held
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()));
+	TEST_ASSERT_TRUE(inputsSafeInit());
+
+		// It drives, at rest
+	driveAtRest(s_a);
+	TEST_ASSERT_TRUE(inputsSafeInit());
+
+		// A stick held, then a button held
+	s_a.throttle = 60000u;
+	cycle();
+	TEST_ASSERT_FALSE_MESSAGE(inputsSafeInit(), "a stick held");
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = true;
+	cycle();
+	TEST_ASSERT_FALSE_MESSAGE(inputsSafeInit(), "a button held");
+	s_a.horn = false;
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_TRUE_MESSAGE(inputsSafeInit(), "everything released");
+
+		// A loss with a command held: the position, not the health
+	s_a.horn  = true;
+	s_a.alive = false;
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_TRUE(inputsSafeInit());
+	TEST_ASSERT_TRUE(nodeLinkFail());
+}
+
+
+void test_row15_an_exempt_input_does_not_count( void )
+{
+	static const DigitalComBusID none[] = { DigitalComBusID::HORN_BTN };
+	s_sources.rest = { { kRestAnalog, 1u }, { none, 0u } };    // the horn is exempt
+
+	s_a.alive = true;
+	driveAtRest(s_a);
+	s_a.horn = true;
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::HORN_BTN));
+	TEST_ASSERT_TRUE_MESSAGE(inputsSafeInit(), "an exempt input counted");
+
+		// An empty rest list: nothing to find at rest
+	s_sources.rest = {};
+	s_a.throttle   = 60000u;
+	setInputsSafeInit(false);
+	cycle();
+	TEST_ASSERT_EQUAL_UINT16(60000u, analog(AnalogComBusID::THROTTLE_STICK));
+	TEST_ASSERT_TRUE(inputsSafeInit());
 }
 
 
@@ -1073,6 +1147,8 @@ void setup()
 	RUN_TEST(test_row11_an_exempt_input_may_be_held);
 	RUN_TEST(test_row12_each_way_to_become_the_driver_waits);
 	RUN_TEST(test_row13_nothing_to_find_at_rest_drives_at_once);
+	RUN_TEST(test_row14_the_fact_follows_the_inputs);
+	RUN_TEST(test_row15_an_exempt_input_does_not_count);
 
 	RUN_TEST(test_m1_the_module_drives_through_the_base);
 	RUN_TEST(test_m2_the_table_of_the_instance_replaces_the_one_of_the_type);

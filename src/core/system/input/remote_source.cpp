@@ -138,6 +138,9 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  *   5. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
  *      is the only writer of the contributor on a board that acquires the commands.
+ *   6. INPUTS_SAFE_INIT, written on every cycle: true when every input of the rest list
+ *      is at its safe value, as this pass leaves them.  The runlevel chain refuses a
+ *      start while it is false.
  */
 
 void remote_sources_update( RemoteSources& sources, ComBus& bus )
@@ -217,6 +220,11 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 #if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE)
 	const bool lost = (state != RemoteSourceState::ONE) || combus_links_lost(LinkScope::INTER_NODE);
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, lost);
+#endif
+
+		// 6. The inputs at rest: a driver may take the machine
+#if defined(HAS_REMOTE)
+	combus_set_digital(bus, DigitalComBusID::INPUTS_SAFE_INIT, inputsAtRest(sources.rest, bus));
 #endif
 }
 

@@ -19,6 +19,13 @@
  *    10  RUNNING, short press of KEY_BTN → stays RUNNING;
  *    11  HALT, short press of KEY_BTN → stays HALT;
  *    12  soft fault still raised: neither a short press nor the key restarts.
+ *   Rows of the start refused while an input is held (INPUTS_SAFE_INIT false, review 08):
+ *    13  key turned with an input held → stays IDLE, and never starts by itself afterwards;
+ *    14  short press after a soft fault with an input held → stays IDLE; released, pressed → STARTING;
+ *    15  INPUTS_SAFE_INIT at its safe value (false, never written) → the key does not start;
+ *    16  the key and the inputs at rest in the same cycle → STARTING;
+ *    17  only STARTING is refused: RUNNING stays, the key off still turns off, HALT and the
+ *        soft fault are unchanged.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
  *   Then the brake input chain of the Volvo (INPUT_BRAKE, kBrakeInputProcs):
@@ -66,6 +73,7 @@ static void setHard(bool v)          { comBus.digitalBus[static_cast<uint8_t>(Di
 static void setSoft(bool v)          { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_SOFT)].value = v; }
 static void setKey(bool v)           { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value = v; }
 static void setKeyBtn(bool v)        { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value = v; }
+static void setInputsSafe(bool v)    { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INPUTS_SAFE_INIT)].value = v; }
 
   /** One cycle of the runlevel chain. */
 static void cycle(void) { proc_chain_step(s_chain, comBus); }
@@ -77,6 +85,7 @@ void setUp(void) {
     setSoft(false);
     setKey(false);
     setKeyBtn(false);
+    setInputsSafe(true);   // the source manager found the inputs at rest
     gRunlevelOnceState   = {};
     gResumeOnceState     = {};
     setRunLevel(RunLevel::IDLE);
@@ -242,6 +251,99 @@ void test_row11_short_press_does_not_leave_halt(void) {
 
 
 // =============================================================================
+// START REFUSED WHILE AN INPUT IS HELD (INPUTS_SAFE_INIT, review 08)
+// =============================================================================
+
+static int rl(void) { return static_cast<int>(runLevel()); }
+
+
+void test_row13_the_key_does_not_start_with_an_input_held(void) {
+    cycle();
+    setInputsSafe(false);                                         // a stick held
+    setKey(true);                                                 // the key turned
+    cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "the key started with an input held");
+
+    setInputsSafe(true);                                          // the stick released, the key still on
+    for (int i = 0; i < 5; i++) cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a refused start came back by itself");
+
+    pressKeyBtn();                                                // pressed again: it starts
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+}
+
+
+void test_row14_the_resume_does_not_start_with_an_input_held(void) {
+    startRunning();
+    setSoft(true);
+    cycle();
+    setSoft(false);
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+
+    setInputsSafe(false);
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a short press started with an input held");
+    cycle();
+
+    setInputsSafe(true);
+    cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a refused start came back by itself");
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+}
+
+
+void test_row15_never_written_the_key_does_not_start(void) {
+    const DigitalComBusID id = DigitalComBusID::INPUTS_SAFE_INIT;
+    TEST_ASSERT_FALSE_MESSAGE(comBus.digitalBus[static_cast<uint8_t>(id)].safe, "the safe value of INPUTS_SAFE_INIT lets a start through");
+
+    setInputsSafe(comBus.digitalBus[static_cast<uint8_t>(id)].safe);
+    cycle();
+    setKey(true);
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+}
+
+
+void test_row16_key_and_rest_in_the_same_cycle_start(void) {
+    cycle();
+    setInputsSafe(false);
+    cycle();
+    setInputsSafe(true);                                          // released ...
+    setKey(true);                                                 // ... and the key, in the same cycle
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+}
+
+
+void test_row17_only_the_start_is_refused(void) {
+    startRunning();
+    setInputsSafe(false);
+    for (int i = 0; i < 5; i++) cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::RUNNING), rl(), "an input held stopped a running machine");
+
+    setKey(false);                                                // key off while steering
+    cycle();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::TURNING_OFF), rl(), "the key off was refused");
+
+    setUp();                                                      // HALT
+    startRunning();
+    setHard(true);
+    setInputsSafe(false);
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+
+    setUp();                                                      // soft fault
+    startRunning();
+    setInputsSafe(false);
+    setSoft(true);
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+}
+
+
+// =============================================================================
 // BRAKE INPUT CHAIN (INPUT_BRAKE: BRAKE_STICK -> BRAKE_BUS)
 // The input is released at neutral, BRAKE_BUS at 0: the real proc array
 // (kBrakeInputProcs) run on one value, as the runner would.
@@ -293,6 +395,11 @@ void setup() {
     RUN_TEST(test_row10_short_press_while_running_changes_nothing);
     RUN_TEST(test_row11_short_press_does_not_leave_halt);
     RUN_TEST(test_row12_no_restart_while_the_soft_fault_holds);
+    RUN_TEST(test_row13_the_key_does_not_start_with_an_input_held);
+    RUN_TEST(test_row14_the_resume_does_not_start_with_an_input_held);
+    RUN_TEST(test_row15_never_written_the_key_does_not_start);
+    RUN_TEST(test_row16_key_and_rest_in_the_same_cycle_start);
+    RUN_TEST(test_row17_only_the_start_is_refused);
 
     RUN_TEST(test_brake_released_at_neutral);
     RUN_TEST(test_brake_full_at_max);

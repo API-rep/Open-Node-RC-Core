@@ -30,10 +30,13 @@ A source, for the source manager, is two calls (`RemoteSourceDev`):
 
 A source that is not alive keeps its hands off the inputs: the source manager writes their safe value.
 
-**The return to rest.** A source that becomes the driver (at boot, after a loss, after two sources alive) does not drive at once. It waits until every input it must find at rest is at its safe value, all at the same time, for a short while (`kRemoteRestHoldMs`). Until then, the inputs keep their safe value and the loss stays raised. A stick held when the controller comes back, or a key button pressed at that moment, never reaches the machine: the driver lets go first, then drives.
+**The return to rest.** A source that becomes the driver (at boot, after a loss, after two sources alive) does not drive at once. It waits until every input it must find at rest is at its safe value, all at the same time, for a short while (`kRemoteRestHoldMs`). Until then, the inputs keep their safe value and the loss stays raised. A stick held when the controller comes back never reaches the machine: the driver lets go first, then drives.
 
 * Every input must be found at rest by default. An input that may stay held without danger (a light switch) declares `safeAtInit: false` in its `.cb`; a forgotten flag only blocks the resume, it never lets a held command through.
+* The key is exempt: it is pressed precisely to start. Held when the controller comes back, it starts the machine, with every other input at rest.
 * The ComBus Builder generates the list of the inputs to check. The machine gives it to the source manager; an empty list drives at once.
+
+**The start.** The same check guards the start by the key. The source manager publishes it on every cycle, `INPUTS_SAFE_INIT`: true when every input of the list is at its safe value. The runlevel chain of the machine sends a start back to `IDLE` while it is false; the start never comes back by itself, the driver releases and presses again. It is the position of the commands, not their health: during a loss the inputs are at their safe value, and it is true.
 
 **The loss.** On a board that compiles a source module, the source manager writes `NODE_LINK_FAIL`: no source, or several. It also folds in the loss of the other links to another node (`combus_links_lost()`). On any other board, the link supervisor writes it, as before.
 

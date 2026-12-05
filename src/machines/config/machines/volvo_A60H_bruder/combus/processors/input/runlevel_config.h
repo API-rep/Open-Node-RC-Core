@@ -8,7 +8,7 @@
  *     cb_runlevel_fn, cb_runlevel_once_fn, cb_runlevel_hold_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, failsafe_soft] → RUNLEVEL.
+ *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, safe_init, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
  *
@@ -25,7 +25,16 @@
  *                 hardware safety reaction (stop/sleep/disable drivers)
  *                 in main.cpp's switch(curRunLevel).
  *
- *   4  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
+ *   4  safe_init: inCh = INPUTS_SAFE_INIT.  CONTINUOUS (cb_runlevel_fn).
+ *                 A STARTING written by runlevel or resume while an input is
+ *                 held (INPUTS_SAFE_INIT false) goes back to IDLE in the same
+ *                 cycle: main.cpp never sees it, the motors stay disabled.
+ *                 No start pending: the operator releases, then presses again
+ *                 (resume, KEY_ACTIVE already 1).  Only STARTING is touched.
+ *                 Gated by `-D HAS_REMOTE` (the board that acquires the
+ *                 commands, the main board).
+ *
+ *   5  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
  *                 FAILSAFE_SOFT is the OR-aggregated health of the command
  *                 sources and of the links to other nodes, computed by the
  *                 failsafe_soft_chain.  While it is true, RUNLEVEL=IDLE on
@@ -85,6 +94,16 @@ static constexpr CbRunlevelCfg kResumeRunlevelCfg {
     .from  = RunLevel::IDLE,        ///< Only from IDLE: a press while RUNNING changes nothing.
 };
 
+#if defined(HAS_REMOTE)
+  ///  safe_init — a start while an input is held goes back to IDLE (see the header).
+static constexpr CbRunlevelCfg kSafeInitRunlevelCfg {
+    .high  = std::nullopt,          ///< Inputs at rest → no write.
+    .low   = RunLevel::IDLE,        ///< An input held → IDLE instead of STARTING.
+    .claim = false,                 ///< failsafe_soft still runs behind.
+    .from  = RunLevel::STARTING,    ///< Only a start is refused.
+};
+#endif  // HAS_REMOTE
+
 #if defined(HAS_FAILSAFE)
   ///  failsafe_soft — while FAILSAFE_SOFT is true, RUNLEVEL=IDLE on every cycle (last proc, see the header).
 static constexpr CbRunlevelCfg kFailsafeSoftRunlevelCfg {
@@ -117,7 +136,8 @@ static CbRunlevelOnceState gResumeOnceState {};
  *   1  failsafe    : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=HALT + claim (highest priority).
  *   2  runlevel    : EDGE-TRIGGERED — KEY_ACTIVE transition → RUNLEVEL=STARTING or TURNING_OFF.
  *   3  resume      : EDGE-TRIGGERED — KEY_BTN pressed while IDLE → STARTING.
- *   4  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
+ *   4  safe_init   : CONTINUOUS — STARTING with an input held (INPUTS_SAFE_INIT false) → IDLE.
+ *   5  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
  *   Priority: halt_hold > failsafe > failsafe_soft > runlevel, resume.  Failsafe
  *   always wins (it claims the chain), and the HALT it writes is held by
@@ -154,8 +174,17 @@ static CbProc kRunlevelProcs[] = {
       .state = &gResumeOnceState,
     },
 #endif
+#if defined(HAS_REMOTE)
+      // 4. safe_init — CONTINUOUS: STARTING with an input held → IDLE.
+    { .name  = "safe_init",
+      .inCh  = DigitalComBusID::INPUTS_SAFE_INIT,
+      .fn    = cb_runlevel_fn,
+      .cfg   = &kSafeInitRunlevelCfg,
+      .state = nullptr,
+    },
+#endif
 #if defined(HAS_FAILSAFE)
-      // 4. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
+      // 5. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
     { .name  = "failsafe_soft",
       .inCh  = DigitalComBusID::FAILSAFE_SOFT,
       .fn    = cb_runlevel_fn,

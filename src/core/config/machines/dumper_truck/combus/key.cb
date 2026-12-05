@@ -6,6 +6,8 @@
 #   Read by INPUT_KEY_RUNLEVEL chain (key_on + key_off + runlevel).
 # - The engine state it toggles, KEY_ACTIVE, is computed by the machine:
 #   processors/input.cb (SYSTEM).
+# - safeAtInit: false: the key is pressed precisely to start, so it never has to
+#   be found at rest (src/core/system/input/inputs_safe_init.cb).
 #
 # Theme: power / runlevel.  Declared at the TYPE level (generic to all
 # dumper trucks).
@@ -23,3 +25,4 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: low
+  safeAtInit: false
