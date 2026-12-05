@@ -1,37 +1,42 @@
 #!/usr/bin/env python3
 """
-combus_builder/md5.py - A7.2: MD5 computation for the three combus views.
+combus_builder/md5.py - MD5 computation for the three combus views.
 
 Generates a deterministic 16-byte MD5 hash for each of the three views:
-  - combus_base : BASE only (what crosses the wire)
+  - combus_base : BASE only (what crosses the wire); two hashes, the
+                  stable set and the next set (stable channels then
+                  candidates)
   - combus_system  : BASE + SYSTEM (inter-node alignment)
   - combus        : BASE + SYSTEM + BOARD (full picture)
 
-Inputs (identical for all three, per A7.1):
-  - id, type, scope, theme, direction (sorted list), infoName
-  - Channels in canonical order: canon `sort_key()` (scope SYSTEM<BASE<BOARD,
-    type, theme, id). NOT the key of _select_view() in generator.py, which
-    numbers the IDs with BASE<SYSTEM<BOARD.
+Inputs (identical for all three):
+  - id, type, scope, direction (sorted list), value (rendered C++ literal),
+    and zeroAt when it is `neutral`
+  - Channels in wire order: the order of the view, i.e. the numeric IDs of
+    _select_view() in generator.py (analog then digital; BASE<SYSTEM<BOARD,
+    then theme, then id).
 
 Independence:
-  - file discovery order (A3 stable output -> A5 stable order)
+  - file discovery order (the parser and the canon give a stable order)
   - YAML formatting, comments
   - key ordering within channel dicts (JSON sort_keys=True)
   - requires (its effect is already captured by the channel's
-    presence/absence in the view after A6.1 resolution)
+    presence/absence in the view, after generator.resolve_requires())
+  - theme and infoName: a debug label, or a theme that does not move the
+    channel on the wire, does not change the contract
 
 projectVersion is NOT hashed — emitted as a SHARED constant
-(kProjectVersionMajor, kProjectVersionMinor, kCombusHandshakeWirePayloadLen;
-values read from project_version.h by read_project_version())
-so a mismatch produces a precise diagnostic (option B).
+(kProjectVersionMajor, kProjectVersionMinor, kProjectVersionDev,
+kCombusHandshakeWirePayloadLen; values read from project_version.h by
+read_project_version()) so a mismatch tells the hash from the version.
 
-Architecture (A7.2):
+Architecture:
   - 3 view-specific headers:
-      combus_base_md5.h  ->  kCombusBaseComBusMd5[16] + Hex
+      combus_base_md5.h  ->  kCombusBaseComBusMd5[16] + Hex, and the next set
       combus_system_md5.h   ->  kCombusSystemComBusMd5[16]  + Hex
       combus_md5.h         ->  kCombusComBusMd5[16]       + Hex
   - 1 shared header:
-      combus_wire_common.h ->  kProjectVersionMajor/Minor,
+      combus_wire_common.h ->  kProjectVersionMajor/Minor/Dev,
                                kCombusHandshakeWirePayloadLen
     Included by each view-specific header.
   - Each view header declares ONLY its own md5/hex constants. The shared
@@ -39,13 +44,6 @@ Architecture (A7.2):
     redefinition when all four headers are included in the same TU.
   - C++ uses `static constexpr` (xtensa-esp32-elf-g++ rejects inline
     constexpr at namespace scope in some configurations).
-
-A7.2 history:
-  - A7: 2 hashes (combus_system + combus_base), with kMachineType.
-  - A7.1: simplification to combus_base only + kMachineType removed.
-  - A7.2: restore the 3 views (combus + combus_system + combus_base).
-    kMachineType stays removed. The shared constants pattern replaces
-    the A7.1 'emit shared only in combus_system_md5.h' hack.
 """
 
 from __future__ import annotations
@@ -53,10 +51,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .generator import View, ViewChannel
+from .generator import View, ViewChannel, _render_value
 
 
 # =============================================================================
@@ -67,9 +65,9 @@ def _canonical_direction_for_hash(
     direction: frozenset[str],
     direction_or: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """Canonise `direction` + `direction_or` for MD5 hashing (ND7 — ONE_WAY, A2.1).
+    """Canonise `direction` + `direction_or` for MD5 hashing (ONE_WAY).
 
-    Rationale (ND7):
+    Rationale:
       In a multi-board node, the same SYSTEM channel can legitimately
       appear as `uplink` on one board and `downlink` on another — this
       is a role mirror, not a contract drift. The MD5 must NOT flag
@@ -80,7 +78,7 @@ def _canonical_direction_for_hash(
       genuinely absent on the wire) and must remain distinguishable
       from each other and from the one-way cases.
 
-    A2.1 mapping (direction + direction_or → canonical list):
+    Mapping (direction + direction_or → canonical list):
       - uplink        → ['ONE_WAY']
       - downlink      → ['ONE_WAY']
       - uplink_or     → ['ONE_WAY']   (same family as uplink)
@@ -93,7 +91,7 @@ def _canonical_direction_for_hash(
     generation — the generated C++ must preserve the real direction
     so that the runtime can dispatch on uplink/downlink/both/none.
     """
-    # A2.1 : direction and direction_or are mutually exclusive.
+    # direction and direction_or are mutually exclusive.
     # The effective direction is direction | direction_or.
     if direction_or:
         # *OR token — direction is empty, direction_or carries the wire sense.
@@ -117,22 +115,22 @@ def _view_channel_canonical(vc: ViewChannel, apply_one_way: bool = False) -> dic
     """Return a JSON-serialisable dict representing one channel.
 
     The dict keys are a fixed list (no per-channel metadata). The direction
-    is canonised via `_canonical_direction_for_hash()` (ND7 ONE_WAY) ONLY
+    is canonised via `_canonical_direction_for_hash()` (ONE_WAY) ONLY
     when `apply_one_way` is True — i.e. for the SYSTEM view. For BASE and
     full views, the raw direction is kept (sorted) so that real contract
     signals (uplink vs downlink on BASE channels) are preserved.
 
-    `infoName` is included so that renaming a debug label changes the hash.
+    `infoName` and `theme` are NOT included; `value` is.
 
-    A2.1 (2c-bis) : `direction_or` is emitted as a separate field so
+    `direction_or` is emitted as a separate field so
     that two channels identical except on the anti-oscillation flag
     produce different hashes. This matters for the SYSTEM view: `both`
     and `both_or` share the same frozenset direction
     (`{uplink, downlink}`) but are treated as a real config
     divergence by diffusion.py (warning, not don't-care). The hash
     must therefore distinguish them so that a drift between boards
-    built separately is detected — otherwise the runtime wiring of
-    `bothOr` (next chantier) would silently mask a config bug.
+    built separately is detected — otherwise the OR merge of `bothOr`
+    at runtime would silently mask a config bug.
 
     ONE_WAY canonisation is unaffected: it only neutralises the
     uplink/downlink distinction, never the both_or flag (carried by
@@ -140,7 +138,7 @@ def _view_channel_canonical(vc: ViewChannel, apply_one_way: bool = False) -> dic
     """
     if apply_one_way:
         direction = _canonical_direction_for_hash(vc.ch.direction, vc.ch.direction_or)
-        # A2.1 (2c-bis) : for SYSTEM, direction_or must also be
+        # For SYSTEM, direction_or must also be
         # canonised so that uplink/downlink/uplink_or/downlink_or
         # all collapse to the same hash. The ONE_WAY canonisation
         # neutralises the uplink/downlink distinction AND the
@@ -165,21 +163,32 @@ def _view_channel_canonical(vc: ViewChannel, apply_one_way: bool = False) -> dic
         # emitted separately so both/both_or remain distinguishable.
         direction = sorted(vc.ch.direction)
         direction_or = sorted(vc.ch.direction_or)
-    return {
+    # Only what makes the contract: the channel (id, type,
+    # scope), its direction, and the default value it is sent with while its
+    # writer has not written it (rendered C++ literal: an absent value and its
+    # explicit default hash the same).  The position on the wire is the order
+    # of the list.  theme and infoName are not hashed: a debug label or a theme
+    # that does not move the channel does not change the wire.
+    entry = {
         "id": vc.ch.id,
         "type": vc.ch.type,
         "scope": vc.ch.scope,
-        "theme": vc.ch.theme,
         "direction": direction,
         "direction_or": direction_or,
-        "infoName": vc.ch.info_name,
+        "value": _render_value(vc.ch, vc.ch.type),
     }
+    # The place of the logical zero is part of the contract
+    # (two ends disagreeing on it read the same raw value differently).  Hashed
+    # only when it is `neutral`, so the MD5 of every other channel is unchanged.
+    if vc.ch.zero_at_neutral:
+        entry["zeroAt"] = "neutral"
+    return entry
 
 
 def canonical_bytes(view: View) -> bytes:
     """Return the canonical byte representation of a view, suitable for hashing.
 
-    ND7 ONE_WAY canonisation is applied ONLY to the SYSTEM view (the role
+    ONE_WAY canonisation is applied ONLY to the SYSTEM view (the role
     mirror between boards of the same node is a SYSTEM concept). BASE and
     full views keep the raw direction so that real contract signals
     (uplink vs downlink on BASE channels) are preserved.
@@ -214,6 +223,17 @@ class ViewHash:
     digest: bytes
 
 
+def stable_view(view: View) -> View:
+    """Return the view without its candidate channels.
+
+    The BASE set has two MD5: the stable one, hashed on this view, and the
+    next one, hashed on the full view (stable channels then candidates).
+    Without candidates both views — and both hashes — are identical: the
+    view keeps its name and the `candidate` flag itself is not hashed.
+    """
+    return replace(view, channels=[vc for vc in view.channels if not vc.ch.candidate])
+
+
 def compute_view_hash(view: View) -> ViewHash:
     """Compute MD5(canonical channels JSON) for the given view."""
     payload = canonical_bytes(view)
@@ -233,14 +253,14 @@ _CPP_HEADER_PROLOGUE = """\
 /******************************************************************************
  * GENERATED FILE - DO NOT EDIT.
  *
- * Generated by scripts/combus_builder/generator.py (A7.2).
+ * Generated by scripts/combus_builder/md5.py.
  * View: <view_name>
- * Hash inputs: id, type, scope, theme, direction, infoName
- *              (independent of file order, YAML formatting, requires).
+ * Hash inputs: id, type, scope, direction, value, in wire order
+ *              (independent of file order, YAML formatting, requires,
+ *              theme, infoName).
  *
  * MD5 does NOT include projectVersion — emitted as a shared constant
- * in combus_wire_common.h (option B: separate hash + version for
- * precise mismatch diagnostics).
+ * in combus_wire_common.h, so a mismatch tells the hash from the version.
  * See scripts/combus_builder/README.md §7.
  *
  * Regenerate on every PlatformIO build via the combus_builder extra_script.
@@ -252,7 +272,7 @@ _CPP_COMMON_PROLOGUE = """\
 /******************************************************************************
  * GENERATED FILE - DO NOT EDIT.
  *
- * Generated by scripts/combus_builder/generator.py (A7.2).
+ * Generated by scripts/combus_builder/md5.py.
  * Shared constants for all three view-specific MD5 headers.
  *
  * This header is included by each view-specific MD5 header (combus_md5.h,
@@ -269,17 +289,19 @@ _CPP_COMMON_PROLOGUE = """\
 # The hook and the CLI read the real values from project_version.h.
 _PROJECT_VERSION_MAJOR_PLACEHOLDER = 0
 _PROJECT_VERSION_MINOR_PLACEHOLDER = 1
+_PROJECT_VERSION_DEV_PLACEHOLDER = 0
 
 
 class ProjectVersionError(Exception):
     """project_version.h is missing or does not define a valid version."""
 
 
-def read_project_version(project_root) -> tuple[int, int]:
-    """Read (major, minor) from <project_root>/project_version.h.
+def read_project_version(project_root) -> tuple[int, int, int]:
+    """Read (major, minor, dev) from <project_root>/project_version.h.
 
-    Parses `PROJECT_VERSION_MAJOR` / `PROJECT_VERSION_MINOR` constants
-    (`= 0u;`). Each must be an integer in 0..255 (uint8 on the wire).
+    Parses `PROJECT_VERSION_MAJOR` / `PROJECT_VERSION_MINOR` /
+    `PROJECT_VERSION_DEV` constants (`= 0u;`).
+    Each must be an integer in 0..255 (uint8 on the wire).
     Raises ProjectVersionError when the file or a constant is missing
     or out of range: a silent fallback would put a wrong version in the
     handshake.
@@ -293,7 +315,7 @@ def read_project_version(project_root) -> tuple[int, int]:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     text = re.sub(r"//[^\n]*", "", text)
     values = []
-    for name in ("PROJECT_VERSION_MAJOR", "PROJECT_VERSION_MINOR"):
+    for name in ("PROJECT_VERSION_MAJOR", "PROJECT_VERSION_MINOR", "PROJECT_VERSION_DEV"):
         m = re.search(rf"\b{name}\s*=\s*(\d+)\s*u?\s*;", text)
         if m is None:
             raise ProjectVersionError(f"{path}: {name} not found")
@@ -301,7 +323,7 @@ def read_project_version(project_root) -> tuple[int, int]:
         if not 0 <= value <= 255:
             raise ProjectVersionError(f"{path}: {name}={value} is outside 0..255")
         values.append(value)
-    return values[0], values[1]
+    return values[0], values[1], values[2]
 
 
 # Mapping view_name -> (md5 symbol name, hex symbol name).
@@ -316,6 +338,7 @@ _VIEW_SYMBOLS = {
 def _render_common_header(
     project_version_major: int = _PROJECT_VERSION_MAJOR_PLACEHOLDER,
     project_version_minor: int = _PROJECT_VERSION_MINOR_PLACEHOLDER,
+    project_version_dev: int = _PROJECT_VERSION_DEV_PLACEHOLDER,
 ) -> str:
     """Render the shared combus_wire_common.h file.
 
@@ -335,9 +358,11 @@ def _render_common_header(
     body.append("/// Project version (read from project_version.h by the hook and the CLI).")
     body.append(f"static constexpr uint8_t kProjectVersionMajor = {project_version_major}u;")
     body.append(f"static constexpr uint8_t kProjectVersionMinor = {project_version_minor}u;")
+    body.append("/// Candidate pool: logged by the handshake, never compared.")
+    body.append(f"static constexpr uint8_t kProjectVersionDev = {project_version_dev}u;")
     body.append("")
-    body.append("/// Total handshake wire payload length = 16 (md5) + 2 (version).")
-    body.append("static constexpr uint8_t kCombusHandshakeWirePayloadLen = 18u;")
+    body.append("/// Total handshake wire payload length = 16 (md5) + 3 (major, minor, dev).")
+    body.append("static constexpr uint8_t kCombusHandshakeWirePayloadLen = 19u;")
     body.append("")
     body.append("} // namespace wire")
     body.append("} // namespace combus")
@@ -350,11 +375,15 @@ def _render_view_header(
     hash_: ViewHash,
     project_version_major: int = _PROJECT_VERSION_MAJOR_PLACEHOLDER,
     project_version_minor: int = _PROJECT_VERSION_MINOR_PLACEHOLDER,
+    next_hash: ViewHash | None = None,
+    stable_counts: tuple[int, int] = (0, 0),
 ) -> str:
     """Render a view-specific _md5.h file.
 
     Includes the shared header for projectVersion constants.
-    Declares ONLY this view's md5 + hex constants.
+    Declares ONLY this view's md5 + hex constants.  With `next_hash` (BASE
+    view), the md5 is the stable one and the next one
+    follows as <md5>Next / <hex>Next.
     """
     view = hash_.view_name
     if view not in _VIEW_SYMBOLS:
@@ -388,6 +417,21 @@ def _render_view_header(
     body.append(f"static constexpr const char* {hex_sym} =")
     body.append(f'    "{hex_str}";')
     body.append("")
+    if next_hash is not None:
+        body.append(f"/// MD5 of the next set of the {view} view: stable channels then candidates")
+        body.append("/// (equal to the stable MD5 when there is no candidate).")
+        body.append(f"static constexpr uint8_t {md5_sym}Next[16] = {{")
+        body.append("    " + ", ".join(f"0x{b:02X}u" for b in next_hash.digest))
+        body.append("};")
+        body.append("")
+        body.append(f"static constexpr const char* {hex_sym.replace('Hex', 'NextHex')} =")
+        body.append(f'    "{next_hash.md5_hex}";')
+        body.append("")
+        body.append("/// Channels of the stable set, per type: a BASE link in")
+        body.append("/// stable mode sends and applies these only; the candidates follow them.")
+        body.append(f"static constexpr uint8_t kCombusBaseStableAnalogCount = {stable_counts[0]}u;")
+        body.append(f"static constexpr uint8_t kCombusBaseStableDigitalCount = {stable_counts[1]}u;")
+        body.append("")
     body.append("} // namespace wire")
     body.append("} // namespace combus")
     body.append("")
@@ -400,6 +444,8 @@ def emit_view_header(
     out_dir,
     project_version_major: int = _PROJECT_VERSION_MAJOR_PLACEHOLDER,
     project_version_minor: int = _PROJECT_VERSION_MINOR_PLACEHOLDER,
+    next_hash: ViewHash | None = None,
+    stable_counts: tuple[int, int] = (0, 0),
 ) -> "Path":
     """Render and write the <view>_md5.h file for the given hash.
 
@@ -412,6 +458,8 @@ def emit_view_header(
         hash_,
         project_version_major=project_version_major,
         project_version_minor=project_version_minor,
+        next_hash=next_hash,
+        stable_counts=stable_counts,
     )
     out_path = Path(out_dir) / f"{hash_.view_name}_md5.h"
     _safe_write(out_path, content)
@@ -422,6 +470,7 @@ def emit_common_header(
     out_dir,
     project_version_major: int = _PROJECT_VERSION_MAJOR_PLACEHOLDER,
     project_version_minor: int = _PROJECT_VERSION_MINOR_PLACEHOLDER,
+    project_version_dev: int = _PROJECT_VERSION_DEV_PLACEHOLDER,
 ) -> "Path":
     """Render and write the shared combus_wire_common.h file.
 
@@ -433,6 +482,7 @@ def emit_common_header(
     content = _render_common_header(
         project_version_major=project_version_major,
         project_version_minor=project_version_minor,
+        project_version_dev=project_version_dev,
     )
     out_path = Path(out_dir) / "combus_wire_common.h"
     _safe_write(out_path, content)
@@ -448,23 +498,30 @@ def generate_md5_artifacts(
     out_dir,
     project_version_major: int = _PROJECT_VERSION_MAJOR_PLACEHOLDER,
     project_version_minor: int = _PROJECT_VERSION_MINOR_PLACEHOLDER,
+    project_version_dev: int = _PROJECT_VERSION_DEV_PLACEHOLDER,
 ):
     """Compute MD5 for the three combus views and write 4 headers into out_dir.
 
     Files emitted:
-      - combus_base_md5.h   (kCombusBaseComBusMd5[16] + Hex)
+      - combus_base_md5.h   (kCombusBaseComBusMd5[16] + Hex: stable set;
+                             kCombusBaseComBusMd5Next[16] + NextHex: next set)
       - combus_system_md5.h    (kCombusSystemComBusMd5[16]  + Hex)
       - combus_md5.h          (kCombusComBusMd5[16]       + Hex)
       - combus_wire_common.h  (kProjectVersionMajor/Minor,
                                kCombusHandshakeWirePayloadLen)
 
-    Returns: dict[view_name -> ViewHash], list[Path]
+    Returns: dict[view_name -> ViewHash], list[Path].  The dict also holds
+    "combus_base_next" (next set of the BASE view).
     """
     hashes = {
-        "combus_base": compute_view_hash(sel.base),
+        "combus_base": compute_view_hash(stable_view(sel.base)),
         "combus_system":  compute_view_hash(sel.system),
         "combus":        compute_view_hash(sel.full),
     }
+    base_next = compute_view_hash(sel.base)
+    stable = stable_view(sel.base)
+    stable_counts = (sum(1 for vc in stable.channels if vc.ch.type == "analog"),
+                     sum(1 for vc in stable.channels if vc.ch.type == "digital"))
     written = []
     # Always emit the shared header FIRST so a consumer that includes a
     # view-specific header after the shared header picks up the constants
@@ -473,6 +530,7 @@ def generate_md5_artifacts(
         out_dir,
         project_version_major=project_version_major,
         project_version_minor=project_version_minor,
+        project_version_dev=project_version_dev,
     ))
     for view_name, hash_ in hashes.items():
         written.append(emit_view_header(
@@ -480,5 +538,8 @@ def generate_md5_artifacts(
             out_dir,
             project_version_major=project_version_major,
             project_version_minor=project_version_minor,
+            next_hash=base_next if view_name == "combus_base" else None,
+            stable_counts=stable_counts,
         ))
+    hashes["combus_base_next"] = base_next
     return hashes, written

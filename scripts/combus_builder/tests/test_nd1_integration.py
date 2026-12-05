@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-ND1 integration tests — exercise the per-board generation loop and
+Node-mode integration tests — exercise the per-board generation loop and
 resolve_build_context_static() against a real (fictitious) project.
 
-These tests cover the two gaps identified in the post-review of ND1:
+These tests cover two cases of the per-board loop:
 
   1. test_generate_per_board_mother_uses_static_resolution
      Exercises _generate_per_board() (the function extracted from
@@ -83,6 +83,7 @@ channels:
     scope: BASE
     theme: core
     direction: uplink
+    value: CbusNeutral
 """
 
 # Fictitious platformio.ini with a node of 2 sub-envs.
@@ -226,7 +227,7 @@ def _load_generate_per_board():
     """
     hook_path = Path(REPO_ROOT) / "scripts" / "combus_scons_hook.py"
     hook_source = hook_path.read_text(encoding="utf-8")
-    start_marker = "# =============================================================================\n# ND1: per-board generation"
+    start_marker = "# =============================================================================\n# Per-board generation"
     end_marker = "# =============================================================================\n# The SCons action"
     start_idx = hook_source.index(start_marker)
     end_idx = hook_source.index(end_marker)

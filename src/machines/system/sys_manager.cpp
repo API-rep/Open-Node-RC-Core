@@ -1,64 +1,50 @@
 /******************************************************************************
- * @file sys_manager.cpp
- * @brief System-level tick orchestrator — implementation.
+ * @file  sys_manager.cpp
+ * @brief System step of a machine: every recurring system service, once per loop.
  *****************************************************************************/
 
 #include "sys_manager.h"
 
-#include <core/system/input/input_manager.h>    // input_refresh() — core acquisition
-#include <machines/system/input/input_update.h> // input_update(bus) — machine mapping
-#include <core/system/vbat/vbat.h>              // vbat_update() — orchestrates vbat_sense + FAILSAFE_VBAT
-#include <core/system/failsafe/failsafe.h>      // failsafe_update() — publishes DigitalComBusID::FAILSAFE
-#include <core/system/inputs/remote_link_fallback_chain.h>  // chantier 12.5: REMOTE_LINK_LOST → IDLE fallback
+#include <core/system/com/com_manager.h>                // com_rx_update()
+#include <machines/system/input/input_sources.h>        // input_sources_update()
+#include <core/system/vbat/vbat.h>                      // vbat_update()
+#include <core/system/failsafe/failsafe.h>              // failsafe_update()
+#include <core/system/failsafe/failsafe_soft_chain.h>   // failsafe_soft_update()
+
 
 
 // =============================================================================
-// 1. API IMPLEMENTATION
+// 1. API
 // =============================================================================
+
+/**
+ * @brief System step. Each step reads what the previous ones wrote in this cycle.
+ *
+ * @details In order:
+ *   0. Reception first: the link contributors must be fresh when the chains read them.
+ *   1. Inputs: the command sources, through the source manager (the only source alive writes
+ *      the inputs of the type), before the input chains.
+ *   2. Battery: VBAT_FAIL.
+ *   3. Hard chain, after every source of its contributors.
+ *   4. Soft chain, after the hard one and before the state machine of main.cpp.
+ */
 
 void sys_manager_update(ComBus& bus) {
 
-      // --- 1. Input acquisition (writes to ComBus channels) ---
-    input_refresh();     // core: physical acquisition
-    input_update(bus);   // machine: mapping -> ComBus
+		// 0. Reception
+	com_rx_update(bus);
 
-      // --- 2. vbat update (senses + re-arms FAILSAFE_VBAT) ---
-    vbat_update();       // vbat_sense_tick() then FAILSAFE_VBAT = vbat_is_low(0)
+		// 1. Inputs
+	input_sources_update(bus);
 
-      // --- 3. Failsafe chain (publishes DigitalComBusID::FAILSAFE) ---
-      // Runs after inputs (so sub-combus reads are fresh) and after vbat_update
-      // (which has re-armed FAILSAFE_VBAT).  Consumers below may now read
-      // comBus.digitalBus[DigitalComBusID::FAILSAFE] for the current cycle.
-      //
-      // Chantier 12.6: the historical open-drain pre-clear of `bus.isNotDrived`
-      // (FS1) is REMOVED — link health is now monitored at transport level by
-      // per-link contributors (PS4_DS4_BT_LINK_LOST, UART_LINK_LOST, ...) and
-      // aggregated by the remote_link_fallback_chain into REMOTE_LINK_LOST.
-    failsafe_update(bus);
+		// 2. Battery
+	vbat_update(bus);
 
-      // --- 4. Chantier 12.5 — REMOTE_LINK_LOST → IDLE fallback chain ---
-      // Runs AFTER the failsafe aggregator and BEFORE the FSM.  When the
-      // project defines HAS_REMOTE_LINK_LOST_FALLBACK, this chain watches
-      // REMOTE_LINK_LOST and forces RUNLEVEL = IDLE on the rising edge.
-      // The call itself is gated so we don't pay the cost of the no-op
-      // façade on autonomous machines (no FS contributors).  See
-      // failsafe_module.md §12.5 (new design).
-#if defined(HAS_REMOTE_LINK_LOST_FALLBACK)
-    remote_link_fallback_update(bus);
-#endif
-}
+		// 3. Hard chain
+	failsafe_update(bus);
 
-
-// Chantier 12.6: `sys_manager_reset(ComBus&)` REMOVED — its only job was
-// to re-arm the open-drain `isNotDrived` flag, which no longer exists.
-// Link-health reset is now handled per-link by the contributors (each
-// backend re-arms its own *_LINK_LOST channel every cycle). See
-// failsafe_module.md §12.5 (new design).
-
-// Keep a placeholder for source-level compatibility with out-of-tree
-// callers (sound node, etc.). The function is a no-op now.
-void sys_manager_reset(ComBus& /*bus*/) {
-    // Intentionally empty — see comment above.
+		// 4. Soft chain
+	failsafe_soft_update(bus);
 }
 
 // EOF sys_manager.cpp

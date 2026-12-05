@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-combus_builder/parser.py — A3: Discovery + minimal YAML parsing.
+combus_builder/parser.py — Discovery + minimal YAML parsing.
 
-Scope (A3 only):
+Scope:
   - Determine the buildroot of the node currently built by PlatformIO.
   - Recursively walk the buildroot and collect every file whose extension
     matches the centralized CONFIG_EXTENSIONS set.
@@ -12,32 +12,34 @@ Scope (A3 only):
     verify minimal structural coherence, store the raw/parsed data with
     its source path.
 
-Out of scope (A4+):
+Out of scope (the next modules):
   - Canonical sort (scope, type, theme, id).
   - CPPDEFINES resolution as business logic.
   - C++ header generation.
   - MD5 computation.
   - Full field validation.
   - Processor lookup.
-  - .cbch wiring.
+  - .cbproc wiring.
 
 Buildroot strategy:
   Prefer the value already resolved by PlatformIO / SCons when available
   (env["PROJECT_SRC_DIR"] or env["PROJECT_DIR"] + "/src"). Fall back to
   "<project_root>/src" if the env is not provided (CLI / standalone mode).
   The buildroot is NEVER hardcoded to a specific node (machines/,
-  remotes/, sound_module/, ...): the actual src_dir is taken from the
+  remotes/, ...): the actual src_dir is taken from the
   PlatformIO configuration for the environment currently being built.
 
-ND8 (correctif 1/3): the discovery layer now accepts an optional
-`machine_type` parameter. When provided, files under
-`core/config/machines/<other_type>/` are excluded from the result. The
-filter is applied AFTER the file walk (single implementation) and BEFORE
-parsing — so the canonization, diffusion (ND2) and generation all
-operate on the already-filtered pool. The filter runs ONCE for the
-whole node (not per board) because the orchestrator
-(combus_scons_hook._generate_combus_action) calls discover_and_parse()
-exactly once before ND2 diffusion.
+Machine type: the discovery takes an optional `machine_type`.  Files
+under `core/config/machines/<other_type>/` are excluded from the result
+(without machine type, every machine type profile is).  The filter is
+applied AFTER the file walk (single implementation) and BEFORE parsing —
+so the canonization, the diffusion and the generation all operate on the
+already-filtered pool.  It runs ONCE for the whole node (not per board):
+the orchestrator (combus_scons_hook._generate_combus_action) calls
+discover_and_parse() exactly once, before the diffusion.
+
+Couplers: a coupler (core/config/couplers/<name>/) is never discovered;
+links.py reads the couplers the node declares.
 
 Usage as PlatformIO extra_script:
     extra_scripts = pre:scripts/combus_builder.py
@@ -71,7 +73,7 @@ except ImportError:  # pragma: no cover
 
 CONFIG_EXTENSIONS: set[str] = {
     ".cb",
-    ".cbch",
+    ".cbproc",
 }
 
 # Recognized extension -> type label (used only for diagnostic/routing).
@@ -79,7 +81,7 @@ CONFIG_EXTENSIONS: set[str] = {
 # YAML schema beyond routing to the right parser entry point.
 EXTENSION_TYPE: dict[str, str] = {
     ".cb": "channel_def",
-    ".cbch": "chain_def",
+    ".cbproc": "chain_def",
 }
 
 # Explicitly excluded top-level directories (in addition to .pio/).
@@ -149,15 +151,13 @@ def discover_config_files(
       machine_type: optional active machine type (e.g. "dumper_truck").
                     When provided, files under
                     core/config/machines/<other_type>/ are excluded from
-                    the result. When None (default), no machine-type
-                    filtering is applied (legacy behaviour — non-machine
-                    builds do not need the exclusion).
+                    the result. When None (default), every machine type
+                    profile is excluded (see filter_files_by_machine_type).
 
-    ND8 (correctif 1/3): the machine-type filter is applied HERE — after
-    the file walk, before the returned list is consumed by the rest of
-    the pipeline. This guarantees the filter runs ONCE per node (not per
-    board) and the diffusion (ND2) operates on the already-filtered
-    pool, exactly as the spec requires.
+    The machine-type filter is applied HERE — after the file walk, before
+    the returned list is consumed by the rest of the pipeline.  The filter
+    thus runs ONCE per node (not per board) and the diffusion operates on
+    the already-filtered pool.
     """
     if not buildroot.is_dir():
         raise FileNotFoundError(
@@ -174,17 +174,28 @@ def discover_config_files(
             if ext in CONFIG_EXTENSIONS:
                 found.append(Path(dirpath) / name)
 
-    # ND8: machine-type filter. Done AFTER the walk so we keep a single
+    # Machine-type filter. Done AFTER the walk so we keep a single
     # implementation (this is the only place where the full set of files
     # is materialised). The helper is pure and unit-tested separately.
-    if machine_type is not None:
-        # Local import to keep parser.py importable even if the
-        # machine_type module is in flux (the unit tests can import
-        # parser.py without triggering the machine_type dependency).
-        from .machine_type import filter_files_by_machine_type
-        found = filter_files_by_machine_type(found, machine_type)
+    # Always filtered: without machine type, no machine type profile is
+    # kept either (see filter_files_by_machine_type).
+    # Local import to keep parser.py importable even if the machine_type
+    # module is in flux.
+    from .machine_type import filter_files_by_machine_type
+    found = filter_files_by_machine_type(found, machine_type)
+
+    # A coupler (core/config/couplers/<name>/) is read apart,
+    # only for the couplers declared by the node (links.load_coupler_channels),
+    # never by discovery.
+    found = [p for p in found if not _is_coupler_path(p)]
 
     return found
+
+
+def _is_coupler_path(path: Path) -> bool:
+    """True iff `path` is under core/config/couplers/."""
+    parts = path.parts
+    return any(parts[i:i + 3] == ("core", "config", "couplers") for i in range(len(parts) - 2))
 
 
 # =============================================================================
@@ -244,7 +255,71 @@ def parse_yaml_file(path: Path) -> tuple[Path, str, Any]:
             f"top-level YAML must be a mapping, got {type(data).__name__}",
         )
 
+    # The default value of a channel is its safe value (sent
+    # until the writer has written, taken back when its source is lost). The
+    # implicit default of the generator is not always safe: it must be written.
+    # By key, whatever the extension: a package may hold its channels.
+    for ch in data.get("channels") or []:
+        if isinstance(ch, dict) and "value" not in ch:
+            raise ParseError(
+                path,
+                f"channel {ch.get('id')!r}: no `value:`. The default value is the "
+                f"safe value of the channel and must be written",
+            )
+        if isinstance(ch, dict):
+            _check_fault_value(path, ch)
+            _check_neutral_value(path, ch)
+
     return path, type_label, data
+
+
+def _check_fault_value(path: Path, ch: dict) -> None:
+    """The true safe value of a failsafe alarm is declared `fault`.
+
+    A digital channel of the theme `failsafe` (the failsafe group, "true =
+    fault") must declare `value: fault`; `fault` outside that group is an error;
+    `high` is refused (a true safe value only makes sense for an alarm).
+    """
+    if ch.get("type") != "digital":
+        return
+    cid, theme, value = ch.get("id"), ch.get("theme"), ch.get("value")
+    if value == "high":
+        raise ParseError(path, f"channel {cid!r}: `value: high` is refused. A true safe value only "
+                               f"makes sense for a failsafe alarm, written `value: fault`")
+    if theme == "failsafe" and value != "fault":
+        raise ParseError(path, f"channel {cid!r}: a digital channel of the theme `failsafe` is an "
+                               f"alarm, its safe value is declared `value: fault`")
+    if value == "fault" and theme != "failsafe":
+        raise ParseError(path, f"channel {cid!r}: `value: fault` belongs to the theme `failsafe` only")
+
+
+# An analog channel not at neutral is a warning until the chains
+# of the real channels are safe at neutral; then switch to True (error).
+NEUTRAL_VALUE_IS_ERROR = False
+
+# Channels already reported: a build parses the same file more than once.
+_neutral_warned: set[tuple[str, str]] = set()
+
+
+def _check_neutral_value(path: Path, ch: dict) -> None:
+    """The safe value of an analog channel is `CbusNeutral`, on every scope.
+
+    Another value is reported once per channel on stderr, without breaking the
+    build (`NEUTRAL_VALUE_IS_ERROR` turns it into an error): the build log is
+    the living list of the channels whose chain is not safe at neutral yet.
+    """
+    if ch.get("type") != "analog" or ch.get("value") == "CbusNeutral":
+        return
+    cid, value = ch.get("id"), ch.get("value")
+    msg = (f"channel {cid!r}: the safe value of an analog channel is `CbusNeutral`, "
+           f"declared `value: {value}`")
+    if NEUTRAL_VALUE_IS_ERROR:
+        raise ParseError(path, msg)
+    key = (str(path), str(cid))
+    if key in _neutral_warned:
+        return
+    _neutral_warned.add(key)
+    sys.stderr.write(f"[combus_builder] WARNING: {path}: {msg}\n")
 
 
 def parse_all(files: list[Path]) -> list[tuple[Path, str, Any]]:
@@ -269,18 +344,18 @@ def discover_and_parse(
     machine_type: str | None = None,
 ) -> tuple[Path, list[Path], list[tuple[Path, str, Any]]]:
     """
-    A3 pipeline: resolve buildroot, discover config files, parse them.
+    Discovery pipeline: resolve buildroot, discover config files, parse them.
 
     Returns (buildroot, discovered_files, parsed_data).
     `parsed_data` is a list of (path, type_label, raw_dict) tuples in
     discovery order. No sorting, no filtering, no canonization.
 
-    ND8 (correctif 1/3): the optional `machine_type` parameter is
-    forwarded to discover_config_files(). When provided, files under
-    core/config/machines/<other_type>/ are excluded before parsing.
+    The optional `machine_type` parameter is forwarded to
+    discover_config_files(): files under core/config/machines/<other_type>/
+    are excluded before parsing.
 
     This filter is applied ONCE for the whole node (the orchestrator
-    calls discover_and_parse() exactly once before ND2 diffusion). See
+    calls discover_and_parse() exactly once, before the diffusion). See
     combus_scons_hook._generate_combus_action for the call site.
     """
     buildroot = resolve_buildroot(env, project_root)
@@ -303,7 +378,7 @@ def _print_report(buildroot: Path, files: list[Path],
 
 
 def main(env: Any) -> int:
-    """A3 entry point usable from a PlatformIO extra_script."""
+    """Discovery entry point usable from a PlatformIO extra_script."""
     try:
         buildroot, files, parsed = discover_and_parse(env)
     except ParseError as e:

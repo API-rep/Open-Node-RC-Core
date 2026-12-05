@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 """
-Tests for md5.py (A7.2) - MD5 computation for the THREE combus views.
+Tests for md5.py - MD5 computation for the THREE combus views.
 
 Coverage:
   - canonical_bytes() shape (JSON, sort_keys, includes required fields)
   - compute_view_hash() returns 16-byte digest
-  - Hash inputs are: id, type, scope, theme, direction, infoName
+  - Hash inputs are: id, type, scope, direction, value, in wire order
+    (theme and infoName no longer hashed)
   - Hash is independent of:
       * file order / discovery order
       * key ordering in the channel dict (cosmetic change)
   - Hash is sensitive to:
-      * direction change (the case that motivated A7)
+      * direction change
       * any channel field change
   - Hash inputs do NOT include:
       * projectVersion (separate constant)
-      * requires (already captured by presence/absence after A6.1)
-  - Scope influence per A7.2 task brief:
+      * requires (already captured by presence/absence in the view)
+  - Scope influence:
       * BASE influences all three hashes
       * SYSTEM influences combus_system and combus, NOT combus_base
       * BOARD influences combus, NOT combus_system NOR combus_base
-      * combus_base hash value is UNCHANGED vs A7.1
+      * combus_base hash is the plain MD5 of its canonical bytes
   - generate_md5_artifacts() emits 4 files:
       * combus_base_md5.h
       * combus_system_md5.h
@@ -29,7 +30,8 @@ Coverage:
       * k<View>ComBusMd5[16]    raw bytes per view
       * k<View>ComBusMd5Hex     32-char lowercase hex per view
       * kProjectVersionMajor/Minor  (in combus_wire_common.h only)
-      * kCombusHandshakeWirePayloadLen = 18u (in combus_wire_common.h only)
+      * kCombusHandshakeWirePayloadLen = 19u (in combus_wire_common.h only;
+        16 md5 + major + minor + dev
   - NO kMachineType (still removed).
   - 4-en-1 compile check: all four headers can be included together
     in a single TU without redefinition.
@@ -79,12 +81,13 @@ def _ch(
     theme="failsafe",
     direction=None,
     requires=None,
+    value=None,
 ):
     if direction is None:
         direction = "uplink"
     if requires is None:
         requires = []
-    return {
+    raw = {
         "id": id_,
         "infoName": info_name,
         "type": type_,
@@ -93,6 +96,9 @@ def _ch(
         "direction": direction,
         "requires": requires,
     }
+    if value is not None:
+        raw["value"] = value
+    return raw
 
 
 def _canon_from_yamls(*yamls):
@@ -127,8 +133,10 @@ def test_canonical_bytes_includes_required_fields():
     sel = select_views(chs)
     payload = json.loads(canonical_bytes(sel.base))
     ch = payload["channels"][0]
-    for f in ("id", "type", "scope", "theme", "direction", "infoName"):
+    for f in ("id", "type", "scope", "direction", "value"):
         assert f in ch, f"missing field {f}"
+    for f in ("theme", "infoName"):
+        assert f not in ch, f"field {f} must not be hashed"
 
 
 def test_canonical_bytes_view_name_included():
@@ -215,8 +223,8 @@ def test_compute_view_hash_changes_when_direction_changes():
     """A direction change on a BASE channel must change the hash on
     BASE and full views (real contract signal).
 
-    On the SYSTEM view, uplink and downlink collapse to ONE_WAY (ND7),
-    so the hash is the SAME — this is the documented ND7 invariant.
+    On the SYSTEM view, uplink and downlink collapse to ONE_WAY,
+    so the hash is the SAME — this is the documented ONE_WAY invariant.
     """
     chs1 = _canon_from_yamls(_ch(scope="BASE", direction="uplink"))
     chs2 = _canon_from_yamls(_ch(scope="BASE", direction="downlink"))
@@ -229,16 +237,17 @@ def test_compute_view_hash_changes_when_direction_changes():
         assert compute_view_hash(v1).md5_hex != compute_view_hash(v2).md5_hex, (
             f"FAIL: {name} hash does not diverge between uplink and downlink"
         )
-    # SYSTEM view: hash MUST be the SAME (ND7 ONE_WAY canonisation).
+    # SYSTEM view: hash MUST be the SAME (ONE_WAY canonisation).
     h_local_u = compute_view_hash(sel1.system)
     h_local_d = compute_view_hash(sel2.system)
     assert h_local_u.md5_hex == h_local_d.md5_hex, (
-        f"ND7 FAIL: system hash diverges between uplink and downlink "
+        f"ONE_WAY FAIL: system hash diverges between uplink and downlink "
         f"(uplink={h_local_u.md5_hex}, downlink={h_local_d.md5_hex})"
     )
 
 
-def test_compute_view_hash_changes_when_infoName_changes():
+def test_compute_view_hash_unchanged_when_infoName_changes():
+    """Row 1: a debug label is not part of the contract."""
     chs1 = _canon_from_yamls(_ch(scope="BASE", info_name="Foo"))
     chs2 = _canon_from_yamls(_ch(scope="BASE", info_name="Bar"))
     sel1 = select_views(chs1)
@@ -246,7 +255,7 @@ def test_compute_view_hash_changes_when_infoName_changes():
     for name in ("base", "system", "full"):
         v1 = getattr(sel1, name)
         v2 = getattr(sel2, name)
-        assert compute_view_hash(v1).md5_hex != compute_view_hash(v2).md5_hex
+        assert compute_view_hash(v1).md5_hex == compute_view_hash(v2).md5_hex
 
 
 def test_compute_view_hash_changes_when_id_added():
@@ -286,7 +295,7 @@ def test_compute_view_hash_changes_when_scope_moves():
 
 
 # =============================================================================
-# A7.2 scope influence matrix
+# Scope influence matrix
 # =============================================================================
 
 def test_base_influences_all_three_hashes():
@@ -339,20 +348,19 @@ def test_board_influences_only_full():
 
 
 def test_combus_base_hash_matches_a71_value():
-    """A7.2 task brief: combus_base hash MUST NOT change vs A7.1.
+    """The combus_base hash is the plain MD5 of the canonical bytes of the view.
 
-    The MD5 computation is strictly the same function on the same view
-    of the same channels. We verify by running both the legacy (A7.1)
-    single-view path and the A7.2 three-view path and comparing.
+    We verify by comparing compute_view_hash() with hashlib.md5 on
+    canonical_bytes().
     """
     raw = _ch(scope="BASE", direction="uplink")
     chs = _canon_from_yamls(raw)
     sel = select_views(chs)
 
-    # A7.2 hash on sel.base
+    # Hash of sel.base
     h_a72 = compute_view_hash(sel.base)
 
-    # Reproduce the A7.1 bytes path: canonical_bytes + manual md5
+    # Reproduce it by hand: canonical_bytes + md5
     expected = hashlib.md5(canonical_bytes(sel.base)).hexdigest()
     assert h_a72.md5_hex == expected
 
@@ -386,7 +394,7 @@ def test_generate_md5_artifacts_emits_four_files():
             "combus_md5.h",
             "combus_wire_common.h",
         ])
-        assert set(hashes.keys()) == {"combus_base", "combus_system", "combus"}
+        assert set(hashes.keys()) == {"combus_base", "combus_system", "combus", "combus_base_next"}
 
 
 def test_generate_md5_artifacts_emits_base_first():
@@ -469,13 +477,13 @@ def test_common_header_has_shared_constants():
     assert "kProjectVersionMajor" in out
     assert "kProjectVersionMinor" in out
     assert "kCombusHandshakeWirePayloadLen" in out
-    assert "18u" in out
+    assert "kCombusHandshakeWirePayloadLen = 19u;" in out
     # No MD5 bytes in the shared header
     assert "ComBusMd5[16]" not in out
 
 
 def test_common_header_no_machine_type():
-    """kMachineType is still removed (A7.1 simplification, unchanged in A7.2)."""
+    """No kMachineType constant."""
     from scripts.combus_builder.md5 import _render_common_header
     out = _render_common_header()
     assert "kMachineType" not in out
@@ -558,10 +566,10 @@ def test_four_headers_compile_together(tmp_path):
 
 
 # =============================================================================
-# A10 — Determinism on the REAL repo (end-to-end, bit-identical)
+# Determinism on the REAL repo (end-to-end, bit-identical)
 # =============================================================================
 #
-# A10 of the Roadmap: "Validate determinism (2 runs -> identical contract)".
+# Determinism: 2 runs -> identical contract.
 # This test runs the FULL pipeline (parser -> canon -> select_views ->
 # generate -> generate_md5_artifacts) twice on the real .cb files in src/,
 # then asserts that:
@@ -587,7 +595,7 @@ def _run_full_pipeline(out_dir: Path):
         import pytest
         pytest.skip(f"src/ not found at {buildroot}")
 
-    _, files, parsed = discover_and_parse(project_root=buildroot.parent)
+    _, files, parsed = discover_and_parse(project_root=buildroot.parent, machine_type="dumper_truck")
     cb_files = [f for f in files if f.suffix == ".cb"]
     if not cb_files:
         import pytest
@@ -596,8 +604,8 @@ def _run_full_pipeline(out_dir: Path):
     result = canonize(parsed)
     sel = select_views(result.canonical_definitions)
     # The real repo has channels with `requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]`.
-    # We must declare these flags in the BuildContext, otherwise generate() raises
-    # RequiresResolutionError. This mirrors what test_generator.py does.
+    # We must declare these flags in the BuildContext, otherwise generate() skips
+    # those channels. This mirrors what test_generator.py does.
     ctx = _ctx(["HAS_FAILSAFE", "HAS_VBAT_FAILSAFE", "HAS_RUNLEVEL_MANAGER"])
     # generate() takes the raw list of ChannelDefinitions, not the ViewSelection.
     generate(result.canonical_definitions, ctx, out_dir)
@@ -605,7 +613,7 @@ def _run_full_pipeline(out_dir: Path):
 
 
 def test_a10_full_pipeline_deterministic_bit_identical(tmp_path: Path):
-    """A10: 2 runs of the full pipeline on the real repo produce bit-identical
+    """2 runs of the full pipeline on the real repo produce bit-identical
     headers (not just same hash)."""
     out1 = tmp_path / "run1"
     out2 = tmp_path / "run2"
@@ -651,7 +659,7 @@ def test_a10_full_pipeline_deterministic_bit_identical(tmp_path: Path):
 
 
 def test_a10_md5_deterministic_across_file_discovery_order(tmp_path: Path):
-    """A10: even if the OS returns .cb files in a different order, the
+    """Even if the OS returns .cb files in a different order, the
     generated headers are bit-identical."""
     from scripts.combus_builder.parser import discover_and_parse
     from scripts.combus_builder.canon import canonize
@@ -668,14 +676,14 @@ def test_a10_md5_deterministic_across_file_discovery_order(tmp_path: Path):
     out2.mkdir()
 
     # Run 1: normal order.
-    _, _, parsed1 = discover_and_parse(project_root=buildroot.parent)
+    _, _, parsed1 = discover_and_parse(project_root=buildroot.parent, machine_type="dumper_truck")
     result1 = canonize(parsed1)
     sel1 = select_views(result1.canonical_definitions)
     ctx = _ctx(["HAS_FAILSAFE", "HAS_VBAT_FAILSAFE", "HAS_RUNLEVEL_MANAGER"])
     generate(result1.canonical_definitions, ctx, out1)
 
     # Run 2: reverse the file order to stress the parser/canon.
-    _, files2, parsed2 = discover_and_parse(project_root=buildroot.parent)
+    _, files2, parsed2 = discover_and_parse(project_root=buildroot.parent, machine_type="dumper_truck")
     parsed2_reversed = list(reversed(parsed2))
     result2 = canonize(parsed2_reversed)
     sel2 = select_views(result2.canonical_definitions)
@@ -699,7 +707,7 @@ def test_a10_md5_deterministic_across_file_discovery_order(tmp_path: Path):
 
 
 # =============================================================================
-# ND7 — ONE_WAY canonisation for MD5 hashing
+# ONE_WAY canonisation for MD5 hashing
 # =============================================================================
 #
 # Rationale: in a multi-board node, the same SYSTEM channel can legitimately
@@ -732,7 +740,7 @@ def test_canonical_direction_downlink_is_one_way():
 def test_canonical_direction_uplink_and_downlink_collide():
     """uplink and downlink must produce the SAME canonical value.
 
-    This is the core ND7 invariant: the role mirror between boards
+    This is the core ONE_WAY invariant: the role mirror between boards
     must not produce a hash divergence.
     """
     assert _canonical_direction_for_hash(frozenset({"uplink"})) == \
@@ -779,9 +787,9 @@ def test_canonical_direction_both_distinct_from_none():
 
 def test_nd7_uplink_vs_downlink_same_hash_on_system_view():
     """Two channels identical except uplink vs downlink must produce
-    the SAME MD5 on the SYSTEM view (ND7 ONE_WAY canonisation).
+    the SAME MD5 on the SYSTEM view (ONE_WAY canonisation).
 
-    This is the end-to-end ND7 invariant: the role mirror between
+    This is the end-to-end ONE_WAY invariant: the role mirror between
     boards must not produce a hash divergence on the SYSTEM view.
 
     BASE and full views are NOT affected by ONE_WAY (uplink/downlink
@@ -794,7 +802,7 @@ def test_nd7_uplink_vs_downlink_same_hash_on_system_view():
     h_u = compute_view_hash(sel_u.system)
     h_d = compute_view_hash(sel_d.system)
     assert h_u.md5_hex == h_d.md5_hex, (
-        f"ND7 FAIL: system hash diverges between uplink and downlink "
+        f"ONE_WAY FAIL: system hash diverges between uplink and downlink "
         f"(uplink={h_u.md5_hex}, downlink={h_d.md5_hex})"
     )
 
@@ -813,7 +821,7 @@ def test_nd7_uplink_vs_downlink_different_hash_on_base_view():
     h_u = compute_view_hash(sel_u.base)
     h_d = compute_view_hash(sel_d.base)
     assert h_u.md5_hex != h_d.md5_hex, (
-        f"ND7 FAIL: base hash does not diverge between uplink and downlink "
+        f"ONE_WAY FAIL: base hash does not diverge between uplink and downlink "
         f"(uplink={h_u.md5_hex}, downlink={h_d.md5_hex})"
     )
 
@@ -834,7 +842,7 @@ def test_nd7_both_vs_uplink_different_hash():
         h_b = compute_view_hash(getattr(sel_b, attr))
         h_u = compute_view_hash(getattr(sel_u, attr))
         assert h_b.md5_hex != h_u.md5_hex, (
-            f"ND7 FAIL: {attr} hash does not diverge between both and uplink "
+            f"ONE_WAY FAIL: {attr} hash does not diverge between both and uplink "
             f"(both={h_b.md5_hex}, uplink={h_u.md5_hex})"
         )
 
@@ -855,7 +863,7 @@ def test_nd7_none_vs_downlink_different_hash():
         h_n = compute_view_hash(getattr(sel_n, attr))
         h_d = compute_view_hash(getattr(sel_d, attr))
         assert h_n.md5_hex != h_d.md5_hex, (
-            f"ND7 FAIL: {attr} hash does not diverge between none and downlink "
+            f"ONE_WAY FAIL: {attr} hash does not diverge between none and downlink "
             f"(none={h_n.md5_hex}, downlink={h_d.md5_hex})"
         )
 
@@ -873,7 +881,7 @@ def test_nd7_both_vs_none_different_hash():
         h_b = compute_view_hash(getattr(sel_b, attr))
         h_n = compute_view_hash(getattr(sel_n, attr))
         assert h_b.md5_hex != h_n.md5_hex, (
-            f"ND7 FAIL: {attr} hash does not diverge between both and none "
+            f"ONE_WAY FAIL: {attr} hash does not diverge between both and none "
             f"(both={h_b.md5_hex}, none={h_n.md5_hex})"
         )
 
@@ -926,7 +934,7 @@ def test_nd7_canonical_bytes_none_unchanged_on_system():
 
 
 # =============================================================================
-# A2.1 — hash canonisation of the `*_or` direction variants (direct contract)
+# hash canonisation of the `*_or` direction variants (direct contract)
 # =============================================================================
 
 import pytest  # noqa: E402
@@ -947,3 +955,73 @@ import pytest  # noqa: E402
 )
 def test_canonical_direction_for_hash_full_mapping(direction, direction_or, expected):
     assert _canonical_direction_for_hash(direction, direction_or) == expected
+
+
+# =============================================================================
+# what the contract hash covers (table validated by the owner)
+# =============================================================================
+
+def _hashes(*yamls):
+    sel = select_views(_canon_from_yamls(*yamls))
+    return {name: compute_view_hash(getattr(sel, name)).md5_hex for name in ("base", "system", "full")}
+
+
+def test_contract_row2_theme_change_in_place_does_not_change_hash():
+    """Row 2: a theme change that keeps the channel at its place on the wire."""
+    h1 = _hashes(_ch(scope="BASE", theme="failsafe"))
+    h2 = _hashes(_ch(scope="BASE", theme="input"))
+    assert h1 == h2
+
+
+def test_contract_row3_theme_change_that_moves_the_channel_changes_hash():
+    """Row 3: the theme is part of the wire order; moving a channel changes the contract."""
+    h1 = _hashes(_ch(id_="AAA", scope="BASE", theme="input"),
+                 _ch(id_="BBB", scope="BASE", theme="failsafe"))       # wire: BBB, AAA
+    h2 = _hashes(_ch(id_="AAA", scope="BASE", theme="input"),
+                 _ch(id_="BBB", scope="BASE", theme="light"))          # wire: AAA, BBB
+    assert h1["base"] != h2["base"]
+    assert h1["system"] != h2["system"]
+
+
+def test_contract_row4_id_rename_changes_hash():
+    h1 = _hashes(_ch(id_="FOO", scope="BASE"))
+    h2 = _hashes(_ch(id_="FOO2", scope="BASE"))
+    assert h1["base"] != h2["base"]
+    assert h1["system"] != h2["system"]
+
+
+def test_contract_row7_both_to_both_or_changes_hash():
+    h1 = _hashes(_ch(scope="BASE", direction="both"))
+    h2 = _hashes(_ch(scope="BASE", direction="both_or"))
+    assert h1["base"] != h2["base"]
+    assert h1["system"] != h2["system"]
+
+
+def test_contract_row11_default_value_changes_hash():
+    """Row 11: the default value is sent while the writer has not written: part of the contract."""
+    h1 = _hashes(_ch(scope="BASE", value="low"))
+    h2 = _hashes(_ch(scope="BASE", value="high"))
+    assert h1["base"] != h2["base"]
+    assert h1["system"] != h2["system"]
+
+
+def test_contract_row11_analog_default_value_changes_hash():
+    h1 = _hashes(_ch(scope="BASE", type_="analog", value="CbusNeutral"))
+    h2 = _hashes(_ch(scope="BASE", type_="analog", value="CbusMinVal"))
+    assert h1["base"] != h2["base"]
+
+
+def test_generate_prints_one_md5_line_per_set(tmp_path, capsys):
+    """The build log shows the MD5 of each set, with its channel counts."""
+    from scripts.combus_builder.generator import generate
+
+    chs = _canon_from_yamls(_ch(id_="B1", scope="BASE", type_="analog"),
+                            _ch(id_="B2", scope="BASE"),
+                            _ch(id_="S1", scope="SYSTEM"))
+    sel = generate(chs, _ctx([]), tmp_path)
+    out = capsys.readouterr().out
+
+    base_md5 = compute_view_hash(sel.base).md5_hex
+    system_md5 = compute_view_hash(sel.system).md5_hex
+    assert f"[combus_builder] set BASE    md5={base_md5}  A1+D1" in out
+    assert f"[combus_builder] set SYSTEM  md5={system_md5}  A1+D2" in out

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Tests for flags.py — A4.
+Tests for flags.py — the build context.
 
 Two layers:
 
@@ -21,7 +21,7 @@ Two layers:
        that drops combus_ctx.json)
      - trigger `pio run -t idedata -e <env>` for the ground truth
      - compare via compare_context_to_idedata
-     - opt-in via COMBUS_A4_INTEGRATION=1 (heavy: full build)
+     - opt-in via COMBUS_INTEGRATION=1 (heavy: full build)
 """
 
 from __future__ import annotations
@@ -176,8 +176,8 @@ def test_extract_from_env_cppdefines_none():
 
 def test_extract_from_env_cppdefines_unsupported_entry_raises():
     """
-    A4 must NOT silently skip entries it doesn't recognise. Per the
-    A4 prompt: "ne pas masquer le problème par une implémentation fragile".
+    flags.py must NOT silently skip entries it doesn't recognise, rather
+    than hide the problem behind a fragile implementation.
     SCons can host objects like SCons.Node.Python.Value that don't fit
     the documented shapes — a silent skip would mask a real source-of-truth
     mismatch.
@@ -607,11 +607,11 @@ def test_integration_real_build_dump_then_compare_idedata(tmp_path):
     NEVER derived from each other. This is the only sequence that
     closes the "is the prod path the same as the idedata path" question.
 
-    Skips unless COMBUS_A4_INTEGRATION=1 (it requires a real build
+    Skips unless COMBUS_INTEGRATION=1 (it requires a real build
     with toolchains installed).
     """
-    if os.environ.get("COMBUS_A4_INTEGRATION") != "1":
-        print("  SKIP (set COMBUS_A4_INTEGRATION=1 to run)")
+    if os.environ.get("COMBUS_INTEGRATION") != "1":
+        print("  SKIP (set COMBUS_INTEGRATION=1 to run)")
         return
     if not _pio_exists():
         print("  SKIP (pio not on PATH)")
@@ -656,8 +656,8 @@ def test_integration_real_build_dump_then_compare_idedata(tmp_path):
 
 def test_integration_remote_env_real_build(tmp_path):
     """Same as above but on a remote-style env. Skips if no such env."""
-    if os.environ.get("COMBUS_A4_INTEGRATION") != "1":
-        print("  SKIP (set COMBUS_A4_INTEGRATION=1 to run)")
+    if os.environ.get("COMBUS_INTEGRATION") != "1":
+        print("  SKIP (set COMBUS_INTEGRATION=1 to run)")
         return
     if not _pio_exists():
         print("  SKIP (pio not on PATH)")

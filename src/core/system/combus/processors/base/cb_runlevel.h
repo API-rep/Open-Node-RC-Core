@@ -1,15 +1,15 @@
 /******************************************************************************
  * @file  cb_runlevel.h
- * @brief CbProc — RunLevel setters (continuous + edge-triggered variants).
+ * @brief CbProc — RunLevel setters (continuous + edge-triggered variants) and hold.
  *
- * @details Two processor functions are provided, both sharing the same
+ * @details Two setter functions are provided, both sharing the same
  *   `CbRunlevelCfg` (high/low/claim) but differing in WHEN they write:
  *
  *   - cb_runlevel_fn (continuous / stateless):
  *       Writes `value` to `cfg->high` or `cfg->low` on EVERY cycle, depending
  *       on the lever state.  No state required.  Use when the lever must
  *       keep the channel pinned to a value as long as the condition holds
- *       (e.g. failsafe: while FAILSAFE=true, force RUNLEVEL=IDLE).
+ *       (e.g. failsafe: while FAILSAFE_HARD=true, force RUNLEVEL=HALT).
  *
  *   - cb_runlevel_once_fn (edge-triggered / stateful):
  *       Writes `value` ONLY on a transition of the lever (inValue != prevValue).
@@ -17,11 +17,17 @@
  *       drives a one-shot transition (e.g. KEY_ACTIVE 0→1 → STARTING, then
  *       leave RUNLEVEL alone so the FSM in main.cpp can progress to RUNNING).
  *
+ *   A third function, cb_runlevel_hold_fn, writes nothing: while the current
+ *   run level is the held one (`CbRunlevelHoldCfg::hold`), it claims the
+ *   chain, so no later proc can leave it.  Placed first in the runlevel
+ *   chain with `hold = HALT`, it makes HALT a state left only by a reboot.
+ *
  *   Both variants manipulate the pipeline `value` directly (read-modify-write
  *   pattern), NOT via a side-effect call to `combus_set_analog()`.
  *
  *   Behaviour (shared by both variants, applied only when the variant decides
  *   to act):
+ *     - cfg->from set AND value != cfg->from        → no write, no claim
  *     - lever == true  AND cfg->high.has_value()  → value = cfg->high.value()
  *     - lever == false AND cfg->low.has_value()   → value = cfg->low.value()
  *     - if cfg->claim == true AND a write occurred → claimed = true
@@ -29,9 +35,9 @@
  *
  *   Typical usage in a dedicated runlevel chain (inCh = RUNLEVEL, outCh = RUNLEVEL):
  *   @code
- *     // failsafe instance — continuous: forces IDLE while FAILSAFE=true
- *     { .inCh = FAILSAFE, .fn = cb_runlevel_fn,
- *       .cfg = { .high = RunLevel::FAILSAFE, .low = std::nullopt, .claim = true } }
+ *     // failsafe instance — continuous: forces HALT while FAILSAFE_HARD=true
+ *     { .inCh = FAILSAFE_HARD, .fn = cb_runlevel_fn,
+ *       .cfg = { .high = RunLevel::HALT, .low = std::nullopt, .claim = true } }
  *     // runlevel instance — edge-triggered: KEY_ACTIVE 0→1 → STARTING (once)
  *     { .inCh = KEY_ACTIVE, .fn = cb_runlevel_once_fn,
  *       .cfg = { .high = RunLevel::STARTING, .low = RunLevel::TURNING_OFF, .claim = false } }
@@ -56,9 +62,17 @@
  *   nullopt, the proc performs no write and does not claim the chain.
  */
 struct CbRunlevelCfg {
-    std::optional<RunLevel> high;   ///< Value to write when lever == true.  nullopt = no write.
-    std::optional<RunLevel> low;    ///< Value to write when lever == false. nullopt = no write.
-    bool                     claim; ///< Claim the chain when a write actually occurred.
+	std::optional<RunLevel> high;   ///< Value to write when lever == true.  nullopt = no write.
+	std::optional<RunLevel> low;    ///< Value to write when lever == false. nullopt = no write.
+	bool                     claim; ///< Claim the chain when a write actually occurred.
+	std::optional<RunLevel> from = std::nullopt;   ///< Acts only while the run level is this one.  nullopt = any.
+};
+
+/**
+ * @brief Static configuration for the RunLevel hold processor.
+ */
+struct CbRunlevelHoldCfg {
+	RunLevel hold;   ///< Run level held: once reached, the chain is claimed every cycle.
 };
 
 
@@ -73,7 +87,7 @@ struct CbRunlevelCfg {
  *   Assign one instance per CbProc that uses `cb_runlevel_once_fn`.
  */
 struct CbRunlevelOnceState {
-    uint16_t prevValue = 0u;   ///< Previous lever reading (0 or non-zero).
+	uint16_t prevValue = 0u;   ///< Previous lever reading (0 or non-zero).
 };
 
 
@@ -111,6 +125,20 @@ void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param claimed  Set to `true` when `cfg->claim` is true and a write occurred.
  */
 void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed);
+
+
+/**
+ * @brief RunLevel hold processor function.
+ *
+ * @details No lever (`inCh` unused).  When the pipeline `value` (seeded from
+ *   RUNLEVEL) equals `cfg->hold`, sets `claimed = true`: the remaining procs
+ *   are skipped and the run level stays.  Never writes `value`.
+ *
+ * @param proc     CbProc descriptor.  `cfg` = CbRunlevelHoldCfg*.  No state used.
+ * @param value    Pipeline value (in) — read only.
+ * @param claimed  Set to `true` when `value` is the held run level.
+ */
+void cb_runlevel_hold_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
 
 // EOF cb_runlevel.h

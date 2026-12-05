@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """
-Tests for the `value:` field of `channels:` (A5.x / A6.x).
+Tests for the `value:` field of `channels:` (canon and generator).
 
 Coverage:
-  - Validation analog : CbusMinVal / CbusNeutral / CbusMaxVal accepted,
-                         constants unknown / low / high rejected.
-  - Validation digital : low / high accepted, integer / analog constants
-                         rejected.
-  - Formes invalides : null, list, dict, float, out-of-range.
-  - Pipeline : value survives parsing → canon → merge → generation.
-  - Comportement absent : reproduit le défaut générateur
-                           (CbusNeutral / false).
-  - Conflit de fusion : deux `value` différents pour le même id → erreur.
-  - Failsafe : channels FAILSAFE / FAILSAFE_VBAT démarrent à `true`.
-  - Régression : tests existants pour `value=CbusNeutral` / `false`
-                 restent verts.
+  - Analog validation: CbusMinVal / CbusNeutral / CbusMaxVal accepted,
+                       unknown constants / low / high rejected.
+  - Digital validation: low / high / fault accepted, integer / analog
+                        constants rejected.
+  - Invalid forms: null, list, dict, float, out-of-range.
+  - Pipeline: value survives parsing → canon → merge → generation.
+  - Absent value: the generator default (CbusNeutral / false).
+  - Merge conflict: two different `value`s for the same id → error.
+  - Failsafe: channels FAILSAFE_HARD / VBAT_FAIL start at `true` (`fault`).
+  - Regression: the tests for `value=CbusNeutral` / `false` stay green.
 
 Runs against the real parser / validator / generator, with no mocking.
 """
@@ -24,6 +22,8 @@ from __future__ import annotations
 import sys
 import tempfile
 from pathlib import Path
+
+import pytest
 
 THIS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = THIS_DIR.parent.parent.parent
@@ -109,7 +109,7 @@ def _raw_channel(
 def test_value_vocabulary_exposed():
     """VALID_ANALOG_VALUES / VALID_DIGITAL_VALUES / ANALOG_VALUE_{MIN,MAX} exposed."""
     assert VALID_ANALOG_VALUES == frozenset({"CbusMinVal", "CbusNeutral", "CbusMaxVal"})
-    assert VALID_DIGITAL_VALUES == frozenset({"low", "high"})
+    assert VALID_DIGITAL_VALUES == frozenset({"low", "high", "fault"})
     assert ANALOG_VALUE_MIN == 0
     assert ANALOG_VALUE_MAX == 65535
 
@@ -346,7 +346,7 @@ def test_value_dict_rejected(tmp_path: Path):
 # =============================================================================
 
 def test_value_absent_keeps_canon_value_none(tmp_path: Path):
-    """Absent → ChannelDefinition.value == None (pas de défaut appliqué ici)."""
+    """Absent → ChannelDefinition.value == None (no default applied here)."""
     p = tmp_path / "ch.cb"
     raw = _raw_channel()  # value omitted (Ellipsis)
     assert "value" not in raw
@@ -415,7 +415,7 @@ def test_render_value_digital_high():
 
 
 # =============================================================================
-# 9. PIPELINE : _emit_channel_init écrit la valeur runtime correcte
+# 9. PIPELINE: _emit_channel_init writes the right runtime value
 # =============================================================================
 
 def test_emit_channel_init_writes_runtime_value_analog_cbus_min_val():
@@ -429,7 +429,7 @@ def test_emit_channel_init_writes_runtime_value_analog_cbus_min_val():
     assert ".value = CbusMinVal," in line
     assert ".layer = ChanLayer::BASE," in line
     # Last field has no trailing comma in the C++ initializer (closed by `, // X`).
-    assert ".direction = Direction::Uplink }" in line or ".direction = Direction::Uplink" in line
+    assert ".betweenNodes = Direction::Uplink," in line or ".betweenNodes = Direction::Uplink" in line
 
 
 def test_emit_channel_init_writes_runtime_value_analog_integer():
@@ -464,8 +464,26 @@ def test_emit_channel_init_digital_default_is_false():
     assert ".value = false," in body[0]
 
 
+@pytest.mark.parametrize("type_, value, literal", [
+    ("analog",  "CbusMinVal", "CbusMinVal"),
+    ("analog",  1,            "1u"),
+    ("analog",  None,         "CbusNeutral"),
+    ("digital", "high",       "true"),
+    ("digital", "fault",      "true"),
+    ("digital", None,         "false"),
+])
+def test_emit_channel_init_safe_is_the_declared_value(type_, value, literal):
+    """`.safe`, the value a lost link gives back, is the declared value, as last field."""
+    ch = _make_analog(value=value) if type_ == "analog" else _make_digital(value=value)
+    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    body: list[str] = []
+    _emit_channel_init(body, vc, type_)
+    assert f".value = {literal}," in body[0]
+    assert f".safe = {literal} }}," in body[0]
+
+
 # =============================================================================
-# 10. CONFLIT DE FUSION : value différent pour le même id
+# 10. MERGE CONFLICT: different value for the same id
 # =============================================================================
 
 def test_merge_two_channels_with_different_value_raises(tmp_path: Path):
@@ -512,12 +530,12 @@ def test_merge_two_channels_with_same_value_succeeds(tmp_path: Path):
 
 
 # =============================================================================
-# 11. USAGE RÉEL : channels failsafe déclarés value: high
+# 11. REAL USE: failsafe channels declared value: fault
 # =============================================================================
 
 def test_failsafe_cb_declares_value_high(tmp_path: Path):
-    """Read src/core/system/failsafe/failsafe.cb and assert FAILSAFE has value=high."""
-    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe.cb"
+    """Read src/core/system/failsafe/failsafe_hard.cb and assert FAILSAFE_HARD has value=fault."""
+    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
     assert p.exists(), f"failsafe.cb not found at {p}"
     # We re-implement the YAML read inline so the test is independent of
     # any top-level yaml loader version.
@@ -525,18 +543,18 @@ def test_failsafe_cb_declares_value_high(tmp_path: Path):
     with p.open("r", encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     channels = raw.get("channels", [])
-    failsafe = next((c for c in channels if c.get("id") == "FAILSAFE"), None)
+    failsafe = next((c for c in channels if c.get("id") == "FAILSAFE_HARD"), None)
     assert failsafe is not None
-    assert failsafe.get("value") == "high", (
-        f"FAILSAFE channel must declare `value: high` for fail-safe default; "
+    assert failsafe.get("value") == "fault", (
+        f"FAILSAFE_HARD channel must declare `value: fault` for fail-safe default; "
         f"got {failsafe.get('value')!r}"
     )
 
 
 def test_vbat_failsafe_cb_declares_value_high(tmp_path: Path):
-    p = REPO_ROOT / "src" / "system" / "vbat" / "vbat_failsafe.cb"  # likely wrong path
+    p = REPO_ROOT / "src" / "system" / "vbat" / "vbat_fail.cb"  # likely wrong path
     # Try the actual path:
-    p2 = REPO_ROOT / "src" / "core" / "system" / "vbat" / "vbat_failsafe.cb"
+    p2 = REPO_ROOT / "src" / "core" / "system" / "vbat" / "vbat_fail.cb"
     if not p2.exists():
         # Skip silently if the file path is not where expected.
         return
@@ -544,35 +562,35 @@ def test_vbat_failsafe_cb_declares_value_high(tmp_path: Path):
     with p2.open("r", encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     channels = raw.get("channels", [])
-    vbat = next((c for c in channels if c.get("id") == "FAILSAFE_VBAT"), None)
+    vbat = next((c for c in channels if c.get("id") == "VBAT_FAIL"), None)
     assert vbat is not None
-    assert vbat.get("value") == "high", (
-        f"FAILSAFE_VBAT channel must declare `value: high`; "
+    assert vbat.get("value") == "fault", (
+        f"VBAT_FAIL channel must declare `value: fault`; "
         f"got {vbat.get('value')!r}"
     )
 
 
 def test_failsafe_channels_canonicalise_to_true():
-    """End-to-end: failsafe.cb → parse → canonise → FAILSAFE.value='high'."""
+    """End-to-end: failsafe_hard.cb → parse → canonise → FAILSAFE_HARD.value='fault'."""
     from scripts.combus_builder.canon import canonize
-    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe.cb"
+    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
     assert p.exists()
     import yaml
     with p.open("r", encoding="utf-8") as f:
         raw = yaml.safe_load(f)
-    # Simulate A3 output: list[tuple[Path, type_label, raw_dict]]
+    # Simulate the parser output: list[tuple[Path, type_label, raw_dict]]
     parsed = [(p, "cb", raw)]
     result = canonize(parsed)
-    ch = next(c for c in result.canonical_definitions if c.id == "FAILSAFE")
-    assert ch.value == "high"
+    ch = next(c for c in result.canonical_definitions if c.id == "FAILSAFE_HARD")
+    assert ch.value == "fault"
 
 
 # =============================================================================
-# 12. USAGE RÉEL : GEAR legacy (value: 1) migré en YAML (futur)
+# 12. REAL USE: a GEAR value (value: 1) written in YAML
 # =============================================================================
 
 def test_gear_like_analog_with_value_one_canonises_and_renders(tmp_path: Path):
-    """Simulate a future migration of GEAR (legacy value=1) into a .cb file."""
+    """A GEAR-like analog channel with value 1 in a .cb file."""
     p = tmp_path / "gear_bus.cb"
     raw = _raw_channel(cid="GEAR", type_="analog", value=1, theme="core")
     ch = validate_channel(p, raw, 0)
@@ -585,11 +603,11 @@ def test_gear_like_analog_with_value_one_canonises_and_renders(tmp_path: Path):
 
 
 # =============================================================================
-# 13. RÉGRESSION : tests existants pour le comportement legacy
+# 13. REGRESSION: the generator default when value is absent
 # =============================================================================
 
 def test_legacy_analog_value_default_in_cpp_is_cbus_neutral():
-    """Reproduit test_render_source_analog_default_is_cbus_neutral."""
+    """Same as test_render_source_analog_default_is_cbus_neutral."""
     ch = _make_analog(value=None)
     vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
     body: list[str] = []

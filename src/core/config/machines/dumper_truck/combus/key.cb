@@ -1,33 +1,28 @@
-# key.cb — Engine key / runlevel channels (BASE)
+# key.cb — Engine key button (BOARD, input of the type, requires HAS_REMOTE)
 #
 # - KEY_BTN: physical key switch input (TRIANGLE on PS4 in dumper-truck layout).
-#   Written by input module (PS4 controller).
+#   Written by the command source (PS4 controller, or the remote link) on the
+#   board that acquires the commands (HAS_REMOTE): see inputs/input.cb.
 #   Read by INPUT_KEY_RUNLEVEL chain (key_on + key_off + runlevel).
-# - KEY_ACTIVE: engine on/off flag (0 = off, 1 = on).
-#   Written by INPUT_KEY_RUNLEVEL chain.
-#   Read by main loop (RunLevel FSM, sleep timeout), dashboard.
+# - The engine state it toggles, KEY_ACTIVE, is computed by the machine:
+#   processors/input.cb (SYSTEM).
+# - safeAtInit: false: the key is pressed precisely to start, so it never has to
+#   be found at rest (src/core/system/input/inputs_safe_init.cb).
 #
-# Theme: power / runlevel.
-# History: these channels used to be declared in hand-written .inc files of the
-# Volvo instance (as REMOTE, the former name of BASE). They are now declared
-# here at the TYPE level (generic to all dumper-trucks).
+# Theme: power / runlevel.  Declared at the TYPE level (generic to all
+# dumper trucks).
 
 channels:
 
 # -----------------------------------------------------------------------------
-# DIGITAL — key switch + active flag
+# DIGITAL — key switch
 # -----------------------------------------------------------------------------
 
 - id: KEY_BTN
   infoName: "Engine key button (raw, TRIANGLE)"
   type: digital
   theme: core
-  scope: BASE
-  direction: downlink
-
-- id: KEY_ACTIVE
-  infoName: "Engine active flag (0=off, 1=on)"
-  type: digital
-  theme: core
-  scope: BASE
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+  safeAtInit: false

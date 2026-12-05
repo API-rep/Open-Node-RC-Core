@@ -17,7 +17,7 @@
  *     └── volvo_A60H_bruder/volvo_A60H_bruder.h   ← this file
  *           ├── [kVehicleName]                       (shared)
  *           ├── [SigDev enum, sigDevArray]           (IS_MAINBOARD only)
- *           ├── mainboard/mainboard.h                (IS_MAINBOARD → BOARD dispatch)
+ *           ├── board/mainboard/mainboard.h          (IS_MAINBOARD → BOARD dispatch)
  *           └── ext_board/ext_board.h                (IS_EXT_BOARD → BOARD dispatch)
  *   @endcode
  *******************************************************************************
@@ -26,9 +26,9 @@
 
 #if defined (MACHINE_VOLVO_A60_H_BRUDER)
 
-  /// Machine class selector — activates the MACHINE_TYPE_* dispatch branch used
-  /// by the type-level ComBus configuration (see machine_type.h).
-  #define MACHINE_TYPE_DUMPER_TRUCK
+  // The machine class (MACHINE_TYPE_DUMPER_TRUCK) is no longer defined here: it is a
+  // build flag set with the machine identity in platformio.ini ([volvo_A60H_id]), so
+  // the ComBus builder can read it (see machine_type.h).
 
 
   // =============================================================================
@@ -37,6 +37,15 @@
 
   /// Vehicle display name — used by EnvCfg.infoName in all environment configs.
   inline constexpr const char*  kVehicleName = "Volvo A60H Bruder";
+
+
+  // =============================================================================
+  // Node links (ComDev) — shared by all the boards of the node
+  // =============================================================================
+
+  #if defined(IS_MAINBOARD) || defined(IS_EXT_BOARD)
+    #include "board/com_dev.h"
+  #endif
 
 
   // =============================================================================
@@ -54,7 +63,7 @@
      *
      * @details Signal devices carry a ComBus channel reference and a `DevUsage`
      *   tag.  Entries tagged `UNDEFINED` are handled by dedicated module logic
-     *   (engine key FSM, indicator/hazard mux in sound_core).
+     *   (engine key FSM, indicator and hazard logic).
      */
     enum SigDev {
         HORN_SIG    = 0,   ///< Horn trigger → DevUsage::SIG_HORN.
@@ -73,14 +82,14 @@
     #include <machines/config/machines/volvo_A60H_bruder/combus/processors/sim/proc_config.h>    ///< kSimChannels[], SimCh enum
 
     // --- Board dispatch ---
-      #include "mainboard/mainboard.h"
+      #include "board/mainboard/mainboard.h"
 
 
   #elif defined(IS_EXT_BOARD)
     #include "ext_board/ext_board.h"
   #endif  // IS_MAINBOARD/IS_EXT_BOARD
 
-    // No #else error here: sound_node and remote envs include this file for
+    // No #else error here: the remote envs include this file for
     // kVehicleName only — they define neither flag.
 
 #endif  // MACHINE_VOLVO_A60_H_BRUDER

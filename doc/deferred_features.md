@@ -66,41 +66,7 @@ Cette évolution vise principalement à clarifier la séparation entre configura
 
 ---
 
-## 4. ComBus v2 — architecture en couches
-
-L'usage du ComBus a progressivement dépassé son rôle initial de simple liaison entre télécommande et machine.
-
-ComBus v2 formalise les différents niveaux d'utilisation déjà introduits dans l'architecture actuelle :
-
-```text
-Inter-node    ← échanges entre nœuds distincts
-               (télécommande ↔ machine, machine ↔ son)
-
-Inter-device  ← échanges entre cartes d'un même système
-               (carte mère ↔ extensions)
-
-Intra-device  ← données locales partagées au sein d'un firmware
-               (VBAT, RunLevel, états simulés, valeurs intermédiaires...)
-```
-
-**Règle dure :** chaque canal appartient explicitement à l'une de ces couches,
-qui détermine sa portée et ses mécanismes de propagation.
-
-### Conséquences
-
-Cette séparation devra se refléter dans les structures ComBus, le transport des
-trames et la configuration :
-
-* les données inter-node définiront les échanges externes ;
-* les données inter-device structureront les extensions matérielles ;
-* les données intra-device resteront privées au firmware.
-
-Aucune décision n'est prise à ce stade concernant un typage plus fort des
-canaux. La simplicité du ComBus reste une priorité ; l'expérience de
-`TRACTION_BUS` montre qu'une abstraction trop riche devient rapidement
-contre-productive.
-
-### Typed channel groups (piste d'évolution)
+## 4. Typed channel groups (piste d'évolution)
 
 Une évolution possible consisterait à regrouper les canaux par domaines
 fonctionnels au lieu de les maintenir dans un espace plat unique :
@@ -493,27 +459,6 @@ pour les plateformes mono-UART.
 
 ---
 
-### ComBus bidirectionnel
-
-Ajout d'un helper :
-
-```cpp
-combus_link_init()
-```
-
-encapsulant :
-
-```cpp
-combus_tx_init();
-combus_rx_init();
-```
-
-pour les futurs nœuds bidirectionnels.
-
-**Prérequis :** premier cas d'usage concret.
-
----
-
 ### Preset hydraulique lent
 
 Ajout d'un preset :
@@ -534,3 +479,15 @@ MotionRamp {
 ```
 
 À créer lors de l'intégration du premier actionneur hydraulique dans la chaîne Motion.
+
+---
+
+### Filtre de valeurs aberrantes sur les entrées sans contrôle
+
+Idée du propriétaire (2026-11-14), reprise d'un renifleur de signaux PWM d'une pelleteuse RC : une lecture incohérente faisait trembler les servos. Une valeur analogique qui saute d'un coup (une manette de gaz de 100 % à 0 %) est écartée une fois, puis acceptée si la trame suivante la confirme ; une valeur numérique demande une confirmation sur deux trames.
+
+**Pas sur le ComBus** : le CRC-16 suffit (0 valeur fausse sur environ 17 000 trames corrompues au banc).
+
+**À prévoir au décodage des entrées sans contrôle** : PWM, PPM, et les protocoles série sans somme de contrôle. À vérifier pour chaque protocole : s'il porte déjà son propre contrôle de cohérence, le filtre peut y être désactivé.
+
+**Prérequis :** le premier backend d'entrée de ce type (récepteur RC PWM / PPM / SBUS).

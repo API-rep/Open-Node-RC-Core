@@ -9,9 +9,10 @@ An agent-specific file (for example `CLAUDE.md` at the repository root) holds th
 ## 1. Reading Order
 
 1. This file (rules for AI agents, sections 2 to 5).
-2. [Documentation Guide](README.md) — find the topic you work on (see "By Subject").
-3. Before writing or changing C/C++: the conventions below.
-4. Before writing documentation: [Documentation Guidelines](documentation_guidelines.md).
+2. [Work in progress](work_in_progress.md) — the master of the work sites: what is in progress, in which order, and the document of each work site.
+3. [Glossary](glossary.md), then the [Documentation Guide](README.md) and the theme file of the topic you work on (for example [ComBus](combus.md)).
+4. Before writing or changing C/C++: the conventions below.
+5. Before writing documentation: [Documentation Guidelines](documentation_guidelines.md).
 
 ---
 
@@ -22,7 +23,7 @@ An agent-specific file (for example `CLAUDE.md` at the repository root) holds th
 | [Development Guidelines](developement/README.md) | Overview of the conventions |
 | [Layout Rules](developement/conventions/layout.md) | How to organize code within files |
 | [Coding Standards](developement/conventions/coding.md) | Semantic rules, naming, debug facilities (§7) |
-| [Formatting Items](developement/conventions/formating.md) | Visual appearance of code elements |
+| [Formatting Items](developement/conventions/formatting.md) | Visual appearance of code elements |
 | [Doxygen Conventions](developement/conventions/doxygen.md) | Documentation standards |
 
 ### Configuration-Specific Guidelines
@@ -83,6 +84,34 @@ An AI may introduce new internal mechanisms when they simplify a local implement
 
 ---
 
+### 3.7 Proving a Change
+
+An author tests what they thought of. Passing tests, mutants and random runs on valid configurations all miss the same thing: the test nobody thought of. These rules are for the changes of behavior (protocol, failsafe, state machines, builder), not for a comment or a rename.
+
+**Before the code**
+
+* **The rules first.** Write each rule as one sentence, with an example, and have the owner validate them. The rule is the oracle, never the code.
+* **State × event.** For a state machine, fill every cell of the table. "Nothing happens" is an answer, an empty cell is not. Include two events in the same cycle, and the event that never comes.
+
+**With the code**
+
+* **One rule, one test**, or the rule is listed as not tested, with the reason.
+* **A test fails first** on the old code, for the right reason: read the message, a build error is not a failure. A fix that has no such test says so.
+* **Every entry is tried with wrong values**: zero, null, empty, too many, duplicated, out of order.
+* **The combinations the project allows count**, not only the ones it uses today: several links of a kind, no channel of a type, a flag with a value. "Nobody uses it" is a fact to report, not a reason to skip.
+
+**When something is found**
+
+* **A limit discovered is a question to the owner**, never a note at the end of a report.
+* **A fix is a change like any other**: same rules, and it is reviewed too.
+
+**At the end of each step**, not only at the end of a work site
+
+* **An independent review**, by an agent that did not write the code and does not get the author's conclusions. It starts from the documents, gives a verdict per rule (respected, violated, or NOT FOUND) with file and line, then searches freely. At least one review of a work site has no imposed theme.
+* **The reviewer searches, the author proves, the owner decides.** Every finding is checked in the code, and reproduced when it can be, before any fix. Severity is judged again: what else in the firmware limits the effect?
+
+---
+
 ## 4. Simplified Checklist
 
 Before validating a modification:
@@ -132,5 +161,5 @@ The fork `API-rep/PS4_Controller_Host` @ `b58a05d` fixes the Bluetooth init for 
 
 ## Entry Points
 
-* [Main Documentation](README.md) — Start here for the project overview and the subject index
+* [Main Documentation](README.md) — Start here for the project overview and the theme files
 * [Development Guidelines](developement/README.md) — Development conventions overview

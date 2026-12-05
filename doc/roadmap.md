@@ -25,13 +25,13 @@ Il ne s'agit pas de reprendre le code son et lumière d'origine pour l'adapter. 
 Une partie du travail est déjà faite ou en cours. Le chantier complet est prévu à long terme (environ un an), une fois le projet de base mûr et bien ancré.
 
 
-### Chaînes de processors déclaratives (`.cbch`) ###
+### Chaînes de processors déclaratives (`.cbproc`) ###
 
 Aujourd'hui, le câblage des chaînes de ComBus Processors (qui est branché sur qui, dans quel ordre) est écrit à la main en C++. Exemple : `src/core/system/failsafe/failsafe_chain.cpp`, avec `cb_reset_fn` en tête puis les `cb_or_fn`.
 
-**Idée :** décrire ce câblage dans des fichiers `.cbch`, lus par le ComBus Builder. Chaque fichier donnerait une liste ordonnée de processors et leurs entrées/sorties. Le builder générerait la table de câblage et refuserait le build si un processor cité n'existe pas en C++. Les processors et leur logique restent en C++.
+**Idée :** décrire ce câblage dans des fichiers `.cbproc`, lus par le ComBus Builder. Chaque fichier donnerait une liste ordonnée de processors et leurs entrées/sorties. Le builder générerait la table de câblage et refuserait le build si un processor cité n'existe pas en C++. Les processors et leur logique restent en C++.
 
-**État :** rien n'est implémenté. Le builder ne lit que la section `channels:` des fichiers ; aucun fichier `.cbch` n'existe dans `src/`.
+**État :** rien n'est implémenté. Le builder ne lit que la section `channels:` des fichiers ; aucun fichier `.cbproc` n'existe dans `src/`.
 
 **À faire si le sujet est repris :**
 - définir le format du fichier ;
@@ -42,17 +42,11 @@ Aujourd'hui, le câblage des chaînes de ComBus Processors (qui est branché sur
 
 ### Rework du module de communication ComBus ###
 
-**Objectif de fin d'hiver :** voir la section « Objectifs de fin d'hiver 2027 » en tête de ce document.
+**Fait** (branche `combus-link-rework`, en cours de clôture) : plusieurs liens par carte, déclarés dans la configuration (`comLinks[]` de la carte) ; contrat de chaque lien (handshake MD5, modes stable et next, candidats) ; filtrage par sens à la réception ; coupleurs, attelage et appairage ; lien de la télécommande ; perte de lien et valeurs sûres ; tableau de bord des liens. Concepts : `doc/linking_nodes.md`. Suite et ordre des chantiers : `doc/WIP - Master.md`.
 
-Étude préliminaire (liens multi-instances, multi-protocoles) : `doc/WIP - ComBus link rework.md`. Modèle retenu au §3, points à trancher avant de coder au §8.
+**Reste** : les autres transports, ESP-NOW d'abord (`doc/WIP - Node transports.md`).
 
-Aujourd'hui, seul l'UART est implémenté, de façon assez statique (flags `COMBUS_UART*`, `src/machines/init/com/combus_uart_init.cpp`). Objectif : un module de communication plus modulaire, ouvert à d'autres transports. L'interface de transport `NodeCom` existe déjà.
-
-**Early stage — filtrage selon `direction`.** Le champ `direction` est généré dans chaque canal mais n'est lu nulle part dans le runtime : l'émission envoie tous les canaux de la vue du lien. À traiter avec le rework de fond du mécanisme de communication, pas avant.
-- Volet « timeout » de ce chantier : relance côté télécommande pour un lien sans retour (uplink seul) ; accusé de réception et délai d'attente pour un lien avec retour (downlink). Aucune trace dans le code aujourd'hui.
-
-**Secondaire — qualité de service à deux niveaux (basse / haute priorité).** À envisager seulement si le besoin apparaît (encombrement du réseau, etc.). Aucune trace dans le code.
-
+**Secondaire — qualité de service à deux niveaux (basse / haute priorité).** À envisager seulement si le besoin apparaît (encombrement du réseau, etc.). Aucune trace dans le code. Piste (2026-10-31) : c'est le plan des **données** (`seq` 1..255) qui se dédouble, pas `seq == 0` (réservé au contrôle : handshake, couplage) ; une trame rapide (gaz, direction, frein, failsafe, runlevel) à `txHz` élevé et une trame lente (phares, options) moins souvent, distinguées par un bit de `flags` ; un champ `.cb` `priority: high | low` haché dans le MD5, deux tables par lien, la vie du lien portée par la trame rapide, les failsafe toujours rapides (contrôle du builder).
 ### Autres chantiers ###
 
 - Rapatrier les définitions de structures du dossier `include/struct` vers leurs fichiers respectifs.

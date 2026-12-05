@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-Tests for generator.py (A6.1) - C++ artifact generation.
+Tests for generator.py - C++ artifact generation.
 
-A6.1 corrections vs A6:
-  - ChannelDescriptor is REMOVED.
-  - The generator emits REAL AnalogComBus / DigitalComBus runtime
-    structures (infoName, value, layer, direction) — matching
-    src/core/system/combus/combus_defs.h.
-  - ChanLayer is preserved (audit A6 confirmed _layer_ok() requires it).
-  - direction is a fourth field on each runtime struct entry.
+What the generator emits:
+  - No ChannelDescriptor abstraction.
+  - The REAL AnalogComBus / DigitalComBus runtime structures (infoName,
+    value, layer, flow) — matching src/core/system/combus/combus_defs.h.
+  - ChanLayer (the layer check of combus_access requires it).
 
 Coverage:
-  - requires resolution (errors only — A6 raises, not filters).
-  - View selection (combus = BASE+SYSTEM+BOARD; combus_base = BASE).
+  - requires resolution (a channel whose flags are missing is skipped and logged).
+  - View selection (combus = BASE+SYSTEM+BOARD; combus_system = BASE+SYSTEM;
+    combus_base = BASE).
   - Deterministic ID allocation.
   - WIRE_END computation.
   - Direction C++ representation (0/1/2/3, both normalization).
@@ -43,7 +42,6 @@ from scripts.combus_builder.flags import BuildContext
 from scripts.combus_builder.generator import (
     Direction,
     GeneratorError,
-    RequiresResolutionError,
     View,
     ViewChannel,
     ViewSelection,
@@ -121,11 +119,11 @@ def _ctx_with_values(values: dict) -> BuildContext:
 
 
 # =============================================================================
-# A6.1 SPECIFIC: ChannelDescriptor must NOT appear
+# ChannelDescriptor must NOT appear
 # =============================================================================
 
 def test_no_channel_descriptor_struct_in_rendered_header():
-    """A6.1: ChannelDescriptor abstraction is REMOVED. Header must not
+    """No ChannelDescriptor abstraction. Header must not
     declare a ChannelDescriptor struct."""
     chs = _canon_from_yamls({"channels": [_ch("FOO")]})
     view = _build_view_with_channels(chs)
@@ -135,7 +133,7 @@ def test_no_channel_descriptor_struct_in_rendered_header():
 
 
 def test_no_channel_descriptor_in_rendered_source():
-    """A6.1: generated .cpp must not reference ChannelDescriptor either."""
+    """The generated .cpp must not reference ChannelDescriptor either."""
     chs = _canon_from_yamls({"channels": [
         _ch("FOO", info_name="Foo"),
         _ch("BAR", type_="analog", info_name="Bar"),
@@ -159,11 +157,11 @@ def test_no_channel_descriptor_in_full_generation(tmp_path):
 
 
 # =============================================================================
-# A6.1 SPECIFIC: ChanLayer is PRESERVED
+# ChanLayer is PRESERVED
 # =============================================================================
 
 def test_chanlayer_enum_in_combus_defs():
-    """combus_defs.h still defines ChanLayer (audit A6 confirmed _layer_ok)."""
+    """combus_defs.h defines ChanLayer (used by the layer check)."""
     h = (REPO_ROOT / "src" / "core" / "system" / "combus" / "combus_defs.h").read_text(encoding="utf-8")
     assert "enum class ChanLayer" in h
     for v in ("BOARD", "SYSTEM", "BASE", "UNDEFINED"):
@@ -195,17 +193,19 @@ def test_generated_header_includes_combus_defs():
 
 
 # =============================================================================
-# A6.1 SPECIFIC: direction is added to runtime structs
+# The direction of each channel in the runtime structs
 # =============================================================================
 
 def test_direction_field_in_combus_defs():
-    """AnalogComBus and DigitalComBus both have a `direction` field."""
+    """AnalogComBus and DigitalComBus carry a ChanFlow: one direction per kind of link."""
     h = (REPO_ROOT / "src" / "core" / "system" / "combus" / "combus_defs.h").read_text(encoding="utf-8")
-    assert "Direction   direction" in h or "Direction direction" in h
+    assert "struct ChanFlow" in h
+    assert "Direction betweenNodes" in h and "Direction betweenBoards" in h
+    assert h.count("ChanFlow    flow") == 2
 
 
 def test_generated_initializers_have_direction_field():
-    """Each generated entry must include `.direction = Direction::X`."""
+    """Each generated entry must include `.betweenNodes = Direction::X`."""
     chs = _canon_from_yamls({"channels": [
         _ch("UP",   direction="uplink"),
         _ch("DOWN", direction="downlink"),
@@ -214,14 +214,14 @@ def test_generated_initializers_have_direction_field():
     ]})
     view = _build_view_with_channels(chs)
     out = _render_source(view, _ctx([]))
-    assert ".direction = Direction::Uplink" in out
-    assert ".direction = Direction::Downlink" in out
-    assert ".direction = Direction::Both" in out
-    assert ".direction = Direction::None" in out
+    assert ".betweenNodes = Direction::Uplink" in out
+    assert ".betweenNodes = Direction::Downlink" in out
+    assert ".betweenNodes = Direction::Both" in out
+    assert ".betweenNodes = Direction::None" in out
 
 
 def test_generated_init_order_infoName_value_layer_direction():
-    """Each entry must keep the field order: infoName, value, layer, direction."""
+    """Each entry must keep the field order: infoName, value, layer, flow (the directions)."""
     chs = _canon_from_yamls({"channels": [
         _ch("FOO", info_name="Foo channel", direction="uplink"),
     ]})
@@ -234,7 +234,7 @@ def test_generated_init_order_infoName_value_layer_direction():
     pos_info = entry.find(".infoName")
     pos_value = entry.find(".value")
     pos_layer = entry.find(".layer")
-    pos_dir = entry.find(".direction")
+    pos_dir = entry.find(".flow")
     assert 0 <= pos_info < pos_value < pos_layer < pos_dir, (
         f"field order broken: {entry!r}"
     )
@@ -307,29 +307,29 @@ def test_resolve_requires_with_value():
     assert resolve_requires(chs, ctx) == chs
 
 
-def test_resolve_requires_missing_raises():
-    """A6.1 RAISES on missing requires (it does NOT silently filter)."""
-    chs = _canon_from_yamls({"channels": [_ch("FOO", requires=["MISSING_FLAG"])]})
+def test_resolve_requires_missing_filters_and_reports():
+    """A channel whose flag is missing is skipped, and reported (never silent)."""
+    chs = _canon_from_yamls({"channels": [_ch("FOO", requires=["MISSING_FLAG"]), _ch("BAR")]})
     ctx = _ctx([])
-    try:
-        resolve_requires(chs, ctx)
-    except RequiresResolutionError as e:
-        assert e.channel_id == "FOO"
-        assert "MISSING_FLAG" in e.missing
-    else:
-        raise AssertionError("expected RequiresResolutionError")
+    skipped = []
+    kept = resolve_requires(chs, ctx, skipped)
+    assert [c.id for c in kept] == ["BAR"]
+    assert skipped == [("FOO", ["MISSING_FLAG"])]
 
 
-def test_resolve_requires_partial_missing_raises():
+def test_resolve_requires_partial_missing_filters():
+    """With one of two flags missing the channel is skipped; only the missing one is reported."""
     chs = _canon_from_yamls({"channels": [_ch("FOO", requires=["HAS_X", "MISSING"])]})
     ctx = _ctx(["HAS_X"])
-    try:
-        resolve_requires(chs, ctx)
-    except RequiresResolutionError as e:
-        assert "MISSING" in e.missing
-        assert "HAS_X" not in e.missing
-    else:
-        raise AssertionError("expected RequiresResolutionError")
+    skipped = []
+    assert resolve_requires(chs, ctx, skipped) == []
+    assert skipped == [("FOO", ["MISSING"])]
+
+
+def test_resolve_requires_without_report_list_still_filters():
+    """The `skipped` list is optional."""
+    chs = _canon_from_yamls({"channels": [_ch("FOO", requires=["MISSING"])]})
+    assert resolve_requires(chs, _ctx([])) == []
 
 
 # =============================================================================
@@ -410,11 +410,11 @@ def test_select_views_both_views():
 
 
 # =============================================================================
-# A6.2 — combus_system view (BASE + SYSTEM, no BOARD)
+# combus_system view (BASE + SYSTEM, no BOARD)
 # =============================================================================
 
 def test_select_views_system_excludes_board():
-    """A6.2: combus_system contains exactly BASE+SYSTEM channels, no BOARD."""
+    """combus_system contains exactly BASE+SYSTEM channels, no BOARD."""
     chs = _canon_from_yamls({
         "channels": [
             _ch("R1", scope="BASE"),
@@ -433,7 +433,7 @@ def test_select_views_system_excludes_board():
 
 
 def test_select_views_system_is_prefix_of_full():
-    """A6.2: combus_system is a strict prefix of combus (BASE+SYSTEM channels
+    """combus_system is a strict prefix of combus (BASE+SYSTEM channels
     appear in the same order, with the same numeric IDs)."""
     chs = _canon_from_yamls({
         "channels": [
@@ -461,7 +461,7 @@ def test_select_views_system_is_prefix_of_full():
 
 
 def test_select_views_system_no_renumbering():
-    """A6.2: a channel that appears in both combus and combus_system has the
+    """A channel that appears in both combus and combus_system has the
     SAME numeric_id in both views (no renumbering)."""
     chs = _canon_from_yamls({
         "channels": [
@@ -486,7 +486,7 @@ def test_select_views_system_no_renumbering():
 
 
 def test_select_views_system_wire_end_equals_full_wire_end():
-    """A6.2: combus_system.wire_end == combus.wire_end (same BASE/SYSTEM
+    """combus_system.wire_end == combus.wire_end (same BASE/SYSTEM
     boundary by construction)."""
     chs = _canon_from_yamls({
         "channels": [
@@ -501,7 +501,7 @@ def test_select_views_system_wire_end_equals_full_wire_end():
 
 
 def test_select_views_system_deterministic():
-    """A6.2: combus_system is deterministic (parity with combus/combus_base)."""
+    """combus_system is deterministic (parity with combus/combus_base)."""
     chs_a = _canon_from_yamls({"channels": [
         _ch("R1", scope="BASE"),
         _ch("L1", scope="SYSTEM"),
@@ -519,7 +519,7 @@ def test_select_views_system_deterministic():
 
 
 def test_select_views_system_empty_when_no_base_or_system():
-    """A6.2: combus_system is empty when only BOARD channels exist."""
+    """combus_system is empty when only BOARD channels exist."""
     chs = _canon_from_yamls({"channels": [
         _ch("S1", scope="BOARD", direction=None),
         _ch("S2", scope="BOARD", direction=None),
@@ -530,7 +530,7 @@ def test_select_views_system_empty_when_no_base_or_system():
 
 
 def test_generate_emits_combus_board_files(tmp_path):
-    """A6.2 / Phase 2: generate() emits combus_system_ids.h only (no system .h/.cpp)."""
+    """generate() emits combus_system_ids.h only (no system .h/.cpp)."""
     chs = _canon_from_yamls({"channels": [
         _ch("R1", scope="BASE"),
         _ch("L1", scope="SYSTEM"),
@@ -538,7 +538,7 @@ def test_generate_emits_combus_board_files(tmp_path):
     ]})
     sel = generate(chs, _ctx([]), tmp_path)
     assert (tmp_path / "combus_system_ids.h").exists()
-    # Phase 2: the runtime .h/.cpp are NOT emitted for the system/base views.
+    # The runtime .h/.cpp are NOT emitted for the system/base views.
     assert not (tmp_path / "combus_system.h").exists()
     assert not (tmp_path / "combus_system.cpp").exists()
     # The full view still emits its three files.
@@ -551,7 +551,7 @@ def test_generate_emits_combus_board_files(tmp_path):
 
 
 def test_combus_board_ids_header_excludes_board():
-    """A6.2: combus_system_ids.h must NOT contain any BOARD channel."""
+    """combus_system_ids.h must NOT contain any BOARD channel."""
     chs = _canon_from_yamls({"channels": [
         _ch("R1", scope="BASE"),
         _ch("L1", scope="SYSTEM"),
@@ -566,7 +566,7 @@ def test_combus_board_ids_header_excludes_board():
 
 
 def test_combus_board_no_wire_end_sentinel():
-    """A6.2: combus_system_ids.h does NOT declare a WireEnd sentinel
+    """combus_system_ids.h does NOT declare a WireEnd sentinel
     (combus.WireEnd is the canonical boundary; combus_system reuses it)."""
     chs = _canon_from_yamls({"channels": [
         _ch("R1", scope="BASE"),
@@ -638,7 +638,7 @@ def test_view_channel_direction_bits():
 
 def _build_view_with_channels(channels: list[ChannelDefinition]) -> View:
     """Build a test View wrapping a list of channels (mirror of
-    `_select_view` from generator.py). Phase 5 (A15): each type has
+    `_select_view` from generator.py). Each type has
     its own 0-based counter.
     """
     _VIEW_SCOPE_ORDER = {"BASE": 0, "SYSTEM": 1, "BOARD": 2}
@@ -687,16 +687,16 @@ def test_render_ids_header_basic():
     assert "enum class DigitalComBusID : uint8_t" in out
     assert "FOO = 0" in out
     assert "CH_COUNT" in out
-    # Phase 4 (A14): WireEnd constants are no longer emitted.
+    # No WireEnd constant is emitted.
     assert "CombusWireEnd" not in out
 
 
 # =============================================================================
-# Phase 1 A.11 — per-bus wire-end divergence (regression guard)
+# Per-bus wire-end divergence (regression guard)
 # =============================================================================
 
 def test_wire_end_analog_and_digital_can_diverge():
-    """Phase 1 A.11 regression guard: a config with 5 BASE analog and
+    """Regression guard: a config with 5 BASE analog and
     3 BASE digital channels must yield wire_end_analog=5 and
     wire_end_digital=3, with the two values explicitly distinct.
 
@@ -746,7 +746,7 @@ def test_wire_end_analog_and_digital_equal_when_counts_match():
 
 
 def test_render_ids_header_does_not_emit_wire_end():
-    """Phase 4 (A14) regression guard: the generated combus_ids.h must
+    """Regression guard: the generated combus_ids.h must
     NOT contain ComBusWireEnd / ComBusWireEndAnalog / ComBusWireEndDigital
     anymore. Wire dimensions are now derived directly from the Base
     view's ID enums (AnalogComBusBaseID::CH_COUNT and
@@ -808,7 +808,7 @@ def test_render_ids_header_no_wire_end_for_base_view():
 
 
 def test_render_header_externs_real_runtime_structs():
-    """A6.1: header declares extern AnalogComBusArray[] / DigitalComBusArray[]."""
+    """The header declares extern AnalogComBusArray[] / DigitalComBusArray[]."""
     chs = _canon_from_yamls({"channels": [
         _ch("FOO", type_="digital", scope="BASE"),
         _ch("BAR", type_="analog", scope="BASE"),
@@ -820,7 +820,7 @@ def test_render_header_externs_real_runtime_structs():
 
 
 def test_render_header_no_direction_enum():
-    """A6.1: Direction enum is defined in combus_defs.h (runtime), NOT in
+    """The Direction enum is defined in combus_defs.h (runtime), NOT in
     the generated header. Generator only USES the enum."""
     chs = _canon_from_yamls({"channels": [_ch("FOO")]})
     view = _build_view_with_channels(chs)
@@ -845,7 +845,7 @@ def test_render_header_base_view_no_bus_instance():
 
 
 def test_render_source_real_runtime_structs():
-    """A6.1: source defines AnalogComBusArray[] / DigitalComBusArray[] directly."""
+    """The source defines AnalogComBusArray[] / DigitalComBusArray[] directly."""
     chs = _canon_from_yamls({"channels": [
         _ch("FOO", info_name="Foo channel", direction="uplink"),
         _ch("BAR", type_="analog", info_name="Bar analog", direction="both"),
@@ -978,15 +978,13 @@ def test_generate_with_requires_satisfied(tmp_path):
     assert sel.full.ch_count == 2
 
 
-def test_generate_requires_missing_raises(tmp_path):
+def test_generate_requires_missing_skips_and_logs(tmp_path, capsys):
     chs = _canon_from_yamls({"channels": [_ch("FOO", requires=["MISSING"])]})
-    ctx = _ctx([])
-    try:
-        generate(chs, ctx, tmp_path)
-    except RequiresResolutionError:
-        pass
-    else:
-        raise AssertionError("expected RequiresResolutionError")
+    sel = generate(chs, _ctx([]), tmp_path)
+    assert sel.full.ch_count == 0
+    out = capsys.readouterr().out
+    assert "channel 'FOO' not generated" in out
+    assert "MISSING" in out
 
 
 def test_generate_empty_yields_empty_views(tmp_path):
@@ -998,11 +996,11 @@ def test_generate_empty_yields_empty_views(tmp_path):
 
 
 # =============================================================================
-# Phase 2 / A12 — combus_system and combus_base .h/.cpp are NOT emitted
+# combus_system and combus_base .h/.cpp are NOT emitted
 # =============================================================================
 
 def test_generate_does_not_emit_system_base_h_cpp(tmp_path):
-    """Phase 2 / A12: combus_system.h/.cpp and combus_base.h/.cpp
+    """combus_system.h/.cpp and combus_base.h/.cpp
     are NO LONGER written to disk. Only the _ids.h + _md5.h headers
     are emitted for these views. The MD5 payload is built directly
     from the in-memory View model (see md5.canonical_bytes), so no
@@ -1026,27 +1024,29 @@ def test_generate_does_not_emit_system_base_h_cpp(tmp_path):
     # combus_system / combus_base: ids only (no .h/.cpp)
     assert (tmp_path / "combus_system_ids.h").is_file()
     assert (tmp_path / "combus_base_ids.h").is_file()
-    # Phase 2: the .h/.cpp counterparts MUST NOT exist
+    # The .h/.cpp counterparts MUST NOT exist
     assert not (tmp_path / "combus_system.h").exists(), \
-        "combus_system.h should NOT be emitted (Phase 2)"
+        "combus_system.h should NOT be emitted"
     assert not (tmp_path / "combus_system.cpp").exists(), \
-        "combus_system.cpp should NOT be emitted (Phase 2)"
+        "combus_system.cpp should NOT be emitted"
     assert not (tmp_path / "combus_base.h").exists(), \
-        "combus_base.h should NOT be emitted (Phase 2)"
+        "combus_base.h should NOT be emitted"
     assert not (tmp_path / "combus_base.cpp").exists(), \
-        "combus_base.cpp should NOT be emitted (Phase 2)"
+        "combus_base.cpp should NOT be emitted"
     # MD5 artifacts (3 views + shared)
     assert (tmp_path / "combus_system_md5.h").is_file()
     assert (tmp_path / "combus_base_md5.h").is_file()
     assert (tmp_path / "combus_md5.h").is_file()
     assert (tmp_path / "combus_wire_common.h").is_file()
-    # Total: 9 files
+    # Links between nodes: always written, empty without peer
+    assert (tmp_path / "combus_peer_links.h").is_file()
+    # Total: 10 files
     all_files = sorted(p.name for p in tmp_path.iterdir())
-    assert len(all_files) == 9, f"Expected 9 files, got {len(all_files)}: {all_files}"
+    assert len(all_files) == 10, f"Expected 10 files, got {len(all_files)}: {all_files}"
 
 
 def test_md5_payload_built_from_view_model_not_files(tmp_path):
-    """Phase 2: the MD5 payload must be built from the in-memory View
+    """The MD5 payload must be built from the in-memory View
     model, NOT from reading combus_system.cpp / combus_base.cpp
     (which are no longer on disk).
 
@@ -1095,7 +1095,7 @@ def test_generated_ids_header_parses():
     assert re.search(r"enum\s+class\s+AnalogComBusID\s*:\s*uint8_t", ids)
     assert re.search(r"enum\s+class\s+DigitalComBusID\s*:\s*uint8_t", ids)
     assert re.search(r"A1\s*=\s*0", ids)
-    assert re.search(r"D1\s*=\s*0", ids)  # A15: per-type counters
+    assert re.search(r"D1\s*=\s*0", ids)  # per-type counters
     assert re.search(r"CH_COUNT", ids)
 
 
@@ -1114,10 +1114,11 @@ def test_generated_cpp_compiles_cleanly_with_cpp_check():
     already used throughout the repo's legacy .inc files, so no
     fallback (positional init, constructor, etc.) is needed.
 
-    For native compilers (g++/clang++) we link a real `main` to fully
-    exercise the runtime. For the PlatformIO Xtensa cross-compiler we
-    use -fsyntax-only (no linking) since the runtime expects ESP32
-    headers that are only meaningful on-target.
+    Whatever the compiler (native g++/clang++ or the PlatformIO Xtensa
+    cross-compiler) we use -fsyntax-only (no linking): the generated
+    combus.cpp pulls in headers that only make sense on the ESP32
+    (const.h refuses an unknown CPU), so it cannot be compiled, nor the
+    `comBus` it defines linked, on a PC.
     """
     import subprocess
     found = _find_cpp_compiler()
@@ -1146,9 +1147,11 @@ int main() {
     static_assert(static_cast<int>(AnalogComBusID::A1) == 0, "A1");
     static_assert(static_cast<int>(DigitalComBusID::D1) == 0, "D1");
     static_assert(static_cast<int>(AnalogComBusID::CH_COUNT) > 0, "count");
-    // Read .direction to ensure it is publicly accessible.
-    Direction d = comBus.analogBus[0].direction;
+    // Read both directions of the flow to ensure they are publicly accessible.
+    Direction d = comBus.analogBus[0].flow.betweenNodes;
+    Direction e = comBus.analogBus[0].flow.betweenBoards;
     (void)d;
+    (void)e;
     // The underlying uint8_t representation matches the bitmask contract.
     static_assert(static_cast<uint8_t>(Direction::None) == 0, "none=0");
     static_assert(static_cast<uint8_t>(Direction::Uplink) == 1, "up=1");
@@ -1171,7 +1174,6 @@ int main() {
 }
 """
         )
-        is_native = ("xtensa" not in label.lower())
         cmd = list(argv0)
         cmd += ["-std=gnu++17",
                 "-I", str(tmp),
@@ -1184,11 +1186,8 @@ int main() {
         for p in (REPO_ROOT / ".pio" / "libdeps").glob("*/common_defs*/include"):
             if (p / "pin_defs.h").exists():
                 cmd += ["-I", str(p)]
-        if is_native:
-            cmd += [str(test_src), "-o", str(tmp / "test")]
-        else:
-            # Cross-compiler: syntax-only check, no linking.
-            cmd += ["-fsyntax-only", str(test_src)]
+        # Syntax-only check, no linking (see the docstring).
+        cmd += ["-fsyntax-only", str(test_src)]
         r = subprocess.run(cmd, capture_output=True, text=True)
         assert r.returncode == 0, (
             f"compilation failed with {label} "
@@ -1210,7 +1209,7 @@ def test_generator_against_real_repo_files():
         import pytest
         pytest.skip(f"src/ not found at {buildroot}")
 
-    _, files, parsed = discover_and_parse(project_root=buildroot.parent)
+    _, files, parsed = discover_and_parse(project_root=buildroot.parent, machine_type="dumper_truck")
     cb_files = [f for f in files if f.suffix == ".cb"]
     if not cb_files:
         import pytest
@@ -1230,7 +1229,7 @@ def test_generator_against_real_repo_files():
         sel = generate(chs, ctx, Path(tmp_dir))
         assert sel.full.ch_count > 0
         assert sel.full.ch_count >= sel.base.ch_count
-        # Phase 2: combus (3 files) + the two *_ids.h of the other views.
+        # combus (3 files) + the two *_ids.h of the other views.
         emitted = ("combus.h", "combus.cpp", "combus_ids.h",
                    "combus_system_ids.h", "combus_base_ids.h")
         for fname in emitted:
@@ -1364,21 +1363,23 @@ def test_python_direction_to_cpp_enum_name_roundtrip():
 def test_runtime_struct_field_order_matches_python_emission():
     """The runtime struct (AnalogComBus / DigitalComBus) must declare its
     fields in the same order as the generator emits initializers:
-    infoName, value, layer, direction."""
+    infoName, value, layer, flow (then bothOr for DigitalComBus)."""
     h = (REPO_ROOT / "src" / "core" / "system" / "combus" / "combus_defs.h").read_text(encoding="utf-8")
     for struct_name in ("AnalogComBus", "DigitalComBus"):
         # Find the struct definition body.
-        m = re.search(rf"typedef\s+struct\s+\{{([^}}]*)\}}\s*{struct_name};", h, re.DOTALL)
+        m = re.search(rf"struct\s+{struct_name}\s*\{{(.*?)\n\}};", h, re.DOTALL)
         assert m, f"{struct_name} struct not found"
         body = m.group(1)
         pos_info = body.find("infoName")
         pos_value = body.find("value")
         pos_layer = body.find("layer")
-        pos_dir = body.find("direction")
+        pos_dir = body.find("flow")
         assert pos_info >= 0, f"{struct_name} missing infoName"
         assert pos_value > pos_info, f"{struct_name} value before infoName"
         assert pos_layer > pos_value, f"{struct_name} layer before value"
-        assert pos_dir > pos_layer, f"{struct_name} direction before layer"
+        assert pos_dir > pos_layer, f"{struct_name} flow before layer"
+        if struct_name == "DigitalComBus":
+            assert body.find("bothOr") > pos_dir, "DigitalComBus bothOr before flow"
 
 
 def test_generated_cpp_direction_for_both():
@@ -1418,9 +1419,9 @@ def test_generated_cpp_direction_for_downlink():
 
 
 # =============================================================================
-# Phase 5 (A15) — ID/data correspondence tests
+# ID/data correspondence tests
 # =============================================================================
-# These tests guard against the bug found in A14 verification: the
+# These tests guard against an indexing bug: the
 # generator previously allocated IDs via a single global enumerate()
 # over a (scope, type, theme, id)-sorted channel list, which mixed
 # analog and digital channels into one sequence. The result: digital
@@ -1434,7 +1435,7 @@ def test_generated_cpp_direction_for_downlink():
 
 
 def test_a15_analog_ids_are_0_based_per_type():
-    """Phase 5 (A15) regression guard: analog channels must have 0-based
+    """Regression guard: analog channels must have 0-based
     numeric_id within their own type, NOT in a global sequence that
     mixes with digital channels.
 
@@ -1462,7 +1463,7 @@ def test_a15_analog_ids_are_0_based_per_type():
 
 
 def test_a15_generated_array_data_matches_enum_ids():
-    """Phase 5 (A15) regression guard: the generated combus.cpp must
+    """Regression guard: the generated combus.cpp must
     place each channel's data at the array index equal to its enum ID.
 
     Before the fix: digital channels had enum IDs 2, 3 but their data
@@ -1520,7 +1521,7 @@ def test_a15_generated_array_data_matches_enum_ids():
 
 
 def test_a15_base_view_only_contains_base_channels():
-    """Phase 5 (A15): the combus_base view must only contain channels
+    """The combus_base view must only contain channels
     with scope=BASE, regardless of type.
     """
     chs = _canon_from_yamls({"channels": [
@@ -1536,7 +1537,7 @@ def test_a15_base_view_only_contains_base_channels():
 
 
 def test_a15_wire_end_equals_count_of_base_channels():
-    """Phase 5 (A15): view.wire_end must equal the count of BASE
+    """view.wire_end must equal the count of BASE
     channels of ALL types (analog + digital).
     """
     chs = _canon_from_yamls({"channels": [

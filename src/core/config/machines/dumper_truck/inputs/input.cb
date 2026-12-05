@@ -1,38 +1,32 @@
-# input.cb — Raw input acquisition channels (SYSTEM, direction: none)
+# input.cb — Inputs of the machine type (BOARD, requires HAS_REMOTE)
 #
 # Purpose:
-#   - Defines all raw acquisition channels (sticks + buttons) that input_update()
-#     writes each loop, before any INPUT/SIM processor conditions them.
-#   - These channels live in firmware ONLY — NEVER transmitted on the wire
-#     (direction: none). They are private to the acquisition layer.
-#   - They are the SOURCE side of the input mapping (PS4_dualshock_map.cpp)
+#   - Defines the inputs (sticks, brake + buttons) the command source writes, before
+#     any INPUT/SIM processor conditions them.  The three other inputs are in
+#     combus/ (KEY_BTN, DIRECT_DRIVE_BTN, CRUISE_TOGGLE_BTN).
+#   - They are the target side of the mapper of a source (ps4_map.cpp)
 #     and the INPUT side of subsequent processors (THROTTLE_BUS, etc.).
+#   - The remote link carries them (kRemoteLink): the remote sends them.
 #
-# Scope: SYSTEM
-#   - Per ChanLayer spec: "Local firmware caller + extension boards caller
-#     of same node". input_update() is the local firmware producer.
-#   - direction: none  → not on the wire (NOT uplink, NOT downlink).
+# Scope: BOARD, requires: [HAS_REMOTE]
+#   - They exist on the board that acquires the commands only (HAS_REMOTE):
+#     not in the BASE MD5, not in the frames between boards, not in the RAM
+#     of the other boards.  src/core/system/input/README.md.
 #
 # Wire format:
-#   - analog channels: uint16_t [0..65535], post map() from device raw domain.
+#   - analog channels: uint16_t [0..65535], already scaled by the backend of the source.
 #   - digital channels: bool.
-#   - Device raw sources from PS4_dualshock.cpp descriptors
-#     (sticks: [-127,+127], triggers: [0,255]).
 #
-# History (A9.9):
-#   - These channels used to be declared in hand-written .inc files of the
-#     Volvo instance, as LOCAL/REMOTE (former names of SYSTEM/BASE) — both
-#     ill-named per ChanLayer spec (raw acquisition is intra-firmware, not on
-#     the wire).
-#   - They are now the canonical default for ANY dumper_truck instance
+# Type level:
+#   - These channels are the default for ANY dumper_truck instance
 #     (Cat 770, Bell B45, Komatsu HD785, ...).
 #   - This .cb file is the source of truth; the ComBus Builder generates the
 #     enums and arrays.
 #
 # Runtime source chain:
-#   PS4 hardware → input_manager::inputAnalogValue[] (int16_t, raw)
-#                → input_update() map() → bus[CHANNEL].value (uint16_t)
-#                → INPUT processors (THROTTLE_BUS, etc.) or direct consumers
+#   command source (remote_source.h: PS4 module, remote of the project...)
+#                → its mapper → these inputs (uint16_t)
+#                → INPUT chains (THROTTLE_BUS, BRAKE_BUS, etc.) or direct consumers
 #                → consumer (sim_brake, INPUT_SUBGEAR, etc.)
 
 channels:
@@ -45,71 +39,75 @@ channels:
   infoName: "Throttle stick (raw, LY)"
   type: analog
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: CbusNeutral
   
 - id: STEERING_STICK
   infoName: "Steering stick (raw, LX)"
   type: analog
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: CbusNeutral
 
 - id: DUMP_STICK
   infoName: "Dump stick (raw, RY)"
   type: analog
   theme: core
-  scope: SYSTEM
-  direction: none
-# -----------------------------------------------------------------------------
-# DIGITAL — buttons (PS4 DigitalInputDevID)
-# -----------------------------------------------------------------------------
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: CbusNeutral
 
-- id: DIRECT_DRIVE_BTN
-  infoName: "Direct-drive toggle button (raw, OPTIONS)"
-  type: digital
+# Brake: released at neutral, full at max (an analog trigger, L2 on a PS4);
+# the INPUT_BRAKE chain rescales it to BRAKE_BUS (0 = released).
+- id: BRAKE_STICK
+  infoName: "Brake stick (raw, L2)"
+  type: analog
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: CbusNeutral
+# -----------------------------------------------------------------------------
+# DIGITAL — buttons
+# -----------------------------------------------------------------------------
 
 - id: SUBGEAR_SET_BTN
   infoName: "Sub-gear toggle button (raw, SHARE)"
   type: digital
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
 
 - id: GEAR_UP_BTN
   infoName: "Gear up button (raw, UP_ARROW)"
   type: digital
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
 
 - id: GEAR_DOWN_BTN
   infoName: "Gear down button (raw, DOWN_ARROW)"
   type: digital
   theme: core
-  scope: SYSTEM
-  direction: none
-
-- id: CRUISE_TOGGLE_BTN
-  infoName: "Cruise toggle button (raw, SQUARE)"
-  type: digital
-  theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
 
 - id: CRUISE_UPDATE_BTN
   infoName: "Cruise update button (raw, L3)"
   type: digital
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
 
 - id: HORN_BTN
   infoName: "Horn button (raw, CIRCLE)"
   type: digital
   theme: core
-  scope: SYSTEM
-  direction: none
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low

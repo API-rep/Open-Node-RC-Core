@@ -17,15 +17,11 @@ Ces processors travaillent sur le ComBus complet (AnalogComBusID/DigitalComBusID
 
 ### Mapping manette (PS4)
 
-Le mapping manette vit également côté instance :
-- `src/machines/config/machines/volvo_A60H_bruder/inputs_map/`
+Le mapping manette est la table du type (`core/config/machines/dumper_truck/inputs/ps4_map.cpp`), qu'une instance peut remplacer en entier.
 
 ### Vocabulaire manette générique
 
-Le vocabulaire de la manette elle-même (boutons, sticks — pas le mapping vers les canaux) reste générique en core :
-- `core/config/inputs/PS4_dualshock.h`
-
-Ce vocabulaire est réutilisable par toute instance/machine qui embarque ce type de manette.
+Le vocabulaire de la manette elle-même (boutons, sticks — pas le mapping vers les canaux) reste générique en core : les channels de la source PS4 (`core/system/input/ps4/ps4.cb`). Voir les sources de commandes (`core/system/input/README.md`).
 
 ---
 
@@ -119,7 +115,7 @@ Probablement lié aux discussions déjà eues sur combus_v2.md, layering et fusi
 1. Découpage processors en "calcul pur" vs "binding ComBus" — reporté à une itération future
 2. Mécanisme input_map_provider (InputMapView + input_map_active()) — non implémenté dans cette session
 3. Enregistrement dynamique de canaux ComBus modulaires — architecture non définie
-4. Taille de trame UART variable : actuellement calculée sur le seul contrat BASE (hypothèse simplificatrice). À revoir lors de l'ajout de flags d'émission conditionnels (ex: télémétrie uniquement) — fichier concerné : core/config/outputs/combus_uart.h.
+4. Taille de trame UART variable : actuellement calculée sur le seul contrat BASE (hypothèse simplificatrice). À revoir lors de l'ajout de flags d'émission conditionnels (ex: télémétrie uniquement) — fichier concerné : core/config/com/combus_uart.h.
 
 ### Avertissement
 

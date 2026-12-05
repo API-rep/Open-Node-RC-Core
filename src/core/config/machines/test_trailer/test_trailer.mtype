@@ -1,0 +1,5 @@
+# test_trailer.mtype — the TEST trailer, used only by the tests
+
+couplers:
+  socket: []
+  plug: [test_coupler]

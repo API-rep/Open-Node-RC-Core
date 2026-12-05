@@ -4,34 +4,48 @@
  *
  * @details Private include — included only from proc_config.cpp.
  *   Context provided by umbrella (do not include standalone):
- *     CbRunlevelCfg, CbRunlevelOnceState, CbProc, cb_runlevel_fn,
- *     cb_runlevel_once_fn, AnalogComBusID, DigitalComBusID, RunLevel, comBus.
+ *     CbRunlevelCfg, CbRunlevelHoldCfg, CbRunlevelOnceState, CbProc,
+ *     cb_runlevel_fn, cb_runlevel_once_fn, cb_runlevel_hold_fn,
+ *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [failsafe, runlevel] → RUNLEVEL.
+ *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, safe_init, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
  *
- *   1  failsafe:  inCh = FAILSAFE.  CONTINUOUS (cb_runlevel_fn).
- *                 When FAILSAFE=true → write RUNLEVEL=FAILSAFE (dedicated value, see machines_defs.h)
+ *   0  halt_hold: no lever.  HOLD (cb_runlevel_hold_fn).
+ *                 When RUNLEVEL is already HALT → claim the chain: nothing
+ *                 behind runs (soft fault, key), so HALT is left only by a
+ *                 reboot (init.cpp writes IDLE).
+ *
+ *   1  failsafe:  inCh = FAILSAFE_HARD.  CONTINUOUS (cb_runlevel_fn).
+ *                 When FAILSAFE_HARD=true → write RUNLEVEL=HALT (dedicated value, see machines_defs.h)
  *                 and claim the chain (blocks runlevel proc).
- *                 When FAILSAFE=false → no write, no claim.
- *                 The dedicated RunLevel::FAILSAFE value triggers the
+ *                 When FAILSAFE_HARD=false → no write, no claim.
+ *                 The dedicated RunLevel::HALT value triggers the
  *                 hardware safety reaction (stop/sleep/disable drivers)
  *                 in main.cpp's switch(curRunLevel).
  *
- *   1b remote_link: inCh = REMOTE_LINK_LOST.  EDGE-TRIGGERED (cb_runlevel_once_fn).
- *                 chantier 12.5: REMOTE_LINK_LOST is the OR-aggregated health of all
- *                 remote input sources (PS4_BT, UART, …) computed by the
- *                 remote_link_fallback_chain.  On its rising edge (0→1, link
- *                 just dropped), force RUNLEVEL=IDLE and claim the chain (so
- *                 the KEY_ACTIVE proc cannot immediately override).  On the
- *                 falling edge (1→0, link recovered), no write — recovery is
- *                 manual via the operator (KEY → STARTING).
- *                 This proc sits RIGHT AFTER failsafe in the priority order,
- *                 so a FAILSAFE condition always wins.
- *                 Gated by `-D HAS_REMOTE_LINK_LOST_FALLBACK` (mirrors the
- *                 umbrella pattern of the aggregator chain itself — no
- *                 chain → no edge-triggered proc needed).
+ *   4  safe_init: inCh = INPUTS_SAFE_INIT.  CONTINUOUS (cb_runlevel_fn).
+ *                 A STARTING written by runlevel or resume while an input is
+ *                 held (INPUTS_SAFE_INIT false) goes back to IDLE in the same
+ *                 cycle: main.cpp never sees it, the motors stay disabled.
+ *                 No start pending: the operator releases, then presses again
+ *                 (resume, KEY_ACTIVE already 1).  Only STARTING is touched.
+ *                 Gated by `-D HAS_REMOTE` (the board that acquires the
+ *                 commands, the main board).
+ *
+ *   5  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
+ *                 FAILSAFE_SOFT is the OR-aggregated health of the command
+ *                 sources and of the links to other nodes, computed by the
+ *                 failsafe_soft_chain.  While it is true, RUNLEVEL=IDLE on
+ *                 every cycle: neither the key nor the resume restarts during
+ *                 the fault.  Once false, no write: recovery is manual (KEY).
+ *                 Last, not right after failsafe: the key procs before it run
+ *                 on every cycle, so their edges stay current; a key turned
+ *                 during the fault never restarts the machine by itself when
+ *                 the fault clears.  Its write of IDLE wins over theirs.
+ *                 A hard failsafe still wins: it claims the chain first.
+ *                 Gated by `-D HAS_FAILSAFE`.
  *
  *   2  runlevel:  inCh = KEY_ACTIVE.  EDGE-TRIGGERED (cb_runlevel_once_fn).
  *                 On KEY_ACTIVE 0→1 → write RUNLEVEL=STARTING (once).
@@ -52,10 +66,15 @@
 // 1. CONFIG
 // =============================================================================
 
-  ///  failsafe — FAILSAFE=true → force RUNLEVEL=FAILSAFE (dedicated value, see machines_defs.h), claim chain.
+  ///  halt_hold — once RUNLEVEL is HALT, claim the chain every cycle: only a reboot leaves HALT.
+static constexpr CbRunlevelHoldCfg kHaltHoldCfg {
+    .hold = RunLevel::HALT,
+};
+
+  ///  failsafe — FAILSAFE_HARD=true → force RUNLEVEL=HALT (dedicated value, see machines_defs.h), claim chain.
 static constexpr CbRunlevelCfg kFailsafeRunlevelCfg {
-    .high  = RunLevel::FAILSAFE,    ///< FAILSAFE=true → write FAILSAFE (dedicated value — triggers hardware safety in main.cpp).
-    .low   = std::nullopt,          ///< FAILSAFE=false → no write.
+    .high  = RunLevel::HALT,    ///< FAILSAFE_HARD=true → write HALT (dedicated value — triggers hardware safety in main.cpp).
+    .low   = std::nullopt,          ///< FAILSAFE_HARD=false → no write.
     .claim = true,                  ///< Block runlevel proc when failsafe is active.
 };
 
@@ -66,16 +85,33 @@ static constexpr CbRunlevelCfg kRunlevelCfg {
     .claim = false,                 ///< Last proc — nothing to protect behind.
 };
 
-#if defined(HAS_REMOTE_LINK_LOST_FALLBACK)
-  ///  remote_link — chantier 12.5: REMOTE_LINK_LOST 0→1 → force RUNLEVEL=IDLE + claim.
-  ///  Rising edge only (edge-triggered).  Falling edge = manual recovery via KEY.
-  ///  Sits AFTER failsafe so a FAILSAFE condition always wins.
-static constexpr CbRunlevelCfg kRemoteLinkRunlevelCfg {
-    .high  = RunLevel::IDLE,        ///< REMOTE_LINK_LOST 0→1 → write IDLE.
-    .low   = RunLevel::STARTING,    ///< REMOTE_LINK_LOST 1→0 → write STARTING (recovery — REMOTE_LINK_LOST engenders IDLE mode, no cold-start).
-    .claim = true,                  ///< Block KEY_ACTIVE proc on link loss.
+  ///  resume — in IDLE, a short press of the key restarts: IDLE leaves no key to turn off and on again.
+  ///  TODO(processors rework): a dedicated chain, the target following the state of the sound in IDLE.
+static constexpr CbRunlevelCfg kResumeRunlevelCfg {
+    .high  = RunLevel::STARTING,    ///< KEY_BTN pressed in IDLE → write STARTING.
+    .low   = std::nullopt,          ///< Release → no write.
+    .claim = false,                 ///< Last proc — nothing to protect behind.
+    .from  = RunLevel::IDLE,        ///< Only from IDLE: a press while RUNNING changes nothing.
 };
-#endif  // HAS_REMOTE_LINK_LOST_FALLBACK
+
+#if defined(HAS_REMOTE)
+  ///  safe_init — a start while an input is held goes back to IDLE (see the header).
+static constexpr CbRunlevelCfg kSafeInitRunlevelCfg {
+    .high  = std::nullopt,          ///< Inputs at rest → no write.
+    .low   = RunLevel::IDLE,        ///< An input held → IDLE instead of STARTING.
+    .claim = false,                 ///< failsafe_soft still runs behind.
+    .from  = RunLevel::STARTING,    ///< Only a start is refused.
+};
+#endif  // HAS_REMOTE
+
+#if defined(HAS_FAILSAFE)
+  ///  failsafe_soft — while FAILSAFE_SOFT is true, RUNLEVEL=IDLE on every cycle (last proc, see the header).
+static constexpr CbRunlevelCfg kFailsafeSoftRunlevelCfg {
+    .high  = RunLevel::IDLE,        ///< FAILSAFE_SOFT true → write IDLE, every cycle.
+    .low   = std::nullopt,          ///< FAILSAFE_SOFT false → no write: the machine stays IDLE until the operator presses KEY.
+    .claim = false,                 ///< Last proc — nothing to protect behind.
+};
+#endif  // HAS_FAILSAFE
 
 
 // =============================================================================
@@ -85,10 +121,8 @@ static constexpr CbRunlevelCfg kRemoteLinkRunlevelCfg {
   //  runlevel edge-triggered state — prevValue initialised to 0 (no prior lever state).
 static CbRunlevelOnceState gRunlevelOnceState {};
 
-#if defined(HAS_REMOTE_LINK_LOST_FALLBACK)
-  //  remote_link edge-triggered state — separate instance (one per proc).
-static CbRunlevelOnceState gRemoteLinkOnceState {};
-#endif
+  //  resume edge-triggered state — the press of KEY_BTN.
+static CbRunlevelOnceState gResumeOnceState {};
 
 
 // =============================================================================
@@ -97,44 +131,67 @@ static CbRunlevelOnceState gRemoteLinkOnceState {};
 
 /**
  * @brief  Runlevel chain proc array.
- * @details Steps (chantier 12.5 new design):
- *   1  failsafe    : CONTINUOUS — FAILSAFE=true → RUNLEVEL=FAILSAFE + claim (highest priority).
- *   1b remote_link : EDGE-TRIGGERED — REMOTE_LINK_LOST 0→1 → RUNLEVEL=IDLE + claim.
+ * @details Steps:
+ *   0  halt_hold   : HOLD — RUNLEVEL already HALT → claim (nothing behind runs, until a reboot).
+ *   1  failsafe    : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=HALT + claim (highest priority).
  *   2  runlevel    : EDGE-TRIGGERED — KEY_ACTIVE transition → RUNLEVEL=STARTING or TURNING_OFF.
+ *   3  resume      : EDGE-TRIGGERED — KEY_BTN pressed while IDLE → STARTING.
+ *   4  safe_init   : CONTINUOUS — STARTING with an input held (INPUTS_SAFE_INIT false) → IDLE.
+ *   5  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
- *   Priority: failsafe > remote_link > runlevel.  Failsafe always wins
- *   (the safety condition overrides everything).  remote_link claims when
- *   active so KEY_ACTIVE cannot immediately recover — the operator must
- *   explicitly reset (KEY → STARTING) once the link is back.
+ *   Priority: halt_hold > failsafe > failsafe_soft > runlevel, resume.  Failsafe
+ *   always wins (it claims the chain), and the HALT it writes is held by
+ *   halt_hold.  failsafe_soft holds IDLE for as long as it is active: the
+ *   operator restarts (KEY) once the link is back.
  */
 static CbProc kRunlevelProcs[] = {
-      // 1. failsafe — CONTINUOUS: FAILSAFE=true → force RunLevel::FAILSAFE (dedicated) + claim chain.
+      // 0. halt_hold — HOLD: RUNLEVEL already HALT → claim the chain (only a reboot leaves HALT).
+    { .name  = "halt_hold",
+      .fn    = cb_runlevel_hold_fn,
+      .cfg   = &kHaltHoldCfg,
+      .state = nullptr,
+    },
+      // 1. failsafe — CONTINUOUS: FAILSAFE_HARD=true → force RunLevel::HALT (dedicated) + claim chain.
     { .name  = "failsafe",
-      .inCh  = DigitalComBusID::FAILSAFE,
+      .inCh  = DigitalComBusID::FAILSAFE_HARD,
       .fn    = cb_runlevel_fn,
       .cfg   = &kFailsafeRunlevelCfg,
       .state = nullptr,
     },
-#if defined(HAS_REMOTE_LINK_LOST_FALLBACK)
-      // 1b. remote_link — EDGE-TRIGGERED: REMOTE_LINK_LOST 0→1 → RUNLEVEL=IDLE + claim.
-      //     Sits right after failsafe so it benefits from failsafe's claim
-      //     (no need to check FAILSAFE here — chain is already claimed).
-      //     Gated by HAS_REMOTE_LINK_LOST_FALLBACK — without the aggregator
-      //     chain, the proc is meaningless (REMOTE_LINK_LOST is never latched).
-    { .name  = "remote_link",
-      .inCh  = DigitalComBusID::REMOTE_LINK_LOST,
-      .fn    = cb_runlevel_once_fn,
-      .cfg   = &kRemoteLinkRunlevelCfg,
-      .state = &gRemoteLinkOnceState,
-    },
-#endif
       // 2. runlevel — EDGE-TRIGGERED: KEY_ACTIVE transition → STARTING/TURNING_OFF.
+#if defined(HAS_IGNIT_KEY)   // KEY_ACTIVE only exists with an ignition key
     { .name  = "runlevel",
       .inCh  = DigitalComBusID::KEY_ACTIVE,
       .fn    = cb_runlevel_once_fn,
       .cfg   = &kRunlevelCfg,
       .state = &gRunlevelOnceState,
     },
+      // 3. resume — EDGE-TRIGGERED: KEY_BTN pressed while IDLE → STARTING (KEY_ACTIVE already 1 after a soft fault).
+    { .name  = "resume",
+      .inCh  = DigitalComBusID::KEY_BTN,
+      .fn    = cb_runlevel_once_fn,
+      .cfg   = &kResumeRunlevelCfg,
+      .state = &gResumeOnceState,
+    },
+#endif
+#if defined(HAS_REMOTE)
+      // 4. safe_init — CONTINUOUS: STARTING with an input held → IDLE.
+    { .name  = "safe_init",
+      .inCh  = DigitalComBusID::INPUTS_SAFE_INIT,
+      .fn    = cb_runlevel_fn,
+      .cfg   = &kSafeInitRunlevelCfg,
+      .state = nullptr,
+    },
+#endif
+#if defined(HAS_FAILSAFE)
+      // 5. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
+    { .name  = "failsafe_soft",
+      .inCh  = DigitalComBusID::FAILSAFE_SOFT,
+      .fn    = cb_runlevel_fn,
+      .cfg   = &kFailsafeSoftRunlevelCfg,
+      .state = nullptr,
+    },
+#endif
 };
 
 // EOF runlevel_config.h

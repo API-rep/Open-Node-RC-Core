@@ -1,0 +1,24 @@
+# test_lights.cb — BASE profile of the TEST lights type
+#
+# A fictitious machine type used only by the Unity suite test_one_type: a node
+# whose channels are all digital (a trailer that only has lights).  Never
+# loaded by a real machine: the machine type filter keeps only the active type
+# (MACHINE_TYPE_TEST_LIGHTS).
+
+channels:
+
+- id: TEST_LAMP
+  infoName: "Test lamp"
+  type: digital
+  scope: BASE
+  theme: light
+  direction: downlink
+  value: low
+
+- id: TEST_FOG
+  infoName: "Test fog light"
+  type: digital
+  scope: BASE
+  theme: light
+  direction: uplink
+  value: low

@@ -108,3 +108,11 @@ The foundations are established and the overall direction is clear, but experime
 This document describes the intended architecture rather than a frozen specification.
 
 As the community, ideas and technologies evolve, the architecture is expected to evolve alongside them.
+
+---
+
+## Going Further
+
+* [ComBus](combus.md): the shared register, and where to read more.
+* [Nodes](nodes.md): what a node is made of.
+* [Linking nodes](linking_nodes.md): how remotes, machines and trailers are linked, and what keeps those links safe.

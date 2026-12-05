@@ -1,308 +1,179 @@
-# Failsafe Module — Architecture
+# Failsafe Module
 
-> **Note** : ce document décrit l'architecture du module failsafe central.  La chaîne `REMOTE_LINK_LOST` (signal séparé) est documentée dans `src/core/system/inputs/remote_link_lost.md`.
+This document is the reference of the failsafe module: its two chains (hard and soft), its naming conventions and its rules. The soft chain has its own document, [failsafe_soft.md](failsafe_soft.md).
 
 ---
 
-## 1. Architecture générale
+## 1. Two Severities, Two Chains
 
-Le failsafe est un module **inconditionnel** situé dans :
+The module distinguishes two severities of fault. Each one has its aggregate and its reaction:
+
+| Chain | Aggregate | Reaction (run level) | Example of cause |
+|---|---|---|---|
+| **hard** | `FAILSAFE_HARD` | `HALT`: motors stopped, put to sleep, disabled; only a reboot leaves it | low battery, loss of a link between boards |
+| **soft** | `FAILSAFE_SOFT` | `IDLE`: on hold; resuming takes the key | no command source drives, loss of a link to another node |
+
+The aggregate states the **severity**, not the reaction: the reaction may change without any renaming. The hard chain always wins over the soft one (§6).
+
+The whole module is enabled by `HAS_FAILSAFE` (set by `[env:machines]`). Without it, there is no chain, no aggregate and no contributor.
+
+---
+
+## 2. Naming Conventions
+
+| Element | Form | Examples |
+|---|---|---|
+| aggregate | `FAILSAFE_<SEVERITY>` | `FAILSAFE_HARD`, `FAILSAFE_SOFT` |
+| contributor | `<SOURCE>_FAIL` | `VBAT_FAIL`, `BOARD_LINK_FAIL`, `NODE_LINK_FAIL` |
+| flag of a contributor | `HAS_<SOURCE>_FAILSAFE` | `HAS_VBAT_FAILSAFE`, `HAS_BOARD_LINK_FAILSAFE` |
+| flag of the module | `HAS_FAILSAFE` | — |
+
+All these channels belong to the **`failsafe`** theme: the **failsafe group**. They are alarms, "true = fault". Their safe value is therefore `true`, declared `value: fault` in the `.cb` (§4).
+
+---
+
+## 3. Contributors
+
+A contributor states a **fact** ("the battery is failing", "a link between boards is down"), without any severity. The chain that reads it decides the severity.
+
+| Contributor | Fact | Written by | Flag | Chain today |
+|---|---|---|---|---|
+| `VBAT_FAIL` | battery below the threshold | `vbat_update()` (`src/core/system/vbat/vbat.cpp`) | `HAS_VBAT_FAILSAFE` | hard |
+| `BOARD_LINK_FAIL` | a receiving link, between boards of the node, is lost | `combus_link_supervisor_update()` (`src/core/system/combus/protocol/link/combus_link_supervisor.cpp`) | `HAS_BOARD_LINK_FAILSAFE` | hard |
+| `NODE_LINK_FAIL` | no command source drives (none alive, or several), or a receiving link to another node is lost | the base of the sources (`remote_sources_update()`, `src/core/system/input/remote_source.cpp`) on a board with a source module; `combus_link_supervisor_update()` elsewhere | `HAS_NODE_LINK_FAILSAFE` | soft |
+
+A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a chain: it stays neutral and **pluggable**.
+
+**Pluggable means movable, never duplicated.** A contributor is read by **a single chain**: the chain re-arms it to `true` after reading (§4), so a second chain would read a false fault. To change the severity of a contributor, move its line from one chain to the other.
+
+**A coupled link** (`ON_COUPLING`) has its own contributor, named by its `CouplingDev` (`fail`, for example `TRAILER_LINK_FAIL`): healthy while unhitched and during pairing; at fault when hitched without a healthy link: pairing in conflict (two candidates) or failed (too few answers), or a paired link lost after the grace counted from pairing. A coupled link never counts in `NODE_LINK_FAIL`: the machine puts this contributor in the chain of its choice. A coupled link refused at boot keeps this rule: healthy while unhitched, at fault once hitched, since it can never pair (see the [links](../combus/protocol/link/README.md)).
+
+`BOARD_LINK_FAIL` and `NODE_LINK_FAIL` are fed by the **scope** of the link: a link between boards counts as lost if it is silent, or never seen once its startup grace (`startupGraceMs`) is over; a link to another node counts as soon as it is not alive, never seen included. There is no per-link loss policy: the severity is decided by placing the contributor in a chain. The link of a command source (the remote) does not count in `combus_links_lost()`: its loss is the loss of a source, counted by the base of the sources ([command sources](../input/README.md)).
+
+---
+
+## 4. Proof of Life: `fault` by Default and Re-arming
+
+Each alarm is `true` (fault) by default: `value: fault` in its `.cb`. The builder checks it: a digital channel of the `failsafe` theme must declare `fault`, and `fault` is refused anywhere else.
+
+On every cycle:
+
+```text
+source module  → writes its contributor to false (healthy) if all is well
+chain          → reads the contributor, ORs it into the aggregate,
+                 then puts it back to true (cb_or_fn: "consume + guard")
+```
+
+If the source module stops writing, its contributor stays `true`: the fault is raised. The contributor is both a health state and a **proof of life**, without timeout or timestamp. Consequence: the instant value of a contributor on the bus is not the health state; read the aggregate.
+
+---
+
+## 5. The Chains
+
+Both chains have the same shape: a reset first (`cb_reset_fn`, aggregate to 0 = healthy), then one `cb_or_fn` per contributor (input = output = the contributor). The aggregate becomes `true` as soon as a contributor is at fault, for the cycle.
+
+| | Hard chain | Soft chain |
+|---|---|---|
+| code | `src/core/system/failsafe/failsafe_chain.cpp` (`kFailsafeChain[]`) | `src/core/system/failsafe/failsafe_soft_chain.cpp` (`kFailsafeSoftChain[]`) |
+| run by | `failsafe_update()` | `failsafe_soft_update()` |
+| contributors | `VBAT_FAIL`, `BOARD_LINK_FAIL` | `NODE_LINK_FAIL` |
+
+Each contributor is in an `#if defined(HAS_<SOURCE>_FAILSAFE)` block. A chain without a contributor writes `false` on every cycle.
+
+**Execution order** (`sys_manager_update()`, `src/machines/system/sys_manager.cpp`): reception (`com_rx_update`, whose supervisor writes the link contributors), command sources (`input_sources_update`, whose base writes `NODE_LINK_FAIL` on a board with a source module), battery (`vbat_update`), hard chain, soft chain. All the sources have therefore written before the chains, and both aggregates are fresh before the run level chain and the state machine of `main.cpp`. The startup value of the aggregates never reaches the state machine.
+
+### Shared Across the Node
+
+Both aggregates belong to the whole node. When one board overheats, every board must stop; once that board is fine again, all of them may go on. So `FAILSAFE_HARD` and `FAILSAFE_SOFT` are [`both_or`](../combus/channel_directions.md) channels: any board may raise them, and they stay raised as long as at least one board raises them.
+
+A value written by several boards cannot simply be sent like the others:
+
+- **Overwriting**: if a received frame overwrote the value of the board, its chain would erase it again on the next cycle, or the other way round.
+- **Ping-pong**: if a board sent back to a link what it has just received from it, both ends would keep each other's alarm alive, and it would never fall back.
+
+So each board keeps the two sides of the alarm apart:
+
+- **its own value**, the one its chain recomputes on every cycle;
+- **the last value received on each link**, kept in the snapshot of that link.
+
+What the board reads is their OR: its own value, or any live link. A received frame never overwrites the own value of the board; it only updates the value of its link.
+
+Three rules complete it:
+
+1. **No echo.** On each link, a board sends its own value OR what the other links brought, never what this link brought itself.
+2. **A board that never writes the alarm only relays it.** Otherwise, a board that only receives `FAILSAFE_HARD` would send its safe value, a fault, and the node would never leave the failsafe.
+3. **A lost link no longer counts**: its last value is stale. The loss itself is reported by the link contributors.
+
+Example, three boards of a node: E, a motor extension, computes its own `FAILSAFE_HARD`; S, another extension, only receives it.
+
+```text
+      E ──── L1 ──── M ──── L2 ──── S
+```
+
+- **E overheats.** M receives `1` from E, and its value becomes `1`. It sends `1` to S, but only its own value, `0`, back to E.
+- **E cools down.** Nothing keeps the `1` alive any more: E, M and S all fall back to `0`.
+
+Without the no-echo rule, M would have sent `1` back to E, and the two would keep the alarm alive forever. And if S sent its safe value instead of relaying, M would never leave the failsafe.
+
+---
+
+## 6. Reaction: the Run Level Chain
+
+The module knows neither run levels nor machines. The reaction lives in the run level chain of the machine, `kRunlevelProcs[]` (`src/machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h`), in this order:
+
+1. **holding `HALT`** (`cb_runlevel_hold_fn`): if the run level is already `HALT`, it makes a *claim*, which skips all the following steps;
+2. **`FAILSAFE_HARD`** (`cb_runlevel_fn`, on every cycle): while it is true, writes `HALT` and makes a *claim*;
+3. **`FAILSAFE_SOFT`** (`cb_runlevel_once_fn`, on a rising edge): writes `IDLE` and makes a *claim*;
+4. **the key** (`KEY_ACTIVE`, on its edges): `STARTING` or `TURNING_OFF`.
+
+`main.cpp` reacts to the run level: `case RunLevel::HALT` stops, puts to sleep and disables the motors on entry.
+
+**`HALT` is only left by a reboot**: once the hard fault has fallen, neither the key nor the soft fault leaves it. At reboot, `init.cpp` writes `IDLE`. The hold keeps no state: it only reads the value of `RUNLEVEL`.
+
+**Unknown value**: the `default` of the `switch` of `main.cpp` treats any value outside `RunLevel` (bug, corrupted value) as a hard fault. It writes `HALT`, which is then held.
+
+---
+
+## 7. Rules to Keep
+
+- **The module** holds no business logic (battery, links, inputs): it aggregates contributors and publishes two aggregates.
+- **A source module** owns its contributor and writes it on every cycle.
+- **A contributor** is read by a single chain.
+- **A failsafe** never touches the [contract of a link](../combus/protocol/handshake/README.md): blocking the frames would block the failsafe of the other boards.
+- **A machine** chooses its contributors (flags) and their chain (a line in the chain), and provides its reaction (run level chain).
+
+---
+
+## 8. Files
 
 ```text
 src/core/system/failsafe/
-```
+├── failsafe.h / .cpp              // failsafe_update(): runs the hard chain
+├── failsafe_chain.h / .cpp        // kFailsafeChain[]: reset + contributors of the hard chain
+├── failsafe_hard.cb               // FAILSAFE_HARD (SYSTEM, both_or)
+├── failsafe_soft_chain.h / .cpp   // kFailsafeSoftChain[]: soft chain
+├── failsafe_soft.cb               // FAILSAFE_SOFT (SYSTEM, both_or)
+└── failsafe_soft.md               // the soft chain
 
-Il existe dans toutes les builds, sans `HAS_FAILSAFE`.
+The contributors stay next to the module that writes them:
 
-En version minimale, il contient :
-
-- le ComBus global `FAILSAFE` ;
-- la chaîne de processors failsafe ;
-- un processor initial de reset ;
-- aucune source de failsafe optionnelle.
-
-Une chaîne vide, hors reset, est donc valide.
-
----
-
-## 2. Responsabilité du module `core/system/failsafe`
-
-Le module central est responsable de :
-
-- déclarer le ComBus global `FAILSAFE` ;
-- agréger les sous-ComBus `FAILSAFE_X` ;
-- construire la chaîne principale de processing ;
-- remettre `FAILSAFE` à `false` au début de chaque cycle ;
-- intégrer conditionnellement les contributions des autres modules ;
-- ne connaître ni les RunLevels, ni les machines, ni les remotes.
-
-Le failsafe produit uniquement :
-
-```text
-FAILSAFE = false → système sans fault détecté
-FAILSAFE = true  → au moins un fault détecté
-```
-
-Il ne décide pas directement quoi faire de cet état.
-
----
-
-## 3. Organisation des modules contributeurs
-
-Chaque module reste propriétaire de sa logique failsafe.
-
-Exemple :
-
-```text
-core/system/
-├── failsafe/
-│   ├── failsafe.h/.cpp
-│   ├── failsafe_chain.h/.cpp
-│   └── failsafe.cb
-│
-└── vbat/
-    ├── vbat.h/.cpp
-    ├── vbat_sense.h/.cpp
-    ├── vbat_alert.h/.cpp
-    └── vbat_failsafe.cb
-```
-
-Le module central agrège les contributions via la chaîne `kFailsafeChain[]` (déclarée dans `failsafe_chain.cpp`).  Chaque contributeur est un `CbProc` câblé sur un canal `FAILSAFE_X` avec le pattern `cb_or_fn` (consume + guard).
-
-Le processor et la logique métier restent dans leur module d'origine.  Le module `failsafe` central ne contient pas de logique spécifique VBAT, ComBus, température, etc.
-
----
-
-## 4. ComBus global et sous-ComBus
-
-Chaque source possède son propre sous-ComBus :
-
-```text
-FAILSAFE
-FAILSAFE_VBAT
-FAILSAFE_XXX
-```
-
-La relation est :
-
-```text
-module source
-    │
-    ├── réarme FAILSAFE_X
-    │
-    ▼
-FAILSAFE_X
-    │
-    ▼
-processor FAILSAFE_X (cb_or_fn)
-    │
-    ▼
-FAILSAFE
-```
-
-Le module source connaît son propre état.  Le module failsafe central agrège tous les états.
-
----
-
-## 5. Cycle de vie des `FAILSAFE_X`
-
-Principe :
-
-> Chaque `FAILSAFE_X` doit être réarmé à chaque cycle par son module propriétaire, puis son processor failsafe le remet systématiquement à `FAULT`.
-
-Exemple :
-
-```text
-cycle N
-  module VBAT → FAILSAFE_VBAT = healthy
-  chaîne failsafe → processor VBAT lit, évalue, force FAILSAFE_VBAT = fault
-
-cycle suivant
-  module VBAT tourne      → réarme FAILSAFE_VBAT
-  module VBAT ne tourne plus → FAILSAFE_VBAT reste fault
-```
-
-`FAILSAFE_X` représente à la fois un état de santé et une preuve de vie.  Pas besoin de TTL ni de timestamp.
-
----
-
-## 6. Contrat d'un processor failsafe
-
-```text
-Entrées : FAILSAFE (global) + FAILSAFE_X (levier/état)
-Sorties : FAILSAFE (global, éventuellement activé) + FAILSAFE_X (toujours forcé à fault)
-
-1. FAILSAFE global déjà true ?
-   oui → skip logique métier, force FAILSAFE_X = fault
-   non → vérifie FAILSAFE_X, évalue le levier, active FAILSAFE si nécessaire, force FAILSAFE_X = fault
-```
-
-Pas d'early exit global de la chaîne — tous les processors tournent à chaque cycle pour que tous les `FAILSAFE_X` soient consommés et remis à `FAULT`.  Une fois `FAILSAFE` activé, les processors suivants bypassent leur logique métier mais exécutent toujours leur maintenance (`force FAILSAFE_X = fault`).  Comportement : **guarded execution** / **local short-circuit**.
-
----
-
-## 7. Chaîne principale
-
-```text
-[ RESET FAILSAFE ]
-        │
-        ▼
-[ FAILSAFE VBAT ]
-        │
-        ▼
-[ FAILSAFE ... ]
-        │
-        ▼
-[ FAILSAFE XXX ]
-```
-
-`FAILSAFE` est une forme de latch limitée au cycle : `false` en tête, peut passer à `true` pendant le cycle, reste dans son état en fin de cycle, reset à `false` au cycle suivant.
-
----
-
-## 8. Initialisation et passe à vide
-
-Au démarrage, une première passe peut avoir lieu avant que tous les modules aient produit leur état normal.  Pas besoin d'état `INITIALIZING` explicite — le fonctionnement normal se met en place après cette passe à vide, à condition que l'orchestrateur garantisse l'ordre (voir §10).
-
----
-
-## 9. Réaction au `FAILSAFE`
-
-Le module central ne connaît ni `RUNNING`/`IDLE`/`SLEEPING`, ni machine, ni remote.  Il expose uniquement `FAILSAFE`.  Chaque environnement fournit sa propre réaction via la chaîne `kRunlevelProcs[]` :
-
-```text
-machine/config/combus/processors/runlevel/
-  runlevel_procs.h  // kRunlevelProcs[] — failsafe + remote_link + runlevel
-```
-
-Le processor `cb_runlevel_fn` (générique "set runlevel") est câblé sur `DigitalComBusID::FAILSAFE` avec la config `kFailsafeRunlevelCfg` :
-
-```cpp
-static constexpr CbRunlevelCfg kFailsafeRunlevelCfg {
-    .high  = RunLevel::FAILSAFE,    // FAILSAFE=true → write FAILSAFE (valeur dédiée)
-    .low   = std::nullopt,          // FAILSAFE=false → no write
-    .claim = true,                  // Block KEY_ACTIVE proc on link loss
-};
-```
-
-Le `case RunLevel::FAILSAFE` dans le `switch(curRunLevel)` de `main.cpp` exécute `stopAllDcDrivers` / `sleepAllDcDrivers` / `disableAllDcDrivers` sur `isNewRunLevel`.
-
-Découplage strict :
-
-```text
-core/system/failsafe  → détecte et publie FAILSAFE
-machine/.../runlevel  → consomme FAILSAFE, force RunLevel::FAILSAFE
-main.cpp              → réagit à RunLevel::FAILSAFE (sécurité hardware)
+src/core/system/com/board_link_fail.cb      // BOARD_LINK_FAIL (BOARD), written by combus_link_supervisor_update()
+src/core/system/com/node_link_fail.cb       // NODE_LINK_FAIL (BOARD), written by the base of the sources or by combus_link_supervisor_update()
+src/core/system/vbat/vbat_fail.cb           // VBAT_FAIL (SYSTEM, uplink_or)
+src/core/system/combus/processors/logic/cb_or.h   // cb_or_fn
 ```
 
 ---
 
-## 10. Règles à conserver
+## 9. Quick Reference
 
-**Core failsafe** : toujours présent, indépendant des RunLevels/machines/sources métier, propriétaire du `FAILSAFE` global, assemble les contributions compile-time.
-
-**Modules contributeurs** : propriétaires de leur logique métier, leur processor failsafe, leur canal `FAILSAFE_X` ; réarment leur `FAILSAFE_X` à chaque cycle.
-
-**Chaîne failsafe** : reset en tête, exécute tous les processors, premier fault verrouille `FAILSAFE` pour le cycle, processors suivants bypassent la logique métier mais forcent leur `FAILSAFE_X` à `FAULT`.
-
-**Ordre d'exécution** : toutes les sources (`input_update`, `vbat_update`, ...) doivent avoir tourné avant `failsafe_update()`, à chaque cycle, sans exception.  Cet invariant est garanti par `sys_manager_update()`.
-
-**Environnements** : ne modifient pas la logique centrale, consomment `FAILSAFE`, définissent leur propre réaction.
-
----
-
-## 11. Vue d'ensemble
-
-```text
-                    CORE / SYSTEM
-              ┌─────────────────────┐
-              │      FAILSAFE       │
-              │ FAILSAFE = false    │
-              │ chaîne centrale     │
-              └──────────┬──────────┘
-          ┌──────────────┼──────────────┐
-          ▼              ▼              ▼
-        vbat          autre           autre
-          │ réarme       │ réarme       │ réarme
-          ▼              ▼              ▼
-     FAILSAFE_VBAT  FAILSAFE_X       FAILSAFE_Y
-          └──────────────┼──────────────┘
-                         ▼
-                 chaîne failsafe → FAILSAFE global
-                         │
-                         ▼
-              kRunlevelProcs[] (machine)
-                         │
-                         ▼
-              RunLevel::FAILSAFE
-                         │
-                         ▼
-              main.cpp → stop/sleep/disable drivers
-```
-
-**Ligne de conduite** : le failsafe central agrège des preuves de santé fournies par les modules, les consomme à chaque cycle, les remet à `FAULT`, et publie un unique `FAILSAFE` global.  Les modules restent propriétaires de leur logique et de leurs processors.  Les environnements restent propriétaires de la réaction au failsafe.
-
----
-
-## 12. Lien avec `REMOTE_LINK_LOST` (signal séparé)
-
-`REMOTE_LINK_LOST` est un signal **distinct** du `FAILSAFE` global.  Il est géré par sa propre chaîne et déclenche une réaction différente (`RunLevel::IDLE` au lieu de `RunLevel::FAILSAFE`).
-
-**Voir** : `src/core/system/inputs/remote_link_lost.md` pour le détail de l'architecture, des contributeurs et de la réaction.
-
-**Résumé** :
-
-| Signal | Sémantique | Réaction |
-|--------|------------|----------|
-| `FAILSAFE` | Vraie faute (VBAT basse, etc.) | `RunLevel::FAILSAFE` (sécurité hardware complète) |
-| `REMOTE_LINK_LOST` | Silence du lien remote (déconnexion, perte signal) | `RunLevel::IDLE` (mise en attente, reprise automatique) |
-
-**Priorité** : `failsafe > remote_link > runlevel` — une vraie faute (`FAILSAFE`) l'emporte toujours sur une simple perte de lien.
-
----
-
-## 13. Fichiers du module
-
-```text
-src/core/system/failsafe/
-├── failsafe.h           // API publique (failsafe_update)
-├── failsafe.cpp         // Implémentation orchestrateur
-├── failsafe_chain.h     // Déclarations kFailsafeChain[]
-├── failsafe_chain.cpp   // Définition kFailsafeChain[] (reset + contributeurs)
-└── failsafe.cb          // Déclaration canal ComBus FAILSAFE
-```
-
-**Contributeurs actifs** :
-
-```text
-src/core/system/vbat/
-└── vbat_failsafe.cb     // Canal FAILSAFE_VBAT (réarmé par vbat_update)
-```
-
-**Chaîne REMOTE_LINK_LOST** (séparée) :
-
-```text
-src/core/system/inputs/
-├── remote_link_lost.cb           // Canal REMOTE_LINK_LOST (agrégat)
-├── ps4_ds4_bt_link_lost.cb       // Canal PS4_DS4_BT_LINK_LOST (contributeur)
-├── uart_link_lost.cb             // Canal UART_LINK_LOST (contributeur)
-├── remote_link_fallback_chain.h  // Déclarations kRemoteLinkFallbackChain[]
-└── remote_link_fallback_chain.cpp // Chaîne d'agrégation (reset + OR-guard)
-```
-
----
-
-## 14. Référence rapide
-
-| Concept | Implémentation |
-|---------|----------------|
-| Canal `FAILSAFE` | `src/core/system/failsafe/failsafe.cb` |
-| Chaîne `kFailsafeChain[]` | `src/core/system/failsafe/failsafe_chain.cpp` |
-| Processor `cb_or_fn` | `src/core/system/combus/processors/logic/cb_or.h` |
-| Réarmement `FAILSAFE_VBAT` | `src/core/system/vbat/vbat.cpp` (`vbat_update()`) |
-| Orchestration | `src/machines/system/sys_manager.cpp` (`sys_manager_update()`) |
-| Réaction runlevel | `src/machines/config/machines/volvo_A60H_bruder/combus/processors/runlevel/runlevel_procs.h` |
-| Réaction hardware | `src/machines/main.cpp` (`case RunLevel::FAILSAFE`) |
-| Lecture état | `comBus.digitalBus[DigitalComBusID::FAILSAFE].value` |
-
-**Note** : `runlevel_procs.h` est actuellement situé dans la config machine (`volvo_A60H_bruder/...`).  Une migration vers le core est prévue lors d'un rework futur des processors combus, pour harmoniser l'organisation des chaînes de processors.
+| Concept | Where |
+|---|---|
+| Holding `HALT` | `cb_runlevel_hold_fn`, `src/core/system/combus/processors/base/cb_runlevel.h` |
+| Aggregates | `failsafe_hard.cb`, `failsafe_soft.cb` |
+| Chains | `failsafe_chain.cpp`, `failsafe_soft_chain.cpp` |
+| Link contributors | `combus_link_supervisor_update()`, `src/core/system/combus/protocol/link/combus_link_supervisor.cpp`; `NODE_LINK_FAIL` by `remote_sources_update()` on a board with a source module |
+| Execution order | `sys_manager_update()`, `src/machines/system/sys_manager.cpp` |
+| Run level reaction | `kRunlevelProcs[]`, `.../processors/input/runlevel_config.h` |
+| Motor reaction | `src/machines/main.cpp`, `case RunLevel::HALT` |
+| Reading | `comBus.digitalBus[DigitalComBusID::FAILSAFE_HARD].value` (or `FAILSAFE_SOFT`) |

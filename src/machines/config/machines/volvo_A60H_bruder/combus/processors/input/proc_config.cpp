@@ -17,9 +17,12 @@
  *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms)
  *                                         -> out(KEY_ACTIVE)
  *                          key_on fires on press-down; key_off fires WHILE held >= 3 s.
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> failsafe(FAILSAFE) -> runlevel(KEY_ACTIVE)
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe(FAILSAFE_HARD)
+ *                                         -> failsafe_soft(FAILSAFE_SOFT) -> runlevel(KEY_ACTIVE)
  *                                         -> out(RUNLEVEL)
- *                          failsafe forces RUNLEVEL=IDLE when FAILSAFE=true (claims chain).
+ *                          halt_hold keeps HALT until a reboot (claims chain).
+ *                          failsafe forces RUNLEVEL=HALT when FAILSAFE_HARD=true (claims chain).
+ *                          failsafe_soft forces RUNLEVEL=IDLE on FAILSAFE_SOFT rising edge.
  *                          runlevel drives STARTING/TURNING_OFF from KEY_ACTIVE.
  *     INPUT_CRUISE_NORMAL : in(CRUISE_ACTIVE) -> gate(SUBGEAR_BUS != 0 → force 0)
  *                                              -> toggle(CRUISE_TOGGLE_BTN)
@@ -30,7 +33,7 @@
  *******************************************************************************
  */
 
-#ifdef IS_MAINBOARD
+#if defined(HAS_INPUT_PROC)   // the board that runs the input chains (was IS_MAINBOARD)
 
 #include "proc_config.h"
 
@@ -38,8 +41,11 @@
 #include <core/config/machines/dumper_truck/motion/dumper_truck_motion.h>  // kDumperTruckGearShift
 #include <core/system/combus/combus_defs.h>                                          // ChanLayer
 #include <core/system/combus/processors/input/cb_btn.h>    // cb_btn_push_fn, cb_btn_toggle_fn, cb_btn_inc_fn, cb_btn_dec_fn, CbBtnCfg, CbBtnState, CbBtnTrigger
-#include <core/system/combus/processors/base/cb_runlevel.h>               // cb_runlevel_fn, CbRunlevelCfg
+#include <core/system/combus/processors/base/cb_runlevel.h>               // cb_runlevel_fn, cb_runlevel_hold_fn, CbRunlevelCfg
 #include <core/system/combus/processors/base/cb_bypass.h>                 // cb_bypass_fn
+#include <core/system/combus/processors/math/cb_center.h>                 // cb_center_fn, CbCenterCfg
+#include <core/system/combus/processors/math/cb_abs.h>                    // cb_abs_fn
+#include <core/system/combus/processors/math/cb_scale.h>                  // cb_scale_fn, CbScaleCfg
 
 
 // Chain configs — included in any order (no cross-dependencies between input chains).
@@ -47,8 +53,9 @@
 #include "subgear_config.h"        // kSubGearProcs — neutral-gate + toggle + inc + dec
 #include "direct_drive_config.h"   // kDirectDriveProcs — toggle
 #include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off
-#include "runlevel_config.h"       // kRunlevelProcs — failsafe + runlevel
+#include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + failsafe_soft + runlevel
 #include "cruise_input_config.h"   // kCruiseInputProcs — gate(SUBGEAR) + toggle(□)
+#include "brake_input_config.h"    // kBrakeInputProcs — center + abs + scale
 
 
 // =============================================================================
@@ -124,8 +131,17 @@ CbChain kInputChains[INPUT_CH_COUNT] = {
     .procCount  = 0u,
   },
 
+  // INPUT_BRAKE — BRAKE_STICK (released at neutral) → [center, abs, scale] → BRAKE_BUS (released at 0).
+  // The throttle chain (cb_brake) reads BRAKE_BUS and merges the reverse brake into it.
+  { .name       = "brake",
+    .inCh       = AnalogComBusID::BRAKE_STICK,
+    .outCh      = AnalogComBusID::BRAKE_BUS,
+    .procs      = kBrakeInputProcs,
+    .procCount  = static_cast<uint8_t>(std::size(kBrakeInputProcs)),
+  },
+
 };
 
-#endif  // IS_MAINBOARD
+#endif  // HAS_INPUT_PROC
 
 // EOF proc_config.cpp

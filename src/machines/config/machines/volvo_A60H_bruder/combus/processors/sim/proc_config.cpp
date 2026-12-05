@@ -20,7 +20,7 @@
  *                    subgear-claim(SUBGEAR_BUS), direct-claim(DIRECT_DRIVE),
  *                    gear-fsm(DRIVE_STATE_BUS), gear-ramp -> out(GEAR)
  *                    gear-inv-ratio: wheel_speed * 1000 / gearRatio[prevGear] = engine_rpm;
- *                    writes engine_rpm to ESC_RPM_BUS (sound node reads engine RPM).
+ *                    writes engine_rpm to ESC_RPM_BUS, where the RPM is published.
  *
  *     SIM_STEERING : in(STEERING_BUS) -> bypass(DIRECT_DRIVE), ramp -> out(STEERING_BUS)
  *     SIM_DUMP     : in(DUMP_BUS) -> bypass(DIRECT_DRIVE), ramp -> out(DUMP_BUS)
@@ -29,7 +29,7 @@
  *******************************************************************************
  */
 
-#ifdef IS_MAINBOARD
+#if defined(HAS_SIM_PROC)     // the board that runs the simulation chains (was IS_MAINBOARD)
 
 #include "proc_config.h"
 
@@ -98,6 +98,6 @@ CbChain kSimChannels[SIM_CH_COUNT] = {
   },
 };
 
-#endif  // IS_MAINBOARD
+#endif  // HAS_SIM_PROC
 
 // EOF proc_config.cpp

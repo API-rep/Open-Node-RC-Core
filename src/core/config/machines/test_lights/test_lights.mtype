@@ -1,0 +1,5 @@
+# test_lights.mtype — the TEST lights, used only by the tests
+
+couplers:
+  socket: []
+  plug: []

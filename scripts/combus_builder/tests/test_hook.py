@@ -84,17 +84,18 @@ def test_skip_not_requested_when_unset(hook, monkeypatch):
 # Expected artefacts
 # =============================================================================
 
-NINE = {
+TEN = {
     "combus.cpp", "combus.h", "combus_ids.h",
     "combus_system_ids.h", "combus_base_ids.h",
     "combus_system_md5.h", "combus_base_md5.h", "combus_md5.h",
     "combus_wire_common.h",
+    "combus_peer_links.h",
 }
 
 
-def test_expected_artifacts_are_the_nine_files(hook):
-    assert set(hook.EXPECTED_ARTIFACTS) == NINE
-    assert len(hook.EXPECTED_ARTIFACTS) == 9
+def test_expected_artifacts_are_the_ten_files(hook):
+    assert set(hook.EXPECTED_ARTIFACTS) == TEN
+    assert len(hook.EXPECTED_ARTIFACTS) == 10
 
 
 def test_expected_artifacts_single_board_is_unchanged(hook):
@@ -107,8 +108,8 @@ def test_expected_artifacts_node_prefixes_only_the_other_boards(hook):
               ("soundboard", "volvo_soundboard")]
     got = hook._expected_artifacts_for_node(
         boards, is_node=True, current_env="volvo_mainboard")
-    # 9 unprefixed (current board) + 8 prefixed for the one other board.
-    assert len(got) == 9 + 8
+    # 10 unprefixed (current board) + 9 prefixed for the one other board.
+    assert len(got) == 10 + 9
     assert set(hook.EXPECTED_ARTIFACTS) <= set(got)
     prefix = "soundboard"
     assert {
@@ -209,7 +210,14 @@ def test_collect_node_boards_without_mother_env(hook):
 
 def test_default_out_dir_uses_project_build_dir(hook, tmp_path):
     env = FakeEnv(PROJECT_BUILD_DIR=str(tmp_path / "build"), PIOENV="x")
-    assert hook._default_out_dir(env) == tmp_path / "build" / "combus_generated"
+    assert hook._default_out_dir(env) == tmp_path / "build" / "x" / "combus_generated"
+
+
+def test_default_out_dir_is_not_shared_between_envs(hook, tmp_path):
+    """Two environments never write the same directory (their channel sets can differ)."""
+    a = hook._default_out_dir(FakeEnv(PROJECT_BUILD_DIR=str(tmp_path), PIOENV="volvo"))
+    b = hook._default_out_dir(FakeEnv(PROJECT_BUILD_DIR=str(tmp_path), PIOENV="test"))
+    assert a != b
 
 
 def test_default_out_dir_falls_back_to_pio_build_env(hook, tmp_path):
@@ -241,14 +249,30 @@ def test_read_all_env_names_missing_file(hook, tmp_path):
     assert hook._read_all_env_names(tmp_path) == []
 
 
-def test_discover_cb_sources_finds_cb_and_cbch_sorted(hook, tmp_path):
+def test_discover_cb_sources_finds_cb_and_cbproc_sorted(hook, tmp_path):
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "z.cb").write_text("channels: []", encoding="utf-8")
-    (tmp_path / "a.cbch").write_text("channels: []", encoding="utf-8")
+    (tmp_path / "a.cbproc").write_text("channels: []", encoding="utf-8")
     (tmp_path / "ignored.yaml").write_text("x: 1", encoding="utf-8")
     got = hook._discover_cb_sources(tmp_path)
     assert got == sorted(got)
-    assert [Path(p).name for p in got] == ["a.cbch", "z.cb"]
+    assert [Path(p).name for p in got] == ["a.cbproc", "z.cb"]
+
+
+def test_discover_builder_sources_lists_the_builder_code(hook, tmp_path):
+    """A change of the builder code must regenerate the artefacts (a new MD5 rule, for example)."""
+    builder = tmp_path / "scripts" / "combus_builder"
+    (builder / "canon").mkdir(parents=True)
+    (builder / "tests").mkdir()
+    (builder / "md5.py").write_text("", encoding="utf-8")
+    (builder / "canon" / "channels.py").write_text("", encoding="utf-8")
+    (builder / "tests" / "test_md5.py").write_text("", encoding="utf-8")
+    (tmp_path / "scripts" / "combus_scons_hook.py").write_text("", encoding="utf-8")
+    got = hook._discover_builder_sources(tmp_path)
+    rel = sorted(Path(p).relative_to(tmp_path).as_posix() for p in got)
+    assert rel == ["scripts/combus_builder/canon/channels.py",
+                   "scripts/combus_builder/md5.py",
+                   "scripts/combus_scons_hook.py"]
 
 
 # =============================================================================
@@ -256,22 +280,22 @@ def test_discover_cb_sources_finds_cb_and_cbch_sorted(hook, tmp_path):
 # =============================================================================
 
 def test_skip_action_fails_when_artefacts_missing(hook, tmp_path, capsys):
-    env = FakeEnv(PROJECT_BUILD_DIR=str(tmp_path))
+    env = FakeEnv(PROJECT_BUILD_DIR=str(tmp_path), PIOENV="x")
     rc = hook._skip_action(None, None, env)
     assert rc == 1
     assert "COMBUS_BUILDER_SKIP" in capsys.readouterr().err
 
 
 def test_skip_action_fails_on_partial_artefacts(hook, tmp_path):
-    out = tmp_path / "combus_generated"
+    out = tmp_path / "x" / "combus_generated"
     _touch_all(out, list(hook.EXPECTED_ARTIFACTS)[:-1])
-    assert hook._skip_action(None, None, FakeEnv(PROJECT_BUILD_DIR=str(tmp_path))) == 1
+    assert hook._skip_action(None, None, FakeEnv(PROJECT_BUILD_DIR=str(tmp_path), PIOENV="x")) == 1
 
 
 def test_skip_action_succeeds_with_all_artefacts(hook, tmp_path):
-    out = tmp_path / "combus_generated"
+    out = tmp_path / "x" / "combus_generated"
     _touch_all(out, hook.EXPECTED_ARTIFACTS)
-    assert hook._skip_action(None, None, FakeEnv(PROJECT_BUILD_DIR=str(tmp_path))) == 0
+    assert hook._skip_action(None, None, FakeEnv(PROJECT_BUILD_DIR=str(tmp_path), PIOENV="x")) == 0
 
 
 # =============================================================================
@@ -281,7 +305,7 @@ def test_skip_action_succeeds_with_all_artefacts(hook, tmp_path):
 ROOT_FLAGS = {"IS_MACHINE", "HAS_FAILSAFE", "MACHINE_VOLVO_A60_H_BRUDER"}
 MAIN_FLAGS = ROOT_FLAGS | {
     "IS_MAINBOARD", "BOARD_ESP32_8M_6S", "HAS_VBAT_FAILSAFE", "VBAT_LIPO",
-    "HAS_REMOTE_LINK_LOST_FALLBACK", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY",
+    "HAS_BOARD_LINK_FAILSAFE", "HAS_NODE_LINK_FAILSAFE", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY",
 }
 EXT_FLAGS = ROOT_FLAGS | {"IS_EXT_BOARD", "BOARD_ESP32_8M_6S"}
 
@@ -300,7 +324,7 @@ def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_ver
         return BuildContext(buildroot=REPO_ROOT / "src", defines=frozenset(flags),
                             defines_with_value={}, cppdefines_source="override")
 
-    _, _, parsed = discover_and_parse(project_root=REPO_ROOT)
+    _, _, parsed = discover_and_parse(project_root=REPO_ROOT, machine_type="dumper_truck")
     node = NodeContext(
         mother_env="test_node",
         boards={None: ctx(ROOT_FLAGS), "mainboard": ctx(MAIN_FLAGS), "extboard": ctx(EXT_FLAGS)},
@@ -331,7 +355,7 @@ def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_ver
 def test_node_mode_produces_every_expected_artefact(hook, tmp_path, current, other):
     staging, boards = _node_staging(hook, tmp_path, current)
     expected = hook._expected_artifacts_for_node(boards, is_node=True, current_env=current)
-    assert len(expected) == 9 + 8
+    assert len(expected) == 10 + 9
     missing = [n for n in expected if not (staging / n).is_file()]
     assert not missing, f"files not generated: {missing}"
     # Nothing prefixed for the current board, nothing unexpected overall.
@@ -357,7 +381,7 @@ def test_node_mode_unprefixed_files_belong_to_the_current_board(hook, tmp_path):
 
 def test_node_mode_writes_the_project_version(hook, tmp_path):
     """The version read from project_version.h reaches combus_wire_common.h."""
-    staging, _ = _node_staging(hook, tmp_path, project_version=(8, 9))
+    staging, _ = _node_staging(hook, tmp_path, project_version=(8, 9, 0))
     text = (staging / "combus_wire_common.h").read_text(encoding="utf-8")
     assert "kProjectVersionMajor = 8u;" in text
     assert "kProjectVersionMinor = 9u;" in text
