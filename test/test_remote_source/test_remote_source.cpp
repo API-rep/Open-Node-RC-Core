@@ -14,7 +14,15 @@
  *     4  two sources alive: no mapper runs, safe values, NODE_LINK_FAIL true;
  *     5  return: the source drives again, NODE_LINK_FAIL false;
  *     6  no source, or too many: NODE_LINK_FAIL true;
- *     7  a link to another node lost: NODE_LINK_FAIL true, the source still drives.
+ *     7  a link to another node lost: NODE_LINK_FAIL true, the source still drives;
+ *     8  a source back with a command held waits, inputs at their safe value, until all its
+ *        inputs are at rest for kRemoteRestHoldMs (review 08, finding 3);
+ *     9  at rest at the same time: an input released, then held again while another is
+ *        released, does not count;
+ *     10 a break in the rest starts the hold again;
+ *     11 an exempt input (not in the rest list) may be held, but not before the source drives;
+ *     12 each way a source becomes the driver waits: return, end of two alive, another source;
+ *     13 nothing to find at rest: the source drives at once.
  *
  *   Then a module (remote_module.h), with a fake backend that writes PS4_LY and
  *   PS4_CIRCLE, a reframer that adds an offset and counts its passes, and the
@@ -329,6 +337,185 @@ void test_row7_a_lost_link_to_another_node_counts( void )
 	combus_link_supervisor_start(nullptr, 0u);
 	cycle();
 	TEST_ASSERT_FALSE(nodeLinkFail());
+}
+
+
+
+	/** The rest list of rows 8 to 12: the throttle and the horn. */
+static const AnalogComBusID  kRestAnalog[]  = { AnalogComBusID::THROTTLE_STICK };
+static const DigitalComBusID kRestDigital[] = { DigitalComBusID::HORN_BTN };
+
+static void restOnThrottleAndHorn( void )
+{
+	s_sources.rest = { { kRestAnalog, 1u }, { kRestDigital, 1u } };
+}
+
+static RemoteSourceState state( void ) { return s_sources.watch.state; }
+
+	/** Cycles during `ms` milliseconds. */
+static void cyclesFor( uint32_t ms )
+{
+	for (const uint32_t t0 = millis(); (millis() - t0) < ms; ) { cycle(); delay(2u); }
+}
+
+
+void test_row8_a_source_back_with_a_command_held_waits( void )
+{
+	restOnThrottleAndHorn();
+	s_a.alive = true;                     // throttle 50000, horn held
+	cycle();
+
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()),
+	                          "a source back with a command held drives at once");
+	assertSafeValues();
+	TEST_ASSERT_TRUE(nodeLinkFail());
+	TEST_ASSERT_EQUAL_UINT16(1u, s_a.applies);   // its mapper runs, for the check
+
+		// Held for long: it keeps waiting
+	cyclesFor(kRemoteRestHoldMs * 2u);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()));
+	assertSafeValues();
+
+		// All released: still waiting until the hold is over
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = false;
+	cycle();
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()));
+	TEST_ASSERT_TRUE(nodeLinkFail());
+	cyclesFor(kRemoteRestHoldMs + 10u);
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_FALSE(nodeLinkFail());
+
+		// Now it drives: a real press reaches the machine
+	s_a.horn = true;
+	cycle();
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::HORN_BTN));
+}
+
+
+void test_row9_at_rest_at_the_same_time( void )
+{
+	restOnThrottleAndHorn();
+	s_a.alive = true;
+	cycle();
+
+		// The horn released, the throttle held
+	s_a.horn = false;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+		// The horn held again, the throttle released: each has been at rest, never together
+	s_a.horn     = true;
+	s_a.throttle = CbusNeutral;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()),
+	                          "inputs at rest one after the other let the source drive");
+	assertSafeValues();
+
+	s_a.horn = false;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+}
+
+
+void test_row10_a_break_in_the_rest_starts_the_hold_again( void )
+{
+	restOnThrottleAndHorn();
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = false;
+	s_a.alive    = true;
+	cyclesFor(kRemoteRestHoldMs - 30u);
+
+		// One cycle held, then at rest again
+	s_a.horn = true;
+	cycle();
+	s_a.horn = false;
+	cyclesFor(kRemoteRestHoldMs - 30u);
+
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()),
+	                          "the hold did not start again after a break");
+	cyclesFor(40u);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+}
+
+
+void test_row11_an_exempt_input_may_be_held( void )
+{
+	static const DigitalComBusID none[] = { DigitalComBusID::HORN_BTN };
+	s_sources.rest = { { kRestAnalog, 1u }, { none, 0u } };    // the horn is exempt (safeAtInit: false)
+
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = true;
+	s_a.alive    = true;
+	cycle();
+
+		// Waiting: even the exempt input keeps its safe value
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()));
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::HORN_BTN), "an exempt input reached the machine before the source drives");
+
+	cyclesFor(kRemoteRestHoldMs + 10u);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::HORN_BTN));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, analog(AnalogComBusID::THROTTLE_STICK));
+}
+
+
+	/** Row 12: the source at rest, until it drives. */
+static void driveAtRest( FakeSource& s )
+{
+	s.throttle = CbusNeutral;
+	s.horn     = false;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+}
+
+
+void test_row12_each_way_to_become_the_driver_waits( void )
+{
+	restOnThrottleAndHorn();
+
+		// Return after a loss
+	s_a.alive = true;
+	driveAtRest(s_a);
+	s_a.alive = false;
+	cycle();
+	s_a.alive    = true;
+	s_a.throttle = 60000u;
+	cycle();
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()), "return");
+	assertSafeValues();
+
+		// The end of two sources alive
+	driveAtRest(s_a);
+	s_b.alive = true;
+	cycle();
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::SEVERAL), static_cast<int>(state()));
+	s_b.alive    = false;
+	s_a.throttle = 60000u;
+	cycle();
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()), "end of two");
+	assertSafeValues();
+
+		// Another source, in the same cycle
+	driveAtRest(s_a);
+	s_a.alive    = false;
+	s_b.alive    = true;
+	s_b.throttle = 60000u;
+	cycle();
+	TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()), "another source");
+	TEST_ASSERT_EQUAL_UINT8(1u, s_sources.watch.active);
+	assertSafeValues();
+	TEST_ASSERT_TRUE(nodeLinkFail());
+}
+
+
+void test_row13_nothing_to_find_at_rest_drives_at_once( void )
+{
+	s_a.alive = true;                     // the rest list is empty (setUp)
+	cycle();
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_EQUAL_UINT16(50000u, analog(AnalogComBusID::THROTTLE_STICK));
 }
 
 
@@ -880,6 +1067,12 @@ void setup()
 	RUN_TEST(test_row6_no_source_declared_is_a_loss);
 	RUN_TEST(test_row6b_too_many_sources_is_a_loss);
 	RUN_TEST(test_row7_a_lost_link_to_another_node_counts);
+	RUN_TEST(test_row8_a_source_back_with_a_command_held_waits);
+	RUN_TEST(test_row9_at_rest_at_the_same_time);
+	RUN_TEST(test_row10_a_break_in_the_rest_starts_the_hold_again);
+	RUN_TEST(test_row11_an_exempt_input_may_be_held);
+	RUN_TEST(test_row12_each_way_to_become_the_driver_waits);
+	RUN_TEST(test_row13_nothing_to_find_at_rest_drives_at_once);
 
 	RUN_TEST(test_m1_the_module_drives_through_the_base);
 	RUN_TEST(test_m2_the_table_of_the_instance_replaces_the_one_of_the_type);

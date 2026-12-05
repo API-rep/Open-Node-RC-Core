@@ -16,7 +16,7 @@
 
 #include <iterator>   // std::size
 
-#include <combus_peer_links.h>                                    // generated: kRemoteAnalogInputs, kRemoteDigitalInputs
+#include <combus_peer_links.h>                                    // generated: kRemote*Inputs, kRemote*RestInputs
 #include <core/system/input/remote_source.h>                      // remote_sources_update()
 #include <core/system/input/remote_module.h>                      // RemoteModule
 #include <core/system/input/ps4/ps4_backend.h>                    // ps4_backend_begin(), ps4_backend_sample_age_ms(), ps4_backend_refresh()
@@ -70,10 +70,17 @@ static const RemoteSourceDev kSources[] = {
 	{ "ps4", remote_module_poll, remote_module_apply, &s_ps4 },
 };
 
+	/// The inputs a source must find at rest before it drives (safeAtInit in the .cb).
+static const RemoteInputs kRestInputs = {
+	{ combus::peer::kRemoteAnalogRestInputs,  combus::peer::kRemoteAnalogRestInputCount },
+	{ combus::peer::kRemoteDigitalRestInputs, combus::peer::kRemoteDigitalRestInputCount },
+};
+
 static RemoteSources s_sources = {
 	.devs   = kSources,
 	.count  = static_cast<uint8_t>(std::size(kSources)),
 	.inputs = kInputs,
+	.rest   = kRestInputs,
 };
 
 

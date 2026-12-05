@@ -5,6 +5,8 @@
 
 #include "remote_source.h"
 
+#include <Arduino.h>   // millis()
+
 #include <core/system/combus/combus_access.h>   // combus_set_raw_analog(), combus_set_digital()
 #include <core/system/debug/logging/debug.h>
 
@@ -46,6 +48,31 @@ static void takeBackSafeValues( const RemoteInputs& inputs, ComBus& bus )
 
 
 /**
+ * @brief Rest. True if every input of the list is at its safe value, as the mapper left it.
+ *
+ * @param rest  The inputs to find at rest.
+ * @param bus   ComBus the inputs are read from.
+ */
+
+static bool inputsAtRest( const RemoteInputs& rest, const ComBus& bus )
+{
+		// Each analog input
+	for (uint8_t i = 0u; i < rest.analog.count; ++i) {
+		const AnalogComBus& ch = bus.analogBus[static_cast<uint8_t>(rest.analog.ids[i])];
+		if (ch.value != ch.safe) { return false; }
+	}
+
+		// Each digital input
+	for (uint8_t i = 0u; i < rest.digital.count; ++i) {
+		const DigitalComBus& ch = bus.digitalBus[static_cast<uint8_t>(rest.digital.ids[i])];
+		if (ch.value != ch.safe) { return false; }
+	}
+
+	return true;
+}
+
+
+/**
  * @brief Log of a change. Says which source drives, or why none does.
  *
  * @param sources  The sources of the board, their watch already updated.
@@ -57,6 +84,11 @@ static void logChange( const RemoteSources& sources, const bool* alive )
 	switch (sources.watch.state) {
 		case RemoteSourceState::ONE:
 			sys_log_info("[REMOTE_SOURCE] source '%s' drives\n", sources.devs[sources.watch.active].name);
+			break;
+
+		case RemoteSourceState::WAITING:
+			sys_log_warn("[REMOTE_SOURCE] source '%s' waits for its inputs at rest\n",
+			             sources.devs[sources.watch.active].name);
 			break;
 
 		case RemoteSourceState::SEVERAL:
@@ -94,12 +126,16 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  * @details In order:
  *   1. Ask each source if it is alive.  Every source is asked, even once a second one
  *      is found: each module keeps its own state up to date.
- *   2. Exactly one alive: its mapper writes the inputs.  A new driver starts from the
- *      safe values: an input its table does not route never keeps the value of the
- *      previous one.  None or several: the safe values, so that nothing moves while
- *      the driver has no single source.
- *   3. Log the change of state, or of the source that drives, once.
- *   4. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
+ *   2. Exactly one alive: a new one (first update, after none or several, or another
+ *      source) starts from the safe values and waits: an input its table does not route
+ *      never keeps the value of the previous one.  None or several: the safe values,
+ *      so that nothing moves while the driver has no single source.
+ *   3. Waiting: its mapper writes the inputs, which are then checked.  At rest without
+ *      a break for kRemoteRestHoldMs, it drives, from this cycle on.  Otherwise the
+ *      safe values again, the exempt inputs included: nothing of the source reaches the
+ *      machine before it drives.  Nothing to find at rest: it drives at once.
+ *   4. Log the change of state, or of the source alive, once.
+ *   5. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
  *      is the only writer of the contributor on a board that acquires the commands.
  */
@@ -123,27 +159,53 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 		}
 	}
 
-	const RemoteSourceState state = (aliveCount == 0u) ? RemoteSourceState::NONE
-	                              : (aliveCount == 1u) ? RemoteSourceState::ONE
-	                                                   : RemoteSourceState::SEVERAL;
+	RemoteSourceState state = (aliveCount == 0u) ? RemoteSourceState::NONE
+	                        : (aliveCount == 1u) ? RemoteSourceState::ONE
+	                                             : RemoteSourceState::SEVERAL;
 
-		// 2. The source that drives, from the safe values when it is a new one, or the safe values
+		// 2. The source alive: a new one starts from the safe values, and waits
+	const bool restToCheck = (sources.rest.analog.count + sources.rest.digital.count) > 0u;
+
 	if (state == RemoteSourceState::ONE) {
-		const bool newDriver = !sources.watch.started
-		                    || sources.watch.state != RemoteSourceState::ONE
-		                    || sources.watch.active != active;
+		const bool sameSource = sources.watch.started
+		                     && (sources.watch.state == RemoteSourceState::WAITING
+		                      || sources.watch.state == RemoteSourceState::ONE)
+		                     && sources.watch.active == active;
 
-		if (newDriver) { takeBackSafeValues(sources.inputs, bus); }
+		if (!sameSource) {
+			takeBackSafeValues(sources.inputs, bus);
+			sources.watch.atRest = false;
+		}
+
+		if (!sameSource && restToCheck) { state = RemoteSourceState::WAITING; }
+		if (sameSource)                 { state = sources.watch.state; }
 
 		sources.devs[active].apply(bus, sources.devs[active].ctx);
 	} else {
 		takeBackSafeValues(sources.inputs, bus);
 	}
 
-		// 3. Log the change
+		// 3. Waiting: at rest, without a break, long enough
+	if (state == RemoteSourceState::WAITING) {
+		const uint32_t now    = millis();
+		const bool     atRest = inputsAtRest(sources.rest, bus);
+
+		if (atRest && !sources.watch.atRest) { sources.watch.restSinceMs = now; }
+
+		sources.watch.atRest = atRest;
+
+		if (atRest && (now - sources.watch.restSinceMs) >= kRemoteRestHoldMs) {
+			state = RemoteSourceState::ONE;
+		} else {
+			takeBackSafeValues(sources.inputs, bus);
+		}
+	}
+
+		// 4. Log the change
 	const bool changed = !sources.watch.started
 	                  || state != sources.watch.state
-	                  || (state == RemoteSourceState::ONE && active != sources.watch.active);
+	                  || (state != RemoteSourceState::NONE && state != RemoteSourceState::SEVERAL
+	                   && active != sources.watch.active);
 
 	sources.watch.state   = state;
 	sources.watch.active  = active;
@@ -151,7 +213,7 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 
 	if (changed) { logChange(sources, alive); }
 
-		// 4. Contributor of the loss
+		// 5. Contributor of the loss
 #if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE)
 	const bool lost = (state != RemoteSourceState::ONE) || combus_links_lost(LinkScope::INTER_NODE);
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, lost);

@@ -5,10 +5,15 @@
  * @details A command source is a module of the board that acquires the commands
  *   (HAS_REMOTE): a PS4 controller, an SBUS or PPM receiver, the remote of the project.
  *   Each cycle, remote_sources_update() asks each source if it is alive:
- *   - exactly one alive: its mapper writes the inputs (*_STICK, *_BTN, BOARD channels);
+ *   - exactly one alive: its mapper writes the inputs (*_STICK, *_BTN, BOARD channels),
+ *     once it has been seen with its inputs at rest (below);
  *   - none, or several: no mapper runs, the inputs go back to their safe value (stick
  *     at neutral, button released), and the loss is raised.  Two sources alive at once
  *     never drive the machine: the source manager cannot know which one the driver holds.
+ *   A source that becomes the driver first waits: it drives once every input it must find
+ *   at rest (safeAtInit in the .cb) is at its safe value, all at the same time, for
+ *   kRemoteRestHoldMs.  Meanwhile, every input keeps its safe value: a command held when
+ *   the source comes back never reaches the machine.
  *   The loss is NODE_LINK_FAIL, which the source manager writes on a HAS_REMOTE board.  The source manager
  *   holds no state of its own: the caller owns the sources and their watch.
  *   Design: src/core/system/input/README.md.
@@ -85,6 +90,10 @@ struct RemoteInputs {
 	/// Upper bound of the sources of one board.  Beyond it, none is counted (loss raised).
 inline constexpr uint8_t kRemoteSourceMaxCount = 8u;
 
+	/// How long the inputs of a new driver stay at rest before it drives: one read that looks at rest
+	/// (a corrupted report) is not enough.
+inline constexpr uint32_t kRemoteRestHoldMs = 100u;
+
 
 /**
  * @brief How many sources are alive, at the last update.
@@ -92,6 +101,7 @@ inline constexpr uint8_t kRemoteSourceMaxCount = 8u;
 
 enum class RemoteSourceState : uint8_t {
 	NONE,      ///< no source alive (or none declared): safe values, loss raised
+	WAITING,   ///< one source alive, its inputs not yet at rest: safe values, loss raised
 	ONE,       ///< one source alive: it drives
 	SEVERAL    ///< more than one alive: safe values, loss raised
 };
@@ -103,8 +113,10 @@ enum class RemoteSourceState : uint8_t {
 
 struct RemoteSourceWatch {
 	RemoteSourceState state   = RemoteSourceState::NONE;   ///< at the last update
-	uint8_t           active  = 0u;                        ///< index of the source that drives (state ONE)
+	uint8_t           active  = 0u;                        ///< index of the source alive (states WAITING, ONE)
 	bool              started = false;                     ///< false until the first update: the first state is logged
+	bool              atRest  = false;                     ///< WAITING: its inputs were at rest at the last update
+	uint32_t          restSinceMs = 0u;                    ///< WAITING: since when they are at rest
 };
 
 
@@ -117,6 +129,7 @@ struct RemoteSources {
 	const RemoteSourceDev* devs   = nullptr;   ///< the sources; nullptr = none
 	uint8_t                count  = 0u;
 	RemoteInputs           inputs = {};
+	RemoteInputs           rest   = {};        ///< inputs to find at rest before a source drives; empty = drives at once
 
 		// State
 	RemoteSourceWatch      watch  = {};
@@ -131,11 +144,11 @@ struct RemoteSources {
 /**
  * @brief Run the sources, once per cycle, before the input chains.
  *
- * @details Asks each source if it is alive, lets the only one alive write the inputs,
- *   or sends every input back to its safe value.  A change of state is logged once,
+ * @details Asks each source if it is alive, lets the only one alive write the inputs
+ *   once they have been at rest, or sends every input back to its safe value.  A change of state is logged once,
  *   with its cause.  Then, when the build has the contributor (HAS_FAILSAFE,
- *   HAS_NODE_LINK_FAILSAFE), writes NODE_LINK_FAIL: true unless exactly one source is
- *   alive, or when a link to another node is lost (combus_links_lost()).
+ *   HAS_NODE_LINK_FAILSAFE), writes NODE_LINK_FAIL: true unless exactly one source
+ *   drives, or when a link to another node is lost (combus_links_lost()).
  *
  * @param sources  The sources of the board, and their watch.
  * @param bus      ComBus the inputs and the contributor are written to.

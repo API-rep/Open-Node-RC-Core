@@ -30,6 +30,11 @@ A source, for the source manager, is two calls (`RemoteSourceDev`):
 
 A source that is not alive keeps its hands off the inputs: the source manager writes their safe value.
 
+**The return to rest.** A source that becomes the driver (at boot, after a loss, after two sources alive) does not drive at once. It waits until every input it must find at rest is at its safe value, all at the same time, for a short while (`kRemoteRestHoldMs`). Until then, the inputs keep their safe value and the loss stays raised. A stick held when the controller comes back, or a key button pressed at that moment, never reaches the machine: the driver lets go first, then drives.
+
+* Every input must be found at rest by default. An input that may stay held without danger (a light switch) declares `safeAtInit: false` in its `.cb`; a forgotten flag only blocks the resume, it never lets a held command through.
+* The ComBus Builder generates the list of the inputs to check. The machine gives it to the source manager; an empty list drives at once.
+
 **The loss.** On a board that compiles a source module, the source manager writes `NODE_LINK_FAIL`: no source, or several. It also folds in the loss of the other links to another node (`combus_links_lost()`). On any other board, the link supervisor writes it, as before.
 
 **In the loop**, the source manager runs right after the reception of the links, before the failsafe and input chains: they always read the inputs of this cycle.
@@ -105,6 +110,8 @@ The ComBus Builder generates the list of the inputs of the board, so that the so
 * **The checks run at boot, not at build time**: a refused table is logged and leaves its source refused, so that the cause can be read on the board.
 * **A level that customizes a mapper rewrites the whole table**: no overlay, no merge. The table that applies is always one table, written in one place.
 * **The reframer is stateless**: its output depends only on its input and its configuration. A ramp or an inertia belongs to the chains of the machine, which know its state.
+* **At rest all at the same time, not one after the other.** An input that went through its rest and left it again is held again: only the inputs found together at rest prove that the driver has let go.
+* **`safeAtInit` stays out of every contract**: it is a policy of the machine, not a shape of the frames. The remote never carries it.
 
 Paths set aside, and why:
 
