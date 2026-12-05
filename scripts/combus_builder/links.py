@@ -70,7 +70,7 @@ from pathlib import Path
 import yaml
 
 from .canon import canonize
-from .canon.channels import ChannelDefinition
+from .canon.channels import REMOTE_INPUT_FLAG, ChannelDefinition
 from .parser import CONFIG_EXTENSIONS, parse_yaml_file
 
 SOCKET_FLAG_PREFIX = "HAS_COUPLER_SOCKET_"   # the side that carries (0 to n)
@@ -87,7 +87,7 @@ REMOTE_LINK_PREFIX = "remote_"                # the link machine <-> remote, per
 
 # The board that acquires the commands of the machine: the inputs of the type
 # (BOARD, `requires: [HAS_REMOTE]`) exist on it only, and so does the remote link.
-REMOTE_FLAG = "HAS_REMOTE"
+REMOTE_FLAG = REMOTE_INPUT_FLAG
 
 _UP, _DOWN = "uplink", "downlink"
 _SWAP = {_UP: _DOWN, _DOWN: _UP}
@@ -309,7 +309,7 @@ def is_remote_input(ch: ChannelDefinition) -> bool:
 
 def _remote_input_view(ch: ChannelDefinition) -> ChannelDefinition:
     """An input of the machine type seen from the remote: a BASE channel it sends (`uplink`), always there."""
-    raw = {k: v for k, v in ch.raw.items() if k != "requires"}
+    raw = {k: v for k, v in ch.raw.items() if k not in ("requires", "safeAtInit")}   # a policy of the machine
     raw["scope"], raw["direction"] = "BASE", "uplink"
     return replace(ch, scope="BASE", direction=frozenset({_UP}), passthrough=False, requires=frozenset(), raw=raw)
 
@@ -564,13 +564,18 @@ def _md5_array(name: str, md5_hex: str) -> str:
 
 
 def render_peer_links_header(links: list[LinkSet], ids_header: str = "combus_ids.h",
-                             inputs: tuple[list[str], list[str]] = ((), ())) -> str:
+                             inputs: tuple[list[str], list[str]] = ((), ()),
+                             rest: tuple[list[str], list[str]] = ((), ())) -> str:
     """combus_peer_links.h: per coupler, the MD5 and the table ComBus -> common frame.
 
     `inputs`: the IDs of the inputs of the machine type on this board (analog,
     digital; is_remote_input()), emitted as kRemoteAnalogInputs and
     kRemoteDigitalInputs: what a command source may write.  Empty off the
     board that acquires the commands (nullptr, count 0).
+
+    `rest`: those of the inputs a source must find at rest before it drives
+    (`safeAtInit`, true by default), emitted as kRemoteAnalogRestInputs and
+    kRemoteDigitalRestInputs.
     """
     body = [
         "/******************************************************************************",
@@ -653,6 +658,15 @@ def render_peer_links_header(links: list[LinkSet], ids_header: str = "combus_ids
         else:
             body.append(f"static constexpr const {enum}* kRemote{kind}Inputs = nullptr;")
         body.append(f"static constexpr uint8_t kRemote{kind}InputCount = {len(ids)}u;")
+    body.append("")
+    body.append("/// The inputs a source must find at rest, all at once, before it drives (safeAtInit).")
+    for kind, enum, ids in (("Analog", "AnalogComBusID", rest[0]), ("Digital", "DigitalComBusID", rest[1])):
+        if ids:
+            body.append(f"static constexpr {enum} kRemote{kind}RestInputs[] = {{ "
+                        f"{', '.join(f'{enum}::{cid}' for cid in ids)} }};")
+        else:
+            body.append(f"static constexpr const {enum}* kRemote{kind}RestInputs = nullptr;")
+        body.append(f"static constexpr uint8_t kRemote{kind}RestInputCount = {len(ids)}u;")
     body.append("")
     body += ["} // namespace peer", "} // namespace combus", "", "// EOF"]
     return "\n".join(body) + "\n"

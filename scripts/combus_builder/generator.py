@@ -1151,10 +1151,12 @@ def _emit_peer_links(channels: list[ChannelDefinition], couplers, contract, ctx:
 
     # The inputs of the machine type on this board: what a command source may write.
     inputs = tuple(sorted(c.id for c in channels if is_remote_input(c) and c.type == t) for t in ("analog", "digital"))
+    rest = tuple(sorted(c.id for c in channels if is_remote_input(c) and c.safe_at_init and c.type == t)
+                 for t in ("analog", "digital"))
 
     ids_header = f"{_file_base('combus', filename_prefix)}_ids.h"
     _safe_write(out_dir / f"{_file_base('combus_peer_links', filename_prefix)}.h",
-                render_peer_links_header(links, ids_header, inputs))
+                render_peer_links_header(links, ids_header, inputs, rest))
 
 
 # =============================================================================

@@ -64,7 +64,12 @@ ALLOWED_FIELDS: frozenset[str] = frozenset({
     "value",
     "candidate",   # BASE channel on trial (its id gets CANDIDATE_SUFFIX)
     "zeroAt",      # place of the logical zero of an analog channel
+    "safeAtInit",  # an input of the type: must be at rest for a source to drive (default true)
 })
+
+# The flag that creates the inputs of the machine type: a BOARD channel under
+# `requires: [HAS_REMOTE]` is an input (links.is_remote_input()).
+REMOTE_INPUT_FLAG: str = "HAS_REMOTE"
 
 # Values of `zeroAt`: where the LOGICAL zero of an analog channel sits in its
 # raw range — at 0 (`start`, the default) or at `CbusNeutral` (`neutral`).
@@ -227,6 +232,7 @@ class ChannelDefinition:
     candidate: bool = False  # BASE channel on trial (id ends with _NEXT)
     passthrough: bool = False  # `downlink_pt`: redistributed in the node
     zero_at_neutral: bool = False  # `zeroAt: neutral`: logical zero at CbusNeutral
+    safe_at_init: bool = True  # an input: at rest before a source drives (`safeAtInit`)
 
     def sort_key(self) -> tuple[int, str, str, str]:
         """Canonical sort key: (scope, type, theme, id)."""
@@ -738,6 +744,24 @@ def validate_channel(
         )
     zero_at_neutral = raw_zero_at == "neutral"
 
+    # --- safeAtInit (optional) ---
+    # A policy of the machine on an input of its type: a source that comes back
+    # drives only once every input it must find at rest is at its safe value.
+    # True by default, so that a forgotten flag only blocks the resume.  On an
+    # input only: anywhere else the field would be dead.
+    safe_at_init = raw.get("safeAtInit", True)
+    if "safeAtInit" in raw:
+        if not isinstance(safe_at_init, bool):
+            raise ChannelValidationError(
+                path, cid, f"`safeAtInit` must be true or false, got {safe_at_init!r}",
+            )
+        if cscope != "BOARD" or REMOTE_INPUT_FLAG not in requires:
+            raise ChannelValidationError(
+                path, cid,
+                f"`safeAtInit` is for an input of the machine type only (BOARD, "
+                f"`requires: [{REMOTE_INPUT_FLAG}]`); scope is {cscope}, requires {sorted(requires)}",
+            )
+
     return ChannelDefinition(
         id=cid,
         info_name=info_name,
@@ -753,6 +777,7 @@ def validate_channel(
         candidate=candidate,
         passthrough=passthrough,
         zero_at_neutral=zero_at_neutral,
+        safe_at_init=safe_at_init,
     )
 
 
