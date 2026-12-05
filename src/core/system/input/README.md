@@ -51,9 +51,11 @@ The generic module (`remote_module.*`) is made of three layers:
 
 | Layer | Role |
 |---|---|
-| **Backend** | reads the device and writes the channels of the source, already scaled to the bus; says whether the source is connected |
+| **Backend** | reads the device and writes the channels of the source, already scaled to the bus; says how old its last sample is |
 | **Reframer** | optional: a chain of the `source` stage (deadband, centre, expo), stateless processors only, run after each read that succeeded |
 | **Mapper** | a table, from the channels of the source to the inputs of the type |
+
+**Alive or not.** The module decides, from the age of the last sample, on every cycle: no sample, or one older than the maximum age of its configuration, and the source is not alive. What a device says of its own connection is not trusted. A module that cannot give the age of its samples, or has no maximum age, is refused, at boot as at the door of the mapper.
 
 **The channels of a source** are `BOARD` channels of the `source` theme, under the flag of the module (`PS4_LX`, `PS4_CROSS`...). Their names never end with `_STICK` or `_BTN`, which are kept for the inputs of the type.
 
@@ -77,7 +79,7 @@ On every read, the backend writes all the channels of the source (`ps4.cb`):
 * an analog trigger (L2, R2): to `[neutral..max]`, neutral when released, with a deadband above the rest, so that the safe value of every analog channel stays the neutral;
 * a button: as read; the triggers also give `PS4_L2_PRESSED` and `PS4_R2_PRESSED`.
 
-Not connected, every channel takes its safe value, and the source is not alive.
+Without a report recent enough (`kPs4MaxAgeMs`), every channel takes its safe value, and the source is not alive. A report of before a loss never drives: a Bluetooth reconnection takes longer than this maximum age.
 
 ---
 
@@ -131,7 +133,7 @@ Paths set aside, and why:
 
 ## Open Points
 
-* **The identity of the writes** (`layerOk()`): with command sources, it only filters the links, which already write only the positions of their table. To be examined at the final audit of the link rework.
+* **The identity of the writes** (`layerOk()`): kept as it is, since it refuses nothing in a valid configuration (the code of the board writes as `BOARD`, the links only write their view or their table). Its removal goes to the [ComBus processors](<../../../../doc/WIP - ComBus processors.md>) work site, after two steps: a check of the builder (the table of a link that is not a source never aims at a `BOARD` channel), and the scope of the link, instead of the identity, to tell a link to another node (`combus_frame.cpp`).
 * **What the remote receives back**: today the link only carries what the remote sends. The feedback of a controller (rumble, light bar) would be output channels of its source, with their own mapper. To be seen with the firmware of the remote.
 * **Changing a mapper while running**: when a change is allowed, who calls the door, and where the table is kept across reboots.
 
