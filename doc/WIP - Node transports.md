@@ -21,6 +21,8 @@ Le protocole ComBus est indépendant du transport : un lien n'échange des octet
 | 2.3 | `ComDev` globaux fournis par le cœur (modèles ESP-NOW, radio, UART…), paramétrés par `-D` : deux nœuds compilés avec les mêmes flags partagent la même définition. `ComPortCfg` sans broches (contrôleur interne) ou avec broches (module radio) | télécommande vers machine en ESP-NOW |
 | 2.4 | Remorque et accessoires sur ESP-NOW (coupleurs actifs et passifs) ; filtrage des trames par identité | attelage et accessoire d'essai |
 
+**Retrait du Bluetooth** (une radio par configuration ; le Bluetooth occupe 62 % de la flash) : la manette PS4 et sa bibliothèque partent avec lui. Il emporte une limite acceptée à la revue 09 du link rework : la bibliothèque copie un rapport sans verrou, et une lecture peut mêler deux rapports (trace « review 09 » dans `ps4_backend_refresh()`). Une source de remplacement passe par le module générique (`remote_module.*`) : âge maximal, attente du repos, `release()` si elle relaie.
+
 **Lien à diffusion seule** (accessoire qui ne fait qu'émettre) : pas d'ACK, salve de handshake périodique et espacée ; le mode est déclaré dans le `ComDev`.
 
 ## 3. Plusieurs pairs sur un lien

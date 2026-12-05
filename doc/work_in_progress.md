@@ -4,6 +4,10 @@ Documents of the open and coming work sites. They are written in French while th
 
 Start with the master: it gives the work site in progress, the order of the next ones, and what waits.
 
+A closed work site leaves a frozen archive in [archives/](archives/), in French: what it delivered, what it decided, what it left aside and where that is taken up. It is never updated afterwards.
+
+* [ComBus link rework](<archives/2026-12 - ComBus link rework.md>) — closed on 2026-12-05
+
 * [Master](<WIP - Master.md>) — entry point of the work sites
 * [ComBus processors](<WIP - ComBus processors.md>) — the norm of the common channels and of the processors: processing flag per theme, packages, redefinition core → machine type → machine
 * [Simulation chain](<WIP - Simulation chain.md>) — putting the machine processing chain in order: type contract, default mapping, overwrite by the machine, safe at neutral

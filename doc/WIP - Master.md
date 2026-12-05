@@ -5,40 +5,18 @@ Public : le propriétaire et les sessions de travail (humaines ou IA).
 
 Pour reprendre une session : lire ce fichier, puis `CLAUDE.md` et [doc/ia-guidelines.md](ia-guidelines.md) (règles de travail), puis le sous-WIP du chantier en cours. Vocabulaire : [glossaire](glossary.md).
 
-Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son chantier est ouvert ; à la clôture, son contenu utile passe dans la doc du projet, en anglais, et le WIP est supprimé (l'historique reste dans git).
+Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son chantier est ouvert ; à la clôture, son contenu utile passe dans la doc du projet, en anglais, et le WIP est supprimé (l'historique reste dans git). Un chantier clos laisse une **archive figée** dans [doc/archives/](archives/) : ce qui a été livré, décidé, laissé de côté et où le reprendre, pour qu'une session neuve reparte sans l'historique de ses conversations.
 
 ---
 
-## 1. Chantier en cours : clôture du ComBus link rework (branche `combus-link-rework`)
+## 1. Chantier en cours
 
-Le code est relu (blocs 1 à 11) ; reste, dans l'ordre :
+**Le prochain chantier est à choisir** dans le §2 (ordre 1 proposé).
 
-1. **Doc** : fait le 2026-11-11 (doc du rework en anglais ; `WIP - ComBus link rework.md`, `~combus_v2.md` et `combus_builder_handoff.md` répartis puis supprimés). Concept d'entrée : [linking_nodes.md](linking_nodes.md).
-2. **Test à deux cartes** (deux cartes reliées en UART). **Session à part** (décidé le 2026-11-11, en parallèle de la relecture de la doc, qui garde sa propre conversation) : une première batterie de tests menée en autonome par l'IA, puis une reprise par un agent tiers sous Cline (étape 3).
-   - Montage : deux ESP32 en USB, liaison croisée GPIO 17 ↔ 16 dans les deux sens, masse commune par l'USB du même PC.
-   - Ce qui reste à prouver à deux cartes : la mémoire `historique-tests-rework` (colonne « reste à deux cartes »), à reprendre ligne par ligne.
-   - État au 2026-11-21 : banc à deux cartes (`test/two_boards/bench.py`) vert sur tous ses scénarios (A, B, C, monkey, corruption, trames forgées, charge, configurations mal assorties). Reste :
-     - ~~**levier 0**~~ **mesuré le 2026-11-28** : les pics viennent des logs de `DEBUG_SYSTEM`. Monkey MA, MB, MC rejoués avec les mêmes graines (`1795859226`, `1795859614`, `1795859963`, 300 événements), avec puis sans `DEBUG_SYSTEM` (`--fa=-UDEBUG_SYSTEM --fb=-UDEBUG_SYSTEM`), tous verts :
+**Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues, limites acceptées, ce qui est repris ailleurs). Branche `combus-link-rework`, tout commité et poussé (`7ddf45a`, 2026-12-05). Reste, dans l'ordre proposé :
 
-       | | pic ComBus (a / b) | pic ComBus après un événement | boucle la plus longue (a / b) |
-       |---|---|---|---|
-       | MA avec / sans debug | 24,0 / 23,3 ms → 4,4 / 2,9 ms | ~11 ms → ≤ 1,0 ms | 32 / 23 ms → 18 / 18 ms |
-       | MB avec / sans debug | 23,2 / 23,3 ms → 2,1 / 2,9 ms | ~11 ms → ≤ 1,2 ms | 32 / 23 ms → 20 / 17 ms |
-       | MC avec / sans debug | 13,3 / 14,7 ms → 3,4 / 2,5 ms | ~11 ms → ≤ 1,0 ms | 22 / 22 ms → 22 / 16 ms |
-
-       **Cause** : le code du lien logue chaque changement d'état (perte, retour, handshake, refus) par `sys_log_*()`, qui écrit sur l'USB série par `Serial.printf()` ([debug.h:200](../src/core/system/debug/logging/debug.h#L200)). À 115 200 bauds, un caractère prend ~87 µs : une ligne de ~100 caractères, ~9 ms, dès que le tampon d'émission du port est plein ; la boucle attend que la ligne parte. D'où ~11 ms par événement et ~23 ms quand deux ou trois lignes s'enchaînent. Sans les logs, le code du lien prend ≤ 1 ms par événement : il n'est pas en cause. L'attente a lieu **que quelqu'un lise ou non** : le pont USB-série absorbe les octets au rythme de la ligne, même port fermé.
-       **Reste hors ComBus** : la boucle entière reste à 16-22 ms sans debug, alors que le ComBus n'y prend que ≤ 4 ms. Probablement la console du banc (`pollConsole()` : une ligne d'état de plusieurs centaines de caractères par `Serial.printf()`, plus `delay(2)`) : un artefact de l'outil, pas du firmware ; déduit, pas mesuré (le banc ne chronomètre pas sa console à part).
-       **Pas mesuré** : `DEBUG_DASHBOARD` (le banc ne compile pas le tableau de bord) ; à mesurer sur la Volvo, qui tourne avec `DEBUG_SYSTEM` et le tableau de bord : elle a sans doute les mêmes saccades de ~11 ms à chaque changement d'état d'un lien.
-       **Pas de risque de sûreté** : on reste loin des délais de perte des liens et du seuil du banc (100 ms). Correction : un chantier à part, §4 « Logs qui n'attendent jamais ».
-     - **la vraie Volvo** (carte mère et extension, moteurs et servos) : seulement compilée ; le banc moteurs du propriétaire viendra plus tard.
-   - Les deux bouts d'un lien sont joués par les firmwares du banc (`src/bench/`, envs `bench_*` : tracteur et remorque, machine et télécommande, nœud à deux cartes). La Volvo n'a toujours pas de lien vers la télécommande : elle pilote par la PS4.
-3. **Sources de commandes** (manette PS4, télécommande du projet, plus tard SBUS), intercalées le 2026-11-21 pour que l'audit final les couvre : recadré le 2026-11-24 : chaque source (télécommande du projet comprise) est un module de la carte d'acquisition, qui écrit les entrées `BOARD` du type (`*_STICK`, `*_BTN`, sous `HAS_REMOTE`). Concept et décisions : [sources de commandes](../src/core/system/input/README.md).
-   - **R0 à R5 faits**, commités et poussés le 2026-11-27, ainsi que le retrait de l'ancien chemin d'entrée (`INPUT_*`, `input_manager`) et la reprise de la doc qui en découle.
-   - ~~**Essai de la Volvo**~~ fait le 2026-11-30 (le propriétaire) : pilotage, perte de la manette, reconnexion, tableau de bord. Corrigés en passant : la reprise par un appui court sur la clé en `IDLE` (`86179fb`), l'image fantôme du tableau de bord au boot (`dc56211`). La simulation (OPTIONS) est cassée : rework des processeurs.
-   - ~~**Clôture du WIP Local remote**~~ faite le 2026-12-01 : concept, décisions et pistes écartées dans `src/core/system/input/README.md` ; le WIP est supprimé, l'historique des étapes R0 à R5 reste dans git.
-4. **Revue indépendante** par un agent tiers : relecture et tests fonctionnels, à partir des règles et des résultats attendus, sans les conclusions de l'auteur. À y examiner : **l'identité des écritures** (`layerOk()`, `combus_access.cpp`) : avec les sources de commandes, elle ne filtre plus que les liens, qui n'écrivent déjà que les positions de leur table. Avant de la retirer : un contrôle du builder (une table de lien ne vise jamais un `BOARD`), et son usage comme drapeau « lien entre nœuds » (`combus_frame.cpp`) remplacé par le scope du lien.
-5. **Relecture de la doc** par le propriétaire. Note : le commit `ee4f269` (`docs(builder)`) contient aussi le `refactor(tests)` de `test_combus_loopback.cpp` (identifiants « legacy »).
-6. **Merge** dans `main`.
+1. **Merge** dans `main` (`--no-ff`), sur feu vert du propriétaire : le chantier suivant part de `main`.
+2. **Doc** : relecture et mise à jour par la session doc, en parallèle du chantier suivant (la liste de ce qui a changé et de ce qui est à revoir lui a été donnée le 2026-12-05).
 
 ## 2. Chantiers suivants (ordre proposé, à valider)
 
@@ -63,7 +41,7 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
 
 ## 4. En attente, sans chantier
 
-- **Logs qui n'attendent jamais, affichés seulement pour un lecteur** (idée du propriétaire, 2026-11-28 ; cause mesurée au levier 0, §1 point 2). Aujourd'hui, `sys_log_*()` écrit chaque ligne sur l'USB série et la boucle attend qu'elle parte : ~9 ms par ligne à 115 200 bauds, des saccades de 11 à 23 ms à chaque changement d'état d'un lien, et ce même sans personne au bout du câble.
+- **Logs qui n'attendent jamais, affichés seulement pour un lecteur** (idée du propriétaire, 2026-11-28 ; cause mesurée au levier 0, voir l'[archive du link rework](<archives/2026-12 - ComBus link rework.md>) §5). Aujourd'hui, `sys_log_*()` écrit chaque ligne sur l'USB série et la boucle attend qu'elle parte : ~9 ms par ligne à 115 200 bauds, des saccades de 11 à 23 ms à chaque changement d'état d'un lien, et ce même sans personne au bout du câble.
   - **Contrainte matérielle** : on ne peut pas savoir qu'un terminal est ouvert. La carte (`esp32dev`) passe par un pont USB-série : le PC ne signale pas l'ouverture du port, et ses lignes DTR/RTS servent au reset. Seule une puce à USB natif (ESP32-S2, S3) le saurait. « Quelqu'un lit » doit donc être **dit par le lecteur** (une touche, comme le tableau de bord pour se suspendre et reprendre).
   - **Solution proposée** : séparer l'enregistrement de l'affichage, et ne jamais attendre le port.
     1. **Toujours enregistrer en RAM** : chaque log dans un tampon circulaire de quelques Ko (quelques µs) ; une copie existe déjà pour la « log tail » du tableau de bord ([debug.h:187](../src/core/system/debug/logging/debug.h#L187)), à généraliser.
