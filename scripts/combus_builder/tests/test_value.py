@@ -30,6 +30,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon.channels import (
     ANALOG_VALUE_MAX,
     ANALOG_VALUE_MIN,
@@ -95,7 +96,7 @@ def _raw_channel(
         "type": type_,
         "scope": scope,
         "theme": theme,
-        "direction": "uplink",
+        **direction_fields(scope, "uplink"),
     }
     if value is not Ellipsis:
         raw["value"] = value
@@ -429,7 +430,7 @@ def test_emit_channel_init_writes_runtime_value_analog_cbus_min_val():
     assert ".value = CbusMinVal," in line
     assert ".layer = ChanLayer::BASE," in line
     # Last field has no trailing comma in the C++ initializer (closed by `, // X`).
-    assert ".betweenNodes = Direction::Uplink," in line or ".betweenNodes = Direction::Uplink" in line
+    assert ".betweenBoards = Direction::Uplink," in line or ".betweenBoards = Direction::Uplink" in line
 
 
 def test_emit_channel_init_writes_runtime_value_analog_integer():

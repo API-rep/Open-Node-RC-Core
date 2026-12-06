@@ -39,7 +39,7 @@ def _tree(tmp_path, theme, value, type_="digital"):
     folder.mkdir(parents=True)
     (folder / "x.cb").write_text(
         f"channels:\n- id: X_FAIL\n  infoName: x\n  type: {type_}\n  scope: SYSTEM\n"
-        f"  theme: {theme}\n  direction: uplink\n  value: {value}\n", encoding="utf-8")
+        f"  theme: {theme}\n  boardDirection: uplink\n  value: {value}\n", encoding="utf-8")
     return tmp_path
 
 

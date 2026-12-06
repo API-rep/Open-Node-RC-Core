@@ -112,7 +112,7 @@ def _extract_channel_ids_and_dirs(
         for decl in section:
             if isinstance(decl, dict):
                 cid = decl.get("id")
-                direction = decl.get("direction", "none")
+                direction = decl.get("boardDirection", "none")
                 if isinstance(cid, str):
                     out[cid] = direction
     return out
@@ -146,7 +146,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -157,7 +157,7 @@ channels:
     type: analog
     scope: SYSTEM
     theme: core
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -253,7 +253,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -264,7 +264,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_EXT_BOARD
 """,
@@ -341,7 +341,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
 """,
         }, src_dir)
 

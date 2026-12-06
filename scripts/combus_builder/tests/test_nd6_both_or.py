@@ -33,6 +33,7 @@ import pytest
 # Make the combus_builder package importable.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from combus_builder.tests._dirs import direction_fields
 from combus_builder.canon.channels import (
     DIRECTION_TOKENS,
     ChannelValidationError,
@@ -66,7 +67,7 @@ def _make_channel(
         "type": ctype,
         "scope": scope,
         "theme": theme,
-        "direction": direction,
+        **direction_fields(scope, direction),
     }
     if requires is not None:
         raw["requires"] = requires
@@ -136,6 +137,7 @@ def test_canon_both_or_default_false_when_token_is_uplink():
 def test_canon_both_or_rejected_for_board_scope():
     """direction=both_or with scope=BOARD → explicit rejection."""
     raw = _make_channel(scope="BOARD", direction="both_or")
+    raw["boardDirection"] = "both_or"       # a BOARD channel writes no direction
     with pytest.raises(ChannelValidationError) as exc_info:
         validate_channel(Path("test.cb"), raw, 0)
     assert "both_or" in str(exc_info.value) or "BOARD" in str(exc_info.value)
@@ -362,7 +364,7 @@ def test_generator_bitmask_and_bothor_for_all_7_tokens():
     }
     for tok, (dir_name, both_or) in expected.items():
         line = _emit_for_token(tok)
-        assert f".betweenNodes = {dir_name}" in line, f"{tok}: expected {dir_name}, got {line}"
+        assert f".betweenBoards = {dir_name}" in line, f"{tok}: expected {dir_name}, got {line}"
         assert f".bothOr = {{ .enabled = {both_or} }}" in line, f"{tok}: expected .bothOr.enabled = {both_or}, got {line}"
 
 
@@ -370,26 +372,26 @@ def test_generator_analog_never_emits_bothor():
     """For an analog channel, .bothOr is never emitted (no such field)."""
     line = _emit_for_token("both", ctype="analog")
     assert ".bothOr" not in line
-    assert ".betweenNodes = Direction::Both" in line
+    assert ".betweenBoards = Direction::Both" in line
 
 
 def test_generator_uplink_or_emits_uplink_not_none():
     """Regression: uplink_or must give Direction::Uplink (not None)."""
     line = _emit_for_token("uplink_or")
-    assert ".betweenNodes = Direction::Uplink" in line
-    assert ".betweenNodes = Direction::None" not in line
+    assert ".betweenBoards = Direction::Uplink" in line
+    assert ".betweenBoards = Direction::None" not in line
 
 
 def test_generator_downlink_or_emits_downlink_not_none():
     """Regression: downlink_or must give Direction::Downlink (not None)."""
     line = _emit_for_token("downlink_or")
-    assert ".betweenNodes = Direction::Downlink" in line
-    assert ".betweenNodes = Direction::None" not in line
+    assert ".betweenBoards = Direction::Downlink" in line
+    assert ".betweenBoards = Direction::None" not in line
 
 
 def test_generator_both_or_emits_both_not_none():
     """Regression: both_or must give Direction::Both (not None)."""
     line = _emit_for_token("both_or")
-    assert ".betweenNodes = Direction::Both" in line
-    assert ".betweenNodes = Direction::None" not in line
+    assert ".betweenBoards = Direction::Both" in line
+    assert ".betweenBoards = Direction::None" not in line
     assert ".bothOr = { .enabled = true }" in line

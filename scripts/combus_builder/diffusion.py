@@ -208,7 +208,7 @@ class _RawChannelDecl:
     """A single raw channel declaration extracted from a .cb file.
 
     `raw` is the dict as parsed by PyYAML (with `id`, `infoName`,
-    `type`, `scope`, `theme`, `direction`, `requires`, `value` keys).
+    `type`, `scope`, `theme`, `boardDirection`, `requires`, `value` keys).
     `source_path` is the .cb file the declaration came from.
     `board_id` is the board this declaration belongs to (None for
     the mother env in single-board mode, or the board_id in node mode).
@@ -675,7 +675,7 @@ def diffuse_system_channels(
             if scope == "SYSTEM":
                 if not _is_active_for_board(decl.raw, ctx):
                     continue
-                direction = decl.raw.get("direction", "none")
+                direction = decl.raw.get("boardDirection", "none")
                 if not isinstance(direction, str):
                     direction = "none"
                 by_id_scope.setdefault((cid, scope), []).append(
@@ -853,7 +853,7 @@ def diffuse_system_channels(
                 if source_decl is None:
                     continue
                 synthetic_raw = dict(source_decl.raw)
-                synthetic_raw["direction"] = synth_dir
+                synthetic_raw["boardDirection"] = synth_dir
                 # Strip the `requires` field
                 # from the synthetic declaration. The original
                 # `requires` belongs to the SOURCE board (e.g.

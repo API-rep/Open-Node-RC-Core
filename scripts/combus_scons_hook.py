@@ -504,6 +504,7 @@ def _generate_per_board(
             staging_dir,
             filename_prefix=prefix,
             project_version=project_version,
+            node_mode=True,
         )
     except GeneratorError as e:
         raise _BoardGenerationError(
@@ -564,10 +565,12 @@ def _generate_combus_action(target, source, env):
     # --- 2. Hard fail unless exactly one category is set --------------------
     # The category of the node (IS_MACHINE or IS_REMOTE),
     # checked against the sides of its couplers by links.node_category().
-    # NOTE: IS_MAINBOARD and IS_EXT_BOARD are DEPRECATED (the "board role"
-    # axis no longer exists — every board is an implicit BOARD, owner of
-    # the combus of the module it hosts, cf. §1.2 of board_architecture.md).
-    # They MUST NOT be used as a validation criterion here.
+    # NOTE: IS_MAINBOARD is a criterion of the builder in node mode (exactly one
+    # main board, which carries the remote and the couplers: generator.
+    # check_main_boards(); it also gives the direction of the BASE between the
+    # boards).  It is NOT a criterion of the category check below.  IS_EXT_BOARD
+    # is not read by the builder: a board that is not the main board is an
+    # extension.
     # CPPDEFINES is a list of (name, value) tuples when value-less,
     # or just `name` for the value-less form — normalise to set of names.
     define_names: set[str] = set()
@@ -867,10 +870,10 @@ def _generate_combus_action(target, source, env):
             is_node=True,
         )
 
-        # --- 7b.1b. One board connected to other nodes ---
-        from scripts.combus_builder.generator import GeneratorError, check_single_connected_board
+        # --- 7b.1b. One main board, which carries the remote and the couplers ---
+        from scripts.combus_builder.generator import GeneratorError, check_main_boards
         try:
-            check_single_connected_board(node_boards_ctx)
+            check_main_boards(node_boards_ctx)
         except GeneratorError as e:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir)

@@ -28,6 +28,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon import canonize
 from scripts.combus_builder.canon.channels import ChannelValidationError
 from scripts.combus_builder.flags import BuildContext
@@ -44,9 +45,11 @@ from scripts.combus_builder.md5 import (
 # Helpers
 # =============================================================================
 
-def _ch(id_, scope="BASE", type_="digital", theme="input", direction="uplink", candidate=None):
+def _ch(id_, scope="BASE", type_="digital", theme="input", direction=None, candidate=None):
+    if direction is None and scope == "SYSTEM":
+        direction = "uplink"
     raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": scope,
-           "theme": theme, "direction": direction}
+           "theme": theme, **direction_fields(scope, direction)}
     if candidate is not None:
         raw["candidate"] = candidate
     return raw

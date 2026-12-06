@@ -2,7 +2,8 @@
 
 Rules validated by the owner:
   - BASE holds the standard command buses only:
-    no BASE channel with direction `none` remains;
+    the BASE of a machine type writes no direction (only a coupler does), and
+    the whole BASE is broadcast from the main board to the extensions;
   - the command source writes the intent (the button), the machine computes
     the state: the inputs (*_STICK, *_BTN) are BOARD under HAS_REMOTE, on the
     board that acquires the commands only (model B, 2026-11-24);
@@ -27,6 +28,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.combus_builder.canon import canonize  # noqa: E402
+from scripts.combus_builder.generator import between_boards  # noqa: E402
 from scripts.combus_builder.parser import discover_and_parse  # noqa: E402
 
 
@@ -45,9 +47,9 @@ def _dir(ch):
     return name + ("_or" if d_or else "")
 
 
-def test_no_base_channel_without_direction(channels):
-    left = sorted(cid for cid, ch in channels.items() if ch.scope == "BASE" and _dir(ch) == "none")
-    assert left == [], f"BASE channels with direction none: {left}"
+def test_the_base_of_the_type_writes_no_node_direction(channels):
+    left = sorted(cid for cid, ch in channels.items() if ch.scope == "BASE" and _dir(ch) != "none")
+    assert left == [], f"BASE channels with a nodeDirection: {left}"
 
 
 @pytest.mark.parametrize("cid", ["THROTTLE_STICK", "STEERING_STICK", "DUMP_STICK", "BRAKE_STICK",
@@ -101,8 +103,11 @@ def test_computed_states_are_produced_by_their_processing_board(channels, cid, r
     assert channels[cid].theme == theme
 
 
-def test_base_downlink_commands_are_redistributed_in_the_node(channels):
-    """Every BASE command reaches every board of the node (downlink_pt)."""
-    plain = sorted(cid for cid, ch in channels.items()
-                   if ch.scope == "BASE" and _dir(ch) == "downlink" and not ch.passthrough)
-    assert plain == [], f"BASE downlink without _pt: {plain}"
+def test_the_whole_base_is_broadcast_from_the_main_board(channels):
+    """Every BASE channel is produced on the main board and received by the extensions."""
+    base = [ch for ch in channels.values() if ch.scope == "BASE"]
+    assert base
+    wrong = sorted(ch.id for ch in base
+                   if (between_boards(ch, "main"), between_boards(ch, "ext"))
+                   != (frozenset({"uplink"}), frozenset({"downlink"})))
+    assert wrong == [], f"BASE channels not broadcast: {wrong}"

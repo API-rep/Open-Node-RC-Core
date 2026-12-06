@@ -638,7 +638,7 @@ def _mute_slot(kind: str, cap: str) -> list[str]:
     ]
 
 
-def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") -> str:
+def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "", node_mode: bool = False) -> str:
     """
     Render the `<view>.cpp` file.
 
@@ -652,6 +652,7 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
     """
     cap = _VIEW_ID_PREFIX[view.name]
     base = _file_base(view.name, filename_prefix)
+    role = board_role(ctx, node_mode)
     analog = [vc for vc in view.channels if vc.ch.type == "analog"]
     digital = [vc for vc in view.channels if vc.ch.type == "digital"]
 
@@ -675,7 +676,7 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
             f"[static_cast<uint8_t>(Analog{cap}ID::CH_COUNT)] = {{"
         )
         for vc in analog:
-            _emit_channel_init(body, vc, "analog", is_connected_board(ctx))
+            _emit_channel_init(body, vc, "analog", role)
         body.append("};")
         body.append("")
     else:
@@ -691,7 +692,7 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
             f"[static_cast<uint8_t>(Digital{cap}ID::CH_COUNT)] = {{"
         )
         for vc in digital:
-            _emit_channel_init(body, vc, "digital", is_connected_board(ctx))
+            _emit_channel_init(body, vc, "digital", role)
         body.append("};")
         body.append("")
     else:
@@ -716,55 +717,93 @@ def _render_source(view: View, ctx: BuildContext, *, filename_prefix: str = "") 
 
 
 # =============================================================================
-# DIRECTION INSIDE THE NODE
+# DIRECTION BETWEEN THE BOARDS OF THE NODE
 # =============================================================================
 
-# Flags that mean "this board establishes the connection with another node":
-# it is the source, inside the node, of the BASE channels it receives.
-INTER_NODE_FLAGS: frozenset[str] = frozenset({
-    REMOTE_FLAG,          # the board that acquires the commands (remote link, PS4, ...)
-    # Add the inter-node transports here (ESP-NOW, radio, ...).
-})
+MAIN_BOARD_FLAG = "IS_MAINBOARD"
+# What belongs to the main board: the remote, its sources and the couplers.
+_MAIN_BOARD_FLAG_PREFIXES: tuple[str, ...] = ("HAS_REMOTE_", "HAS_COUPLER_")
+_MAIN_BOARD_FLAGS: frozenset[str] = frozenset({REMOTE_FLAG})
 
 
-def is_connected_board(ctx: BuildContext) -> bool:
-    """True if the board of `ctx` establishes a connection with another node."""
-    return any(ctx.has(flag) for flag in INTER_NODE_FLAGS)
+def _flag_names(ctx: BuildContext) -> set[str]:
+    return set(ctx.defines) | set(ctx.defines_with_value or {})
 
 
-def node_direction(ch: ChannelDefinition, connected: bool) -> frozenset[str]:
-    """Direction of a channel inside the node, for a board connected or not to another node.
+def board_role(ctx: BuildContext, node_mode: bool = False) -> str:
+    """Role of the board of `ctx`: "main", "ext" (an extension) or "remote".
 
-    SYSTEM / BOARD: the direction itself (SYSTEM diffusion).  BASE: the .cb
-    direction is the direction of the node; inside the node only
-    `downlink_pt` circulates (the connected board redistributes it: uplink,
-    the others receive it: downlink) and `both_or` (relayed by the OR
-    merge).  `downlink`, `uplink`, `both`, `none`: not in the node.
+    A remote has no node of several boards.  A board alone (not in node mode)
+    is the main board of its node, flag or not; in node mode the main board is
+    the one that defines IS_MAINBOARD (check_main_boards()).
+    """
+    if "IS_REMOTE" in _flag_names(ctx):
+        return "remote"
+    if not node_mode or MAIN_BOARD_FLAG in _flag_names(ctx):
+        return "main"
+    return "ext"
+
+
+def between_boards(ch: ChannelDefinition, role: str) -> frozenset[str]:
+    """Direction of a channel on a link between the boards of the node (`betweenBoards`).
+
+    SYSTEM / BOARD: the direction itself (`boardDirection`, SYSTEM diffusion).
+    BASE: the whole BASE is broadcast from the main board to the extensions
+    (uplink on the main board, downlink elsewhere), except a `both_or` channel
+    of a coupler, shared by OR between all the boards.  A remote has no
+    diffusion inside its node.
     """
     if ch.scope != "BASE":
         return ch.effective_direction
+    if role == "remote":
+        return frozenset()
     if ch.direction_or == frozenset({"uplink", "downlink"}):
         return ch.effective_direction
-    if ch.passthrough:
-        return frozenset({"uplink"}) if connected else frozenset({"downlink"})
-    return frozenset()
+    return frozenset({"uplink"}) if role == "main" else frozenset({"downlink"})
 
 
-def check_single_connected_board(boards: dict) -> None:
-    """Refuse a node with several boards connected to other nodes.
+def check_main_boards(boards: dict) -> None:
+    """Refuse a node whose main board is not clear.
 
-    `boards` maps a board id to its BuildContext; the mother env (id None)
-    is not a board and is ignored.
+    `boards` maps a board id to its BuildContext; the mother env (id None) is
+    not a board and is ignored.  A node has exactly one board that defines
+    IS_MAINBOARD, and the remote (HAS_REMOTE, HAS_REMOTE_*) and the couplers
+    (HAS_COUPLER_*) belong to that board.
     """
-    connected = sorted(bid for bid, ctx in boards.items() if bid is not None and is_connected_board(ctx))
-    if len(connected) > 1:
+    real = {bid: ctx for bid, ctx in boards.items() if bid is not None}
+    mains = sorted(bid for bid, ctx in real.items() if MAIN_BOARD_FLAG in _flag_names(ctx))
+    if not mains:
         raise GeneratorError(
-            f"several boards of the node are connected to other nodes ({', '.join(connected)}); "
-            f"only one board of a node can be connected to other nodes"
-        )
+            f"no main board in the node ({', '.join(sorted(real))}): one board defines {MAIN_BOARD_FLAG}")
+    if len(mains) > 1:
+        raise GeneratorError(
+            f"several main boards in the node ({', '.join(mains)}): only one board defines {MAIN_BOARD_FLAG}")
+    for bid, ctx in sorted(real.items()):
+        if bid in mains:
+            continue
+        for flag in sorted(_flag_names(ctx)):
+            if flag in _MAIN_BOARD_FLAGS or flag.startswith(_MAIN_BOARD_FLAG_PREFIXES):
+                raise GeneratorError(
+                    f"board {bid!r} defines {flag}: the remote and the couplers belong to the main board "
+                    f"({mains[0]!r}, {MAIN_BOARD_FLAG})")
 
 
-def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, connected: bool = False) -> None:
+def check_no_node_direction_on_type(channels: list[ChannelDefinition]) -> None:
+    """Refuse a `nodeDirection` on the BASE of a machine type: only a coupler carries one.
+
+    The coupler says what travels between two nodes and in which way; the BASE
+    of the type is broadcast in the node and stays there.  Called on the
+    channels of the node before the couplers are injected.
+    """
+    for ch in channels:
+        if ch.scope == "BASE" and (ch.direction or ch.direction_or):
+            raise GeneratorError(
+                f"channel {ch.id!r} ({ch.source_path}): `nodeDirection` is for the channels of a coupler; the "
+                f"BASE of a machine type writes none (the coupler says what travels between two nodes, the whole "
+                f"BASE is broadcast in the node)")
+
+
+def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str = "main") -> None:
     """
     Emit a single `AnalogComBus` / `DigitalComBus` initializer entry.
 
@@ -784,9 +823,10 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, connected: 
 
     The `.layer` field comes from the channel's scope (BASE/SYSTEM/BOARD).
     The `.flow` field (ChanFlow) holds the two directions: `.betweenNodes`
-    (the bitmask from Direction.from_frozenset, used on an inter-node link)
-    and `.betweenBoards` (the direction inside the node, node_direction(),
-    used on an intra-node link).
+    (always None: a link between nodes goes through the table of its coupler,
+    and the field is removed with the link without a table) and `.betweenBoards`
+    (the direction inside the node, between_boards(), used on a link between
+    boards).
 
     The `.bothOr` field (a BothOrMerge) is ONLY emitted for digital
     channels.  Its `.enabled` is `true` iff the channel's `direction_or` is
@@ -797,8 +837,8 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, connected: 
     """
     escaped_info = _escape_cpp_string(vc.ch.info_name)
     layer = _SCOPE_TO_CHANLAYER[vc.ch.scope]
-    dir_name = Direction.to_cpp_enum_name(vc.direction_bits)
-    node_dir_name = Direction.to_cpp_enum_name(Direction.from_frozenset(node_direction(vc.ch, connected)))
+    dir_name = Direction.to_cpp_enum_name(Direction.NONE)   # betweenNodes: removed with the link without a table
+    node_dir_name = Direction.to_cpp_enum_name(Direction.from_frozenset(between_boards(vc.ch, role)))
     value_literal = _render_value(vc.ch, type_)
     if type_ == "digital":
         # .bothOr = true iff direction_or == {uplink, downlink}
@@ -866,6 +906,7 @@ def emit_view(
     ctx: BuildContext,
     *,
     filename_prefix: str = "",
+    node_mode: bool = False,
 ) -> list[Path]:
     """
     Emit the ids header for a view into out_dir.
@@ -894,7 +935,7 @@ def emit_view(
         return written
     # For combus (full view), emit the .h/.cpp too.
     written.append(_safe_write_collect(out_dir / f"{base}.h", _render_header(view, ctx, filename_prefix=filename_prefix)))
-    written.append(_safe_write_collect(out_dir / f"{base}.cpp", _render_source(view, ctx, filename_prefix=filename_prefix)))
+    written.append(_safe_write_collect(out_dir / f"{base}.cpp", _render_source(view, ctx, filename_prefix=filename_prefix, node_mode=node_mode)))
     return written
 
 
@@ -972,6 +1013,7 @@ def generate(
     *,
     filename_prefix: str = "",
     project_version: tuple[int, int, int] | None = None,
+    node_mode: bool = False,
 ) -> ViewSelection:
     """
     Full generation pipeline.
@@ -993,6 +1035,9 @@ def generate(
     `project_version`: optional (major, minor, dev) written in
     combus_wire_common.h (see md5.read_project_version()).
 
+    `node_mode`: the board belongs to a node of several boards (the hook, node
+    mode).  Without it the board is alone, so it is the main board of its node.
+
     `filename_prefix` (node mode): when non-empty, every emitted file is
     renamed with the prefix inserted between the view name and the
     suffix (e.g. `combus_mainboard_ids.h`). The C++ enum identifiers
@@ -1002,10 +1047,8 @@ def generate(
     Returns the ViewSelection so callers (tests, diagnostics) can
     inspect what was generated.
     """
+    check_no_node_direction_on_type(channels)
     contract = _remote_contract(channels, ctx)
-    if contract:                            # the commands of the supported couplers are in the contract
-        known = {ch.id for ch in channels}
-        channels = list(channels) + [c for c in contract[1] if c.id not in known]
     channels = _remote_view(channels, ctx)
     channels, couplers = _inject_couplers(channels, ctx)
     skipped: list[tuple[str, list[str]]] = []
@@ -1014,9 +1057,9 @@ def generate(
         print(f"[combus_builder] requires: channel '{channel_id}' not generated "
               f"(flag not defined: {', '.join(missing)})")
     sel = select_views(active)
-    emit_view(sel.full, out_dir, ctx, filename_prefix=filename_prefix)
-    emit_view(sel.system, out_dir, ctx, filename_prefix=filename_prefix)
-    emit_view(sel.base, out_dir, ctx, filename_prefix=filename_prefix)
+    emit_view(sel.full, out_dir, ctx, filename_prefix=filename_prefix, node_mode=node_mode)
+    emit_view(sel.system, out_dir, ctx, filename_prefix=filename_prefix, node_mode=node_mode)
+    emit_view(sel.base, out_dir, ctx, filename_prefix=filename_prefix, node_mode=node_mode)
     # projectVersion: (major, minor, dev) read from project_version.h by the
     # caller; None keeps the md5.py placeholder (tests, ad-hoc calls).
     hashes = _emit_md5_files(sel, out_dir, filename_prefix, project_version)
@@ -1042,8 +1085,7 @@ def _remote_contract(channels: list[ChannelDefinition], ctx: BuildContext):
     try:
         config = links_module.load_machine_type_config(ctx.buildroot, machine_type)
         supported = {name: links_module.load_coupler_channels(ctx.buildroot, name) for name in config.socket}
-        type_base = [ch for ch in channels if ch.scope == "BASE"]
-        check_supported_couplers(type_base, supported)
+        check_supported_couplers(supported)
     except LinkError as e:
         raise GeneratorError(f"contract of the machine type {machine_type!r}: {e}") from e
     plugs = {name: links_module.load_coupler_channels(ctx.buildroot, name) for name in config.plug}

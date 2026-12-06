@@ -22,10 +22,11 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon import ChannelValidationError, canonize  # noqa: E402
 from scripts.combus_builder.diffusion import DiffusionError, diffuse_system_channels  # noqa: E402
 from scripts.combus_builder.flags import BuildContext  # noqa: E402
-from scripts.combus_builder.generator import GeneratorError, check_single_connected_board, generate  # noqa: E402
+from scripts.combus_builder.generator import GeneratorError, check_main_boards, generate  # noqa: E402
 from scripts.combus_builder.links import LinkError, load_coupler_channels, load_type_base_channels  # noqa: E402
 from scripts.combus_builder.node_context import NodeContext  # noqa: E402
 from scripts.combus_builder.parser import CONFIG_EXTENSIONS, ParseError, parse_yaml_file  # noqa: E402
@@ -41,9 +42,11 @@ def _ctx(*flags, **valued):
                         cppdefines_source="override")
 
 
-def _ch(id_="TEST_X", type_="analog", scope="SYSTEM", direction="uplink", **fields):
+def _ch(id_="TEST_X", type_="analog", scope="SYSTEM", direction=None, **fields):
+    if direction is None and scope == "SYSTEM":
+        direction = "uplink"
     raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": scope, "theme": "core",
-           "direction": direction, "value": "low" if type_ == "digital" else "CbusNeutral"}
+           **direction_fields(scope, direction), "value": "low" if type_ == "digital" else "CbusNeutral"}
     raw.update(fields)
     return raw
 
@@ -59,9 +62,10 @@ def _write(path, *lines):
     return path
 
 
-def _yaml(id_, type_="digital", scope="BASE", theme="core", direction="downlink", value="low"):
-    out = [f"- id: {id_}", "  infoName: x", f"  type: {type_}", f"  scope: {scope}", f"  theme: {theme}",
-           f"  direction: {direction}"]
+def _yaml(id_, type_="digital", scope="BASE", theme="core", direction=None, value="low"):
+    out = [f"- id: {id_}", "  infoName: x", f"  type: {type_}", f"  scope: {scope}", f"  theme: {theme}"]
+    if scope == "SYSTEM":
+        out.append(f"  boardDirection: {direction or 'uplink'}")
     return out + ([f"  value: {value}"] if value else [])
 
 
@@ -109,18 +113,18 @@ def test_bug02_a_coupler_and_a_machine_type_read_every_file(tmp_path, ext):
 
 # --- BUG03: a flag with a value ---
 
-def test_bug03_a_valued_flag_connects_the_board():
-    boards = {"A": _ctx(HAS_REMOTE="1"), "B": _ctx(HAS_REMOTE="1")}
-    with pytest.raises(GeneratorError, match="several boards"):
-        check_single_connected_board(boards)
+def test_bug03_a_valued_flag_is_seen_by_the_main_board_check():
+    boards = {"A": _ctx(HAS_REMOTE="1", IS_MAINBOARD="1"), "B": _ctx(HAS_REMOTE="1")}
+    with pytest.raises(GeneratorError, match="board 'B' defines HAS_REMOTE"):
+        check_main_boards(boards)
 
 
-def test_bug03_a_valued_flag_relays(tmp_path):
-    chs = _canon(_ch("TEST_X", scope="BASE", direction="downlink_pt"), _ch("TEST_D", "digital", "BASE", "downlink"))
+def test_bug03_a_valued_flag_makes_the_main_board(tmp_path):
+    chs = _canon(_ch("TEST_X", scope="BASE"), _ch("TEST_D", "digital", "BASE"))
     texts = []
-    for i, ctx in enumerate((_ctx("HAS_REMOTE"), _ctx(HAS_REMOTE="1"))):
+    for i, ctx in enumerate((_ctx("IS_MAINBOARD"), _ctx(IS_MAINBOARD="1"))):
         out = tmp_path / str(i)
-        generate(chs, ctx, out)
+        generate(chs, ctx, out, node_mode=True)
         texts.append([line for line in (out / "combus.cpp").read_text(encoding="utf-8").splitlines()
                       if "betweenBoards" in line])
     assert any("Uplink" in line for line in texts[0])
@@ -183,9 +187,9 @@ def test_bug06_an_id_of_the_convention_is_accepted(cid):
 # --- BUG07: no channel of one type ---
 
 ONE_TYPE = {
-    "digital_only": [_ch("D1", "digital", "BASE", "downlink"), _ch("D2", "digital", "SYSTEM")],
-    "analog_only": [_ch("A1", "analog", "BASE", "downlink"), _ch("A2", "analog", "SYSTEM")],
-    "base_digital_only": [_ch("D1", "digital", "BASE", "downlink"), _ch("A2", "analog", "SYSTEM")],
+    "digital_only": [_ch("D1", "digital", "BASE"), _ch("D2", "digital", "SYSTEM")],
+    "analog_only": [_ch("A1", "analog", "BASE"), _ch("A2", "analog", "SYSTEM")],
+    "base_digital_only": [_ch("D1", "digital", "BASE"), _ch("A2", "analog", "SYSTEM")],
     "empty": [],
 }
 

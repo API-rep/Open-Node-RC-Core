@@ -53,6 +53,7 @@ from scripts.combus_builder.canon import (
     merge_channels,
     validate_channel,
 )
+from scripts.combus_builder.tests._dirs import direction_fields
 
 
 # =============================================================================
@@ -81,12 +82,18 @@ def _ch(id_: str = "FOO", info_name: str = "Foo channel",
         "scope": scope,
         "theme": theme,
     }
-    if direction is not None:
-        d["direction"] = direction
-    elif scope in ("SYSTEM", "BASE"):
-        d["direction"] = "uplink"
+    if direction is None and scope == "SYSTEM":
+        direction = "uplink"
+    d.update(direction_fields(scope, direction))
     if requires is not None:
         d["requires"] = requires
+    return d
+
+
+def _board_dir(direction: str, **fields) -> dict:
+    """A BOARD channel that wrongly writes a direction (`boardDirection`): refused."""
+    d = _ch(scope="BOARD", **fields)
+    d["boardDirection"] = direction
     return d
 
 
@@ -217,7 +224,7 @@ def test_unknown_field_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
         "typo": "something",
     }]})]
     try:
@@ -241,7 +248,7 @@ def test_legacy_module_field_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
         "module": "vbat",
     }]})]
     try:
@@ -261,7 +268,7 @@ def test_legacy_layer_field_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
         "layer": 1,
     }]})]
     try:
@@ -281,7 +288,7 @@ def test_legacy_default_field_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
         "default": 0,
     }]})]
     try:
@@ -304,7 +311,7 @@ def test_id_required(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -322,7 +329,7 @@ def test_id_must_be_string(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -354,7 +361,7 @@ def test_info_name_required(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -372,7 +379,7 @@ def test_info_name_must_be_string(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -390,7 +397,7 @@ def test_info_name_must_be_non_empty(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -409,7 +416,7 @@ def test_info_name_alias_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -431,7 +438,7 @@ def test_type_required(tmp_path):
         "infoName": "Foo",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -464,7 +471,7 @@ def test_scope_required(tmp_path):
         "infoName": "Foo",
         "type": "digital",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -497,7 +504,7 @@ def test_theme_required(tmp_path):
         "infoName": "Foo",
         "type": "digital",
         "scope": "SYSTEM",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     try:
         canonize(parsed)
@@ -601,7 +608,7 @@ def test_dir_system_empty_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -622,7 +629,7 @@ def test_dir_system_duplicate_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "invalid_token" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
@@ -643,7 +650,7 @@ def test_dir_system_both_with_uplink_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -658,7 +665,7 @@ def test_dir_system_none_with_uplink_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -745,7 +752,7 @@ def test_dir_or_rejected_on_analog(tmp_path):
 def test_dir_or_rejected_on_board(tmp_path):
     """`*_OR` refused on `scope: BOARD` (a single possible writer)."""
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(type_="digital", scope="BOARD", direction="uplink_or")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("uplink_or", type_="digital")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -757,7 +764,7 @@ def test_dir_or_rejected_on_board(tmp_path):
 def test_dir_or_rejected_on_downlink_or_board(tmp_path):
     """`downlink_or` refused on BOARD."""
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(type_="digital", scope="BOARD", direction="downlink_or")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("downlink_or", type_="digital")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -769,7 +776,7 @@ def test_dir_or_rejected_on_downlink_or_board(tmp_path):
 def test_dir_or_rejected_on_both_or_board(tmp_path):
     """`both_or` refused on BOARD."""
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(type_="digital", scope="BOARD", direction="both_or")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("both_or", type_="digital")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -817,7 +824,7 @@ def test_dir_base_empty_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -832,7 +839,7 @@ def test_dir_base_duplicate_rejected(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -845,28 +852,33 @@ def test_dir_board_absent_normalizes_to_empty(tmp_path):
     assert result.canonical_definitions[0].direction == frozenset()
 
 
-def test_dir_board_none_normalizes_to_empty(tmp_path):
+def test_dir_board_none_rejected(tmp_path):
+    """A BOARD channel writes no direction at all, `none` included."""
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="none")]})]
-    result = canonize(parsed)
-    assert result.canonical_definitions[0].direction == frozenset()
-
-
-def test_dir_board_uplink_rejected(tmp_path):
-    p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="uplink")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("none")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
         assert "BOARD" in str(e)
-        assert "wire direction" in str(e)
+    else:
+        raise AssertionError("expected ChannelValidationError")
+
+
+def test_dir_board_uplink_rejected(tmp_path):
+    p = tmp_path / "a.cb"
+    parsed = [_parsed(p, {"channels": [_board_dir("uplink")]})]
+    try:
+        canonize(parsed)
+    except ChannelValidationError as e:
+        assert "BOARD" in str(e)
+        assert "no direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
 
 def test_dir_board_downlink_rejected(tmp_path):
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="downlink")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("downlink")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -877,7 +889,7 @@ def test_dir_board_downlink_rejected(tmp_path):
 
 def test_dir_board_both_rejected(tmp_path):
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="both")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("both")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -889,7 +901,7 @@ def test_dir_board_both_rejected(tmp_path):
 def test_dir_board_empty_rejected(tmp_path):
     """`direction: ''` (empty string) is rejected for BOARD scope."""
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
@@ -904,11 +916,11 @@ def test_dir_board_duplicate_rejected(tmp_path):
     test_dir_invalid_token.
     """
     p = tmp_path / "a.cb"
-    parsed = [_parsed(p, {"channels": [_ch(scope="BOARD", direction="bogus")]})]
+    parsed = [_parsed(p, {"channels": [_board_dir("bogus")]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
 
@@ -929,7 +941,7 @@ def test_dir_must_be_list(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": "uplink",
+        "boardDirection": "uplink",
     }]})]
     result = canonize(parsed)
     assert result.canonical_definitions[0].direction == frozenset({"uplink"})
@@ -941,7 +953,7 @@ def test_dir_invalid_token(tmp_path):
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "sideways" in str(e)
     else:
         raise AssertionError("expected ChannelValidationError")
@@ -964,12 +976,12 @@ def test_dir_entry_list_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": [["uplink"]],
+        "boardDirection": [["uplink"]],
     }]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "string" in str(e)
     except TypeError as e:
         raise AssertionError(
@@ -992,12 +1004,12 @@ def test_dir_entry_int_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": 123,
+        "boardDirection": 123,
     }]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "string" in str(e)
     except TypeError as e:
         raise AssertionError(
@@ -1020,12 +1032,12 @@ def test_dir_entry_dict_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": {"key": "val"},
+        "boardDirection": {"key": "val"},
     }]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "string" in str(e)
     except TypeError as e:
         raise AssertionError(
@@ -1049,12 +1061,12 @@ def test_dir_entry_mixed_types_rejected(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "failsafe",
-        "direction": ["uplink", 123],
+        "boardDirection": ["uplink", 123],
     }]})]
     try:
         canonize(parsed)
     except ChannelValidationError as e:
-        assert "direction" in str(e)
+        assert "Direction" in str(e)
         assert "string" in str(e)
     except TypeError as e:
         raise AssertionError(
@@ -1140,7 +1152,7 @@ def _ch_remote(id_: str = "STEER_CMD", requires=None) -> dict:
         "type": "analog",
         "scope": "BASE",
         "theme": "core",
-        "direction": "downlink",
+        "nodeDirection": "downlink",
         **({"requires": requires} if requires is not None else {}),
     }
 
@@ -1239,7 +1251,7 @@ def test_system_with_requires_still_accepted(tmp_path):
         "type": "digital",
         "scope": "SYSTEM",
         "theme": "vbat",
-        "direction": "uplink",
+        "boardDirection": "uplink",
         "requires": ["IS_MAINBOARD"],
     }]})]
     result = canonize(parsed)

@@ -405,7 +405,7 @@ def test_filter_does_not_change_nd2_diffusion_behaviour():
                 type: digital
                 scope: SYSTEM
                 theme: vbat
-                direction: uplink
+                boardDirection: uplink
                 value: low
                 requires:
                   - IS_MAINBOARD
@@ -459,7 +459,7 @@ def _decls_by_id(parsed):
         for decl in section:
             if isinstance(decl, dict):
                 cid = decl.get("id")
-                direction = decl.get("direction", "none")
+                direction = decl.get("boardDirection", "none")
                 if isinstance(cid, str):
                     out[cid] = direction
     return out
