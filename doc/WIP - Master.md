@@ -11,11 +11,44 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Le prochain chantier est à choisir** dans le §2 (ordre 1 proposé).
+**Le chantier ComBus directions est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus directions.md>) (`nodeDirection` dans les couplers, `boardDirection` sur les `SYSTEM`, le `BASE` diffusé de la carte mère vers les extensions). Branche `combus-directions-rework`, validation complète verte le 2026-12-06 ; reste le merge dans `main` (feu vert du propriétaire). Le chantier suivant, la norme des channels communs (§2, ordre 1), s'écrira directement dans ce format.
 
 **Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues 08 et 09 closes, limites acceptées, ce qui est repris ailleurs). Mergé dans `main` le 2026-12-05 (`26f5940`, poussé) : le chantier suivant part de `main`. Reste :
 
 - **Doc** : relecture et mise à jour par la session doc, en parallèle du chantier suivant (la liste de ce qui a changé et de ce qui est à revoir lui a été donnée le 2026-12-05).
+
+## 1 bis. Tableau d'avancement des reworks
+
+Pour reprendre les tests à un moment donné : `git switch --detach <tag de test>` (ou `git switch <branche>` tant que le rework n'est pas mergé), puis la procédure sous le tableau. À mettre à jour à chaque étape validée et à chaque merge.
+
+**Règle** : une branche de rework n'existe que tant qu'elle n'est pas mergée ; merge fait, la branche est supprimée et le point de test est un **tag annoté** `test/<rework>-<date>` (`git tag -l "test/*"` les liste). Un défaut trouvé aux tests se corrige par un petit commit sur `main`, et un nouveau tag marque le retest.
+
+- **Statut** : à faire / en cours / effectué.
+- **Debug** : `non` (rien d'essayé), `interne` (essais de Claude : pytest, mutants, monkey, suites Unity, banc à deux cartes), `externe` (revue indépendante, essais du propriétaire sur la machine).
+
+| Rework | Statut | Debug | Branche ou tag de test | Merge | Preuves et reste à faire |
+|---|---|---|---|---|---|
+| ComBus link rework | effectué | interne + externe | `combus-link-rework` | mergé dans `main` (`26f5940`, 2026-12-05) | interne : pytest 1146, 6 suites Unity, banc 53/53. Externe : revues Kimi 02 à 09, essais Volvo aux derniers flashs. Reste : un essai long à la prochaine démo RC, la Volvo à deux cartes (banc moteurs), le monkey long sur cartes (facultatif) |
+| ComBus directions | effectué | interne | tag `test/combus-directions-2026-12-06` (branche supprimée après merge) | mergé dans `main` (2026-12-06, `--no-ff`) | interne : pytest 1445, 26 mutants, monkey (3000 puis 6000 graines, vert), 10 compilations, 6 suites Unity, banc 53/53. **Reste** : revue indépendante en batterie, sur le tag ([ia-guidelines](ia-guidelines.md) §3.7), essai sur la Volvo (les MD5 changent : reflasher la machine et la télécommande ensemble) |
+| Norme des channels communs, bibliothèques | à faire | non | — | — | §2, ordre 1 ; s'écrit dans le format `nodeDirection` / `boardDirection` |
+| Norme des processors | à faire | non | — | — | §2, ordre 2 ; étage système, verrou `HALT` |
+| Chaîne de simulation | à faire | non | — | — | §2, ordre 3 |
+| Feux | à faire | non | — | — | §2, ordre 4 |
+| Télécommande | à faire | non | — | — | §2, ordre 5 ; l'embryon 4.0 existe (`3b284d9`) |
+| Transports (ESP-NOW d'abord) | à faire | non | — | — | §2, ordre 6 |
+| Builder de configuration YAML | à faire | non | — | — | §2, ordre 7, sans WIP |
+| Première carte fille : son `HALT` | à faire | non | — | — | §4 ; décidé, à faire avec la première carte fille |
+| Logs qui n'attendent jamais | à faire | non | — | — | §4 ; mesuré au levier 0 du link rework |
+
+**Limites du chantier ComBus directions** (trouvées par le monkey, pas causées par lui) :
+1. ~~Un coupler sur la carte mère d'un nœud à plusieurs cartes~~ **réglée** (2026-12-06, décision du propriétaire) : une extension prend les couplers de la carte mère (`generate(main_ctx=...)`) : mêmes canaux, mêmes MD5 ; seule la carte mère a le lien, les canaux locaux et la chaîne. Preuves : 7 tests de la règle R11 dans `test_directions.py`, un test du hook, le monkey (contrat identique entre cartes, sans exception).
+2. **Un canal `SYSTEM` reçu et produit par personne** (« canal mort », règle 6 de la diffusion) ou un canal `none` déclaré sur une partie des cartes seulement : les cartes n'ont pas le même MD5 `SYSTEM`. Existait avant le chantier ; le build avertit seulement. **Acceptée par le propriétaire (2026-12-06)** : une petite surcharge inutile, rien de mal.
+
+**Procédure de reprise des tests d'une branche** (le détail : [test/README.md](../test/README.md), `CLAUDE.md` § Tests) :
+1. Builder : `python -m pytest scripts/combus_builder/tests` ; le monkey à grande échelle : `COMBUS_MONKEY_SEEDS=6000 COMBUS_MONKEY_SEED0=10000`, même commande sur `test_monkey_generation.py`.
+2. Compilations : les 10 envs firmware (`volvo_A60H_bruder`, `remotes`, `bench_*`, `test_node_mainboard`), puis les envs de test sans téléverser.
+3. Suites Unity sur la carte (COM4 et la carte d'écho en `bench_echo`) : `test_combus_loopback`, `test_peer_link`, `test_remote_link`, `test_one_type`, `test_runlevel`, `test_remote_source`.
+4. Banc à deux cartes : `test/two_boards/bench.py --a COM4 --b COM6 A B C`, puis **remettre `bench_echo` sur l'écho** avant de relancer les suites Unity.
 
 ## 2. Chantiers suivants (ordre proposé, à valider)
 
@@ -51,20 +84,9 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
   - **Ce qui ne change pas** : `DEBUG_SYSTEM` reste le flag de compilation qui fait exister les logs dans le firmware ; la session ne décide que de leur affichage, à l'exécution.
   - **Quand** : après le merge du link rework, ou avec le chantier des transports (ESP-NOW change le chemin chaud des liens). Le module touché : `src/core/system/debug/logging/` (et le tableau de bord, qui partage le port série). Ensuite, mesurer `DEBUG_DASHBOARD` sur la Volvo et rejouer le levier 0.
 
-- **Le `BASE` du type diffusé dans le nœud** (décision du propriétaire, 2026-11-29). Depuis le modèle B, `BASE` est le profil du type et ne sort plus du nœud : le lien télécommande a sa propre table (les entrées, jamais le `BASE` du type), les liens entre machines passent par les couplers. Or les 12 canaux `BASE` du dumper sont `downlink_pt`, « reçu d'un autre nœud, puis relayé » : la première moitié ne décrit plus rien, la seconde est en fait une diffusion depuis la carte qui produit les `*_BUS` avec ses chaînes. Ça marche (le builder en fait `uplink` sur la carte `HAS_REMOTE`, `downlink` ailleurs), mais le mot dit le contraire de ce qui se passe.
-  - **Décision** : le `BASE` du type est diffusé dans le nœud par défaut, comme un `SYSTEM` : un seul producteur, le miroir sur les autres cartes. Le producteur est **toujours la carte qui acquiert les commandes** (`HAS_REMOTE`), en pratique la carte mère : la règle cachée d'aujourd'hui, rendue explicite. Un producteur déclaré par carte (une extension qui produirait un `BASE`) attendra un cas réel.
-  - **Le nœud des couplers** : le `BASE` du type garde un sens entre nœuds à travers les couplers (un canal du type qui porte le nom d'un canal de coupler doit circuler avec lui : la remorque de test reçoit `TEST_BRAKE_BUS` du tracteur, lui envoie `TEST_TILT_ANGLE`). Sur une machine sans télécommande, la carte reliée aux autres nœuds est celle qui porte le lien du coupler, pas `HAS_REMOTE` (aujourd'hui `INTER_NODE_FLAGS` ne connaît que `HAS_REMOTE`).
-  - **Décision : deux directions dans le `.cb`** (propriétaire, 2026-11-29), comme le firmware en a déjà deux par canal (`.flow.betweenNodes`, `.flow.betweenBoards`) :
-    - **`nodeDirection`** : entre les nœuds, à travers un coupler ; remplace `direction`, même sens qu'aujourd'hui ;
-    - **`boardDirection`** : entre les cartes du nœud, vue de la carte mère (`IS_MAINBOARD`) : `uplink`, elle produit et diffuse ; `downlink`, une autre carte produit, elle reçoit. Par défaut `uplink` pour un `BASE` du type.
-    - `downlink_pt` disparaît : c'est `nodeDirection: downlink` et `boardDirection: uplink`. `both_pt` n'a plus d'objet.
-    - Les modules de commandes ne sont pas concernés : leurs canaux sont `BOARD` (`none`), et le sens du lien télécommande est fixé par `compute_remote_link()`. La question reviendra avec ce que la télécommande reçoit en retour.
-  - **Décidé** (2026-11-29) : un `nodeDirection` sur un `BASE` du type qui n'est dans aucun coupler est refusé (pas de direction morte).
-  - **Décidé : la télécommande et les couplers sur la carte mère seulement** (2026-11-29). `HAS_REMOTE`, `HAS_REMOTE_*` et `HAS_COUPLER_*` sans `IS_MAINBOARD` sont refusés : la carte mère parle au monde (télécommande, couplers), produit les commandes et tient le runlevel ; les extensions travaillent pour elle. La notion calculée de « carte reliée » (`INTER_NODE_FLAGS`, `is_connected_board()`, `check_single_connected_board()`) laisse place à ce contrôle. Coût : un attelage loin de la carte mère y tire son UART (l'ESP-NOW lèvera la contrainte) ; une machine mono-carte est `IS_MAINBOARD` (à vérifier sur chaque env).
-  - **Décidé : le producteur d'un `boardDirection: downlink`** est la carte qui compile le module qui le produit, désignée par `requires` (ex. : `DUMP_ANGLE` sous `requires: [HAS_DUMP_SENSOR]`, sur la seule extension qui porte le capteur). Sans `requires` qui la désigne, un `downlink` que plusieurs extensions pourraient produire est refusé.
-  - **Plus tard, à vérifier** : relier deux cartes mères par un coupler pour cumuler deux entrées télécommande (double commande), à vérifier selon le type (remorque).
-  - **Coût estimé** : ~1 h de code (parseur, `node_direction()`, `_flow()`), une demi-journée de tests (~45 références à `downlink_pt` dans 7 fichiers pytest) et de doc ; le renommage de `direction` touche tous les `.cb`, la doc et les messages du builder. La Volvo ne change pas à l'exécution : à vérifier par des en-têtes générés identiques.
-  - **Quand** : après le merge du link rework ; à rapprocher de la norme des channels communs (§2, ordre 1).
+- **ComBus directions : ce qui reste** (fait le 2026-12-06, voir l'[archive](<archives/2026-12 - ComBus directions.md>)) :
+  - un `boardDirection: downlink` sur un `BASE` (un producteur autre que la carte mère, désigné par `requires` : par exemple `DUMP_ANGLE` sous `HAS_DUMP_SENSOR`, sur la seule extension qui porte le capteur) n'existe pas : un `BASE` est refusé de `requires`. À reprendre au premier cas réel ;
+  - **plus tard, à vérifier** : relier deux cartes mères par un coupler pour cumuler deux entrées télécommande (double commande), selon le type (remorque).
 - **Première carte fille : son `HALT`** (revue libre 08, constat 1 ; décidé par le propriétaire, 2026-12-03). Aujourd'hui une fille ne réagit pas à son `FAILSAFE_HARD` : la chaîne du runlevel ne tourne que sur la carte mère (`HAS_INPUT_PROC`).
   - **Décidé** : un processeur sur la fille écrit `RUNLEVEL` = `HALT` à chaque cycle où `FAILSAFE_HARD` est vrai (la perte du lien y entre déjà). Il tourne après la réception et le failsafe, avant le `switch` de `main.cpp`. Le canal étant en réception chez elle, ce `HALT` ne part pas sur le lien : la carte mère reste le seul écrivain du nœud.
   - **Sans mémoire** : la fille reprend ce que dit la mère dès que son défaut cesse, même après un faux contact. Le `HALT` tenu jusqu'au reboot est celui de la mère.

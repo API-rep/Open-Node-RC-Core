@@ -19,7 +19,7 @@ channels:
   value: CbusNeutral
   theme: sim
   scope: SYSTEM
-  direction: uplink
+  boardDirection: uplink
   requires: [HAS_SIM_PROC]
 
 - id: ESC_RPM_BUS
@@ -28,5 +28,5 @@ channels:
   value: 0
   theme: sim
   scope: SYSTEM
-  direction: uplink
+  boardDirection: uplink
   requires: [HAS_SIM_PROC]

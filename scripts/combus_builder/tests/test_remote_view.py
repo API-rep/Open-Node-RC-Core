@@ -1,20 +1,16 @@
-"""The ComBus of a remote: the BASE view of the machine type it drives, mirrored.
+"""The ComBus of a remote: the inputs of the machine type it drives, and no mirror of its BASE.
 
-Rules validated by the owner (2026-11-01):
+Rules validated by the owner (2026-11-01, 2026-12-06):
   - R1 a remote (IS_REMOTE) drives a machine type (-D MACHINE_TYPE_<TYPE>);
     one type for the embryo, the wiring ready for several;
-  - R2 its ComBus is the BASE view of that type, mirrored: what the machine
-    receives (`downlink`, `downlink_pt`: received then relayed) the remote
-    sends (`uplink`); what the machine sends (`uplink`) the remote receives
-    (`downlink`, a feedback); `both` and `both_or` unchanged; the SYSTEM and
-    BOARD channels of the type stay inside the machine;
+  - R2 (2026-12-06, R9 of the ComBus directions) its ComBus holds no mirror of
+    the BASE of that type: the BASE is the profile of the machine, which
+    computes it; the SYSTEM and BOARD channels of the type stay inside the
+    machine;
   - R2b (model B, 2026-11-24) the inputs of the type (BOARD under HAS_REMOTE)
     are what the remote sends: BASE `uplink` on the remote, without `requires`;
-  - R3 the contract of the link is the BASE of the machine type as written:
-    the BASE MD5 of the remote is hashed on the machine view (the generated
-    code keeps the mirrored directions), so both ends announce the same MD5
-    and the handshake of a plain BASE link between nodes works as is;
-  - R5 the remote sends only the inputs: the mirror guarantees it.
+  - R3 the contract of the link is its own MD5 (the inputs of the type);
+  - R5 the remote sends only the inputs.
 """
 
 from __future__ import annotations
@@ -30,6 +26,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon import canonize  # noqa: E402
 from scripts.combus_builder.flags import BuildContext  # noqa: E402
 from scripts.combus_builder.generator import GeneratorError, generate  # noqa: E402
@@ -49,7 +46,7 @@ def _ch(id_, direction, scope="BASE", type_="analog"):
     raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": scope, "theme": "core",
            "value": "low" if type_ == "digital" else "CbusNeutral"}
     if direction is not None:
-        raw["direction"] = direction
+        raw.update(direction_fields(scope, direction))
     return raw
 
 
@@ -73,28 +70,16 @@ def _md5(out: Path, header: str) -> str:
 # R2: the mirror
 # =============================================================================
 
-@pytest.mark.parametrize("machine,remote", [
-    ("downlink", frozenset({"uplink"})),      # row 2: the machine receives it, the remote sends it
-    ("downlink_pt", frozenset({"uplink"})),   # row 4: received then relayed by the machine
-    ("uplink", frozenset({"downlink"})),      # row 3: the machine sends it, the remote receives it
-    ("both", frozenset({"uplink", "downlink"})),
-])
-def test_row2_to_row4_base_directions_are_mirrored(machine, remote):
-    out = {c.id: c for c in remote_channels(_canon(_ch("X", machine)), "dumper_truck")}
-    assert out["X"].direction == remote
-    assert not out["X"].passthrough
-
-
-def test_row2_or_directions_are_swapped():
-    out = {c.id: c for c in remote_channels(_canon(_ch("F", "uplink_or", type_="digital"),
-                                                   _ch("G", "both_or", type_="digital")), "dumper_truck")}
-    assert out["F"].direction_or == frozenset({"downlink"})
-    assert out["G"].direction_or == frozenset({"uplink", "downlink"})
+@pytest.mark.parametrize("direction", [None, "downlink", "uplink", "both"])
+def test_row2_the_base_of_the_type_is_not_mirrored(direction):
+    out = {c.id for c in remote_channels(_canon(_ch("X", direction), _ch("Y", "both_or", type_="digital")),
+                                         "dumper_truck")}
+    assert not out & {"X", "Y"}
 
 
 def test_row1_the_system_and_board_channels_of_the_type_stay_in_the_machine(dumper):
     ids = {c.id for c in remote_channels(dumper, "dumper_truck")}
-    assert {"BRAKE_BUS", "THROTTLE_BUS", "LIGHTS"} <= ids                   # BASE of the type
+    assert not ids & {"BRAKE_BUS", "THROTTLE_BUS", "LIGHTS"}                # BASE of the type: no mirror
     assert {"THROTTLE_STICK", "KEY_BTN"} <= ids                             # the inputs of the type
     assert not ids & {"KEY_ACTIVE", "ESC_RPM_BUS"}                          # SYSTEM of the type
     assert "RUNLEVEL" in ids                                                # the core stays
@@ -105,19 +90,19 @@ def test_row2b_the_inputs_of_the_type_are_sent_by_the_remote(type_):
     raw = _ch("X_IN", None, scope="BOARD", type_=type_)
     raw["requires"] = ["HAS_REMOTE"]
     x = {c.id: c for c in remote_channels(_canon(raw), "dumper_truck")}["X_IN"]
-    assert (x.scope, x.direction, x.passthrough, x.requires) == ("BASE", frozenset({"uplink"}), False, frozenset())
-    assert (x.raw["scope"], x.raw["direction"], "requires" in x.raw) == ("BASE", "uplink", False)
+    assert (x.scope, x.direction, x.requires) == ("BASE", frozenset({"uplink"}), frozenset())
+    assert (x.raw["scope"], x.raw["nodeDirection"], "requires" in x.raw) == ("BASE", "uplink", False)
 
 
 # =============================================================================
 # R1 / R3: through the generator
 # =============================================================================
 
-def test_row1_the_remote_combus_holds_the_base_of_the_type(tmp_path, dumper):
+def test_row1_the_remote_combus_holds_the_inputs_of_the_type(tmp_path, dumper):
     generate(dumper, _ctx("IS_REMOTE", TYPE), tmp_path)
     ids = (tmp_path / "combus_ids.h").read_text(encoding="utf-8")
-    assert "BRAKE_BUS" in ids and "KEY_BTN" in ids and "THROTTLE_STICK" in ids   # no HAS_REMOTE on the remote
-    assert "KEY_ACTIVE" not in ids
+    assert "KEY_BTN" in ids and "THROTTLE_STICK" in ids                          # no HAS_REMOTE on the remote
+    assert "BRAKE_BUS" not in ids and "KEY_ACTIVE" not in ids
 
 
 def test_row5_the_dumper_remote_link_carries_the_inputs_only(tmp_path, dumper):

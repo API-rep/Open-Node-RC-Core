@@ -1,5 +1,5 @@
 # brake_bus.cb --- Brake pedal input (L2)
-# BASE, analog, downlink.
+# BASE, analog: broadcast from the main board to the extensions of the node.
 # 
 # - Written by the input module (PS4 controller, L2 trigger), or sent by a remote.
 # - Read by sim_brake (throttle chain), dashboard (debug).
@@ -15,5 +15,4 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink_pt
   value: 0

@@ -58,7 +58,6 @@ channels:
     type: analog
     scope: BASE
     theme: core
-    direction: uplink
     value: CbusNeutral
 """
 

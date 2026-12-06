@@ -6,13 +6,15 @@
 # it know.  A channel of the coupler unknown to a machine type is injected in
 # the ComBus of the node, at its safe value.
 #
-# A coupler is a brick of the machine: directions are those of the SOCKET,
-# as in any .cb of the machine (the plug gets its side of the coupler):
-# - TEST_BRAKE_BUS, TEST_LIGHTS: received from the remote, relayed to the
-#   plug (downlink_pt);
+# A coupler is the only place of `nodeDirection`: what travels between two
+# nodes, seen from the SOCKET (the plug gets the mirror view).  The BASE of a
+# machine type writes none:
+# - TEST_BRAKE_BUS, TEST_LIGHTS: computed by the tractor, sent to the plug
+#   (uplink);
 # - TEST_TILT_ANGLE, TEST_AXLE_LOAD: received from the plug (the TEST
 #   tractor does not know TEST_AXLE_LOAD: injected, an absent function);
-# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge).
+# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge), and by all
+#   the boards of each node.
 #
 # Local channels: BOARD (or SYSTEM when the switch sits on another
 # board of the node), they require the flag of one side of the coupler
@@ -36,7 +38,7 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink_pt
+  nodeDirection: uplink
   value: CbusNeutral
 
 - id: TEST_TILT_ANGLE
@@ -44,7 +46,7 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink
+  nodeDirection: downlink
   value: CbusNeutral
 
 - id: TEST_AXLE_LOAD
@@ -52,7 +54,7 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink
+  nodeDirection: downlink
   value: CbusNeutral
 
 - id: TEST_LIGHTS
@@ -60,7 +62,7 @@ channels:
   type: digital
   scope: BASE
   theme: light
-  direction: downlink_pt
+  nodeDirection: uplink
   value: low
 
 - id: TEST_COUPLED_FAIL
@@ -68,7 +70,7 @@ channels:
   type: digital
   scope: BASE
   theme: failsafe
-  direction: both_or
+  nodeDirection: both_or
   value: fault
 
 - id: TEST_COUPLER_CMD

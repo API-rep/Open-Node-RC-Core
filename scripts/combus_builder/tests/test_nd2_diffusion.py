@@ -151,7 +151,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -162,7 +162,7 @@ channels:
     type: analog
     scope: SYSTEM
     theme: core
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -225,7 +225,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -236,7 +236,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -279,7 +279,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -290,7 +290,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_EXT_BOARD
 """,
@@ -348,7 +348,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_MAINBOARD
 """,
@@ -359,7 +359,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -417,7 +417,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: both
+    boardDirection: both
     requires:
       - IS_MAINBOARD
 """,
@@ -428,7 +428,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: both
+    boardDirection: both
     requires:
       - IS_EXT_BOARD
 """,
@@ -470,7 +470,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: none
+    boardDirection: none
     requires:
       - IS_MAINBOARD
 """,
@@ -481,7 +481,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_EXT_BOARD
 """,
@@ -523,7 +523,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: both
+    boardDirection: both
     requires:
       - IS_MAINBOARD
 """,
@@ -534,7 +534,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_EXT_BOARD
 """,
@@ -580,7 +580,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -591,7 +591,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_MAINBOARD
 """,
@@ -602,7 +602,7 @@ channels:
     type: analog
     scope: SYSTEM
     theme: core
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -641,7 +641,7 @@ def test_base_passthrough() -> None:
         src_dir.mkdir(parents=True)
 
         # STEER_CMD is BASE, declared only in mainboard.cb.
-        # It should appear in BOTH boards with the SAME direction (no mirroring).
+        # It should appear in BOTH boards unchanged (no mirroring).
         parsed = _make_parsed({
             "mainboard.cb": """\
 channels:
@@ -650,7 +650,6 @@ channels:
     type: analog
     scope: BASE
     theme: core
-    direction: downlink
 """,
             "soundboard.cb": """\
 channels:
@@ -659,7 +658,7 @@ channels:
     type: analog
     scope: SYSTEM
     theme: core
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_EXT_BOARD
 """,
@@ -677,14 +676,10 @@ channels:
         soundboard_decls = _extract_channel_ids_and_dirs(result["soundboard"])
         assert "STEER_CMD" in mainboard_decls, f"mainboard missing STEER_CMD: {mainboard_decls}"
         assert "STEER_CMD" in soundboard_decls, f"soundboard missing STEER_CMD: {soundboard_decls}"
-        assert mainboard_decls["STEER_CMD"] == "downlink", (
-            f"mainboard STEER_CMD should be downlink (unchanged), got {mainboard_decls['STEER_CMD']}"
-        )
-        assert soundboard_decls["STEER_CMD"] == "downlink", (
-            f"soundboard STEER_CMD should be downlink (NOT mirrored to uplink), "
-            f"got {soundboard_decls['STEER_CMD']}"
-        )
-        print(f"  OK   STEER_CMD passed through to both boards with direction=downlink (no mirroring)")
+        # The BASE of a type writes no direction, and the diffusion adds none.
+        assert mainboard_decls["STEER_CMD"] == "none", mainboard_decls["STEER_CMD"]
+        assert soundboard_decls["STEER_CMD"] == "none", soundboard_decls["STEER_CMD"]
+        print("  OK   STEER_CMD passed through to both boards, no direction added (no mirroring)")
 
 
 
@@ -739,7 +734,7 @@ def _extract_channel_ids_and_dirs(
         for decl in section:
             if isinstance(decl, dict):
                 cid = decl.get("id")
-                direction = decl.get("direction", "none")
+                direction = decl.get("boardDirection", "none")
                 if isinstance(cid, str):
                     out[cid] = direction
     return out
@@ -770,7 +765,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -781,7 +776,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_SOUNDBOARD
 """,
@@ -792,7 +787,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_LIGHTBOARD
 """,
@@ -840,7 +835,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -851,7 +846,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_SOUNDBOARD
 """,
@@ -900,7 +895,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -911,7 +906,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_SOUNDBOARD
 """,
@@ -960,7 +955,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_MAINBOARD
 """,
@@ -971,7 +966,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_SOUNDBOARD
 """,
@@ -982,7 +977,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: downlink
+    boardDirection: downlink
     requires:
       - IS_LIGHTBOARD
 """,
@@ -1037,7 +1032,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: both
+    boardDirection: both
     requires:
       - IS_MAINBOARD
 """,
@@ -1088,7 +1083,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: both
+    boardDirection: both
     requires:
       - IS_MAINBOARD
 """,
@@ -1099,7 +1094,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_SOUNDBOARD
 """,
@@ -1155,7 +1150,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: vbat
-    direction: uplink
+    boardDirection: uplink
     requires:
       - IS_MAINBOARD
 """,
@@ -1197,10 +1192,9 @@ channels:
             f"BAT_LOW should be in soundboard's full view, got {all_ids}"
         )
         bat_low_vc = next(vc for vc in sel.full.channels if vc.ch.id == "BAT_LOW")
-        # direction_bits: 0=none, 1=uplink, 2=downlink, 3=both
-        assert bat_low_vc.direction_bits == 2, (
-            f"BAT_LOW direction_bits should be 2 (downlink, mirrored from mainboard's uplink), "
-            f"got {bat_low_vc.direction_bits}"
+        assert bat_low_vc.ch.direction == frozenset({"downlink"}), (
+            f"BAT_LOW should be downlink (mirrored from mainboard's uplink), "
+            f"got {sorted(bat_low_vc.ch.direction)}"
         )
         print(f"  OK   BAT_LOW present in soundboard, direction=downlink")
 

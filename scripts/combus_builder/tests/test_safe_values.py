@@ -40,14 +40,14 @@ def _tree(tmp_path, body):
 @pytest.mark.parametrize("scope", ["BASE", "SYSTEM", "BOARD"])
 def test_a_channel_without_value_breaks_the_build(tmp_path, scope):
     root = _tree(tmp_path, f"channels:\n- id: NO_VALUE\n  infoName: x\n  type: analog\n"
-                           f"  scope: {scope}\n  theme: core\n  direction: none\n")
+                           f"  scope: {scope}\n  theme: core\n" + ("  boardDirection: none\n" if scope == "SYSTEM" else ""))
     with pytest.raises(ParseError, match="NO_VALUE"):
         discover_and_parse(project_root=root)
 
 
 def test_a_channel_with_a_value_passes(tmp_path):
     root = _tree(tmp_path, "channels:\n- id: WITH_VALUE\n  infoName: x\n  type: digital\n"
-                           "  scope: SYSTEM\n  theme: core\n  direction: none\n  value: low\n")
+                           "  scope: SYSTEM\n  theme: core\n  boardDirection: none\n  value: low\n")
     _, _, parsed = discover_and_parse(project_root=root)
     assert len(parsed) == 1
 

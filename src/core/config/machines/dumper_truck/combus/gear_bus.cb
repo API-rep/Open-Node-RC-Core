@@ -13,4 +13,3 @@ channels:
   value: 1
   scope: BASE
   theme: core
-  direction: downlink_pt

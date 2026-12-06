@@ -130,58 +130,33 @@ static void rxBufConsume( CombusRxState& st, uint8_t n )
  *
  * @details Out of next mode, a frame carries the stable channels only: a candidate written
  *   in next mode would keep that value.  Each candidate this end receives gets back its
- *   declared safe value (`value:` of its .cb), the default value of a candidate.  Through
- *   the table of the link, the positions after the stable prefix; without one, the BASE
- *   channels after it whose direction between nodes includes Downlink.  A both_or
- *   position is left out: a frame never writes it.
+ *   declared safe value (`value:` of its .cb), the default value of a candidate: through
+ *   the table of the link, the positions after the stable prefix.  A both_or position is
+ *   left out: a frame never writes it.
  *
- * @param peer    Table of the link, or nullptr.
+ * @param peer    Table of the link.
  * @param bus     ComBus written.
  * @param caller  Identity of the writes.
  */
 
-static void takeBackCandidates( const ComPeerLink* peer, ComBus& bus, ChanLayer caller )
+static void takeBackCandidates( const ComPeerLink& peer, ComBus& bus, ChanLayer caller )
 {
-		// Direction of a channel between nodes, without a table
-	auto receives = []( const ChanFlow& flow ) {
-		return (static_cast<uint8_t>(flow.betweenNodes) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
-	};
+		// Each analog candidate position this end receives
+	for (uint8_t p = peer.analog.stableCount; p < peer.analog.count; ++p) {
+		if (!peer.analog.rx[p]) { continue; }
 
-		// Through the table of the link
-	if (peer) {
-			// Each analog candidate position this end receives
-		for (uint8_t p = peer->analog.stableCount; p < peer->analog.count; ++p) {
-			if (!peer->analog.rx[p]) { continue; }
-
-			const uint8_t id = peer->analog.ids[p];
-			combus_link_set_raw_analog(bus, static_cast<AnalogComBusID>(id), bus.analogBus[id].safe, caller);
-		}
-
-			// Each digital candidate position this end receives, both_or left out
-		for (uint8_t p = peer->digital.stableCount; p < peer->digital.count; ++p) {
-			const uint8_t id = peer->digital.ids[p];
-			if (!peer->digital.rx[p] || bus.digitalBus[id].bothOr.enabled) { continue; }
-
-			combus_link_set_digital(bus, static_cast<DigitalComBusID>(id), bus.digitalBus[id].safe, caller);
-		}
-
-		return;
-	}
-
-		// Without a table: the BASE view, wire position = channel ID
-	for (uint8_t id = combus::wire::kCombusBaseStableAnalogCount; id < static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT); ++id) {
-		if (!receives(bus.analogBus[id].flow)) { continue; }
-
+		const uint8_t id = peer.analog.ids[p];
 		combus_link_set_raw_analog(bus, static_cast<AnalogComBusID>(id), bus.analogBus[id].safe, caller);
 	}
 
-	for (uint8_t id = combus::wire::kCombusBaseStableDigitalCount; id < static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT); ++id) {
-		if (!receives(bus.digitalBus[id].flow) || bus.digitalBus[id].bothOr.enabled) { continue; }
+		// Each digital candidate position this end receives, both_or left out
+	for (uint8_t p = peer.digital.stableCount; p < peer.digital.count; ++p) {
+		const uint8_t id = peer.digital.ids[p];
+		if (!peer.digital.rx[p] || bus.digitalBus[id].bothOr.enabled) { continue; }
 
 		combus_link_set_digital(bus, static_cast<DigitalComBusID>(id), bus.digitalBus[id].safe, caller);
 	}
 }
-
 
 /**
  * @brief Snapshot writer. Writes the snapshot of a link to a bus, through its table.
@@ -203,18 +178,18 @@ static void writeSnapshot( const CombusRxState& st, ComBus& bus, ChanLayer calle
 	const ComPeerLink* peer = st.handshakeCtx ? st.handshakeCtx->peer : nullptr;
 	ComBusFrameCfg applyCfg = st.frameCfg;
 
-	const bool stableMode = st.handshakeCtx && st.handshakeCtx->baseSet && !st.handshakeCtx->nextMode;
+	const bool stableMode = peer && st.handshakeCtx->baseSet && !st.handshakeCtx->nextMode;   // a link between nodes always has its table
 
 	if (stableMode) {
-		applyCfg.nAnalog  = peer ? peer->analog.stableCount  : combus::wire::kCombusBaseStableAnalogCount;
-		applyCfg.nDigital = peer ? peer->digital.stableCount : combus::wire::kCombusBaseStableDigitalCount;
+		applyCfg.nAnalog  = peer->analog.stableCount;
+		applyCfg.nDigital = peer->digital.stableCount;
 	}
 
 		// 2. Write to the bus
 	combus_frame_apply(applyCfg, &bus, &st.snap, caller, peer);
 
 		// 3. Candidates at their default value
-	if (stableMode) { takeBackCandidates(peer, bus, caller); }
+	if (stableMode) { takeBackCandidates(*peer, bus, caller); }
 }
 
 

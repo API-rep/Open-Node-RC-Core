@@ -27,6 +27,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon import canonize  # noqa: E402
 from scripts.combus_builder.canon.channels import ChannelValidationError  # noqa: E402
 from scripts.combus_builder.flags import BuildContext  # noqa: E402
@@ -50,7 +51,7 @@ def _raw(safe=None, scope="BOARD", requires=("HAS_REMOTE",), type_="digital", di
     if requires is not None:
         raw["requires"] = list(requires)
     if direction is not None:
-        raw["direction"] = direction
+        raw.update(direction_fields(scope, direction))
     if safe is not None:
         raw["safeAtInit"] = safe
     return raw

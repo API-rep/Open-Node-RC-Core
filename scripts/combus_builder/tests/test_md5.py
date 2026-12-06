@@ -53,6 +53,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.combus_builder.canon import canonize
 from scripts.combus_builder.flags import BuildContext
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.generator import (
     generate,
     select_views,
@@ -83,7 +84,7 @@ def _ch(
     requires=None,
     value=None,
 ):
-    if direction is None:
+    if direction is None and scope == "SYSTEM":
         direction = "uplink"
     if requires is None:
         requires = []
@@ -93,9 +94,9 @@ def _ch(
         "type": type_,
         "scope": scope,
         "theme": theme,
-        "direction": direction,
         "requires": requires,
     }
+    raw.update(direction_fields(scope, direction))
     if value is not None:
         raw["value"] = value
     return raw
@@ -160,8 +161,8 @@ def test_canonical_bytes_direction_is_sorted():
 
 
 def test_canonical_bytes_independent_of_yaml_key_order():
-    ch1 = {"id": "FOO", "infoName": "Foo", "type": "digital", "scope": "SYSTEM", "theme": "failsafe", "direction": "uplink", "requires": []}
-    ch2 = {"theme": "failsafe", "scope": "SYSTEM", "type": "digital", "infoName": "Foo", "id": "FOO", "direction": "uplink", "requires": []}
+    ch1 = {"id": "FOO", "infoName": "Foo", "type": "digital", "scope": "SYSTEM", "theme": "failsafe", "boardDirection": "uplink", "requires": []}
+    ch2 = {"theme": "failsafe", "scope": "SYSTEM", "type": "digital", "infoName": "Foo", "id": "FOO", "boardDirection": "uplink", "requires": []}
     chs1 = _canon_from_yamls(ch1)
     chs2 = _canon_from_yamls(ch2)
     sel1 = select_views(chs1)
@@ -529,7 +530,7 @@ def test_md5_deterministic_across_file_discovery_order():
 
 def test_four_headers_compile_together(tmp_path):
     """All four headers must include cleanly in a single TU."""
-    chs = _canon_from_yamls(_ch(scope="BASE", direction="uplink"))
+    chs = _canon_from_yamls(_ch(scope="BASE"))
     generate(chs, _ctx([]), tmp_path)
     tu = tmp_path / "compile_check.cpp"
     tu.write_text(

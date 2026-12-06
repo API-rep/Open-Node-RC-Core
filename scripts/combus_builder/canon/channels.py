@@ -12,7 +12,7 @@ Vocabularies (edit them here, nothing else to touch):
   - VALID_SCOPES         : values of `scope`.
   - VALID_THEMES         : values of `theme`.
   - SCOPE_ORDER          : canonical order of the scopes.
-  - DIRECTION_TOKENS     : surface tokens of `direction`.
+  - DIRECTION_TOKENS     : surface tokens of `nodeDirection` and `boardDirection`.
   - DIRECTION_BY_SCOPE   : tokens allowed per scope (`both` and `none` included).
 
 Validation rules:
@@ -22,10 +22,13 @@ Validation rules:
   - `type` ∈ VALID_TYPES;
   - `scope` ∈ VALID_SCOPES;
   - `theme` ∈ VALID_THEMES;
-  - `direction`: contract per scope (see _normalize_direction);
+  - `nodeDirection` (BASE channel of a coupler) and `boardDirection` (SYSTEM
+    channel): contract per scope (see _normalize_direction); `direction` is
+    refused;
   - `requires`: optional, AND, no duplicates.
 
-Internal form of `direction`:
+Internal form of the direction (`nodeDirection` of a BASE, `boardDirection`
+of a SYSTEM; the field of the definition keeps the name `direction`):
   - `both`  → frozenset({"uplink", "downlink"})
   - `none`  → frozenset()
   - `uplink` / `downlink` → frozenset({"uplink"}) / frozenset({"downlink"})
@@ -59,7 +62,8 @@ ALLOWED_FIELDS: frozenset[str] = frozenset({
     "type",
     "scope",
     "theme",
-    "direction",
+    "nodeDirection",   # BASE channel of a coupler: what the coupler carries, seen from the socket
+    "boardDirection",  # SYSTEM channel: between the boards of the node, seen from the declaring board
     "requires",
     "value",
     "candidate",   # BASE channel on trial (its id gets CANDIDATE_SUFFIX)
@@ -125,28 +129,39 @@ SCOPE_ORDER: dict[str, int] = {
     "BOARD": 2,
 }
 
-# Surface tokens allowed in `direction`.  The `*_OR` variants add a logical OR
-# merge policy to the wire direction.
+# The key of the old direction, refused: it said two things at once.
+OLD_DIRECTION_KEY: str = "direction"
+
+# The key of each scope that writes a direction: BASE (in a coupler) writes
+# `nodeDirection`, SYSTEM writes `boardDirection`, BOARD writes none.
+DIRECTION_KEY_BY_SCOPE: dict[str, str | None] = {
+    "BASE": "nodeDirection",
+    "SYSTEM": "boardDirection",
+    "BOARD": None,
+}
+
+# Surface tokens allowed in `nodeDirection` and `boardDirection`.  The `*_OR`
+# variants add a logical OR merge policy to the direction.
 DIRECTION_TOKENS: frozenset[str] = frozenset({
     "uplink", "downlink", "both", "none",
     "uplink_or", "downlink_or", "both_or",
 })
 
 # Surface tokens allowed per scope.  The `*_OR` variants are accepted on SYSTEM
-# and BASE only: a BOARD channel has a single possible writer, so an OR merge
-# has no meaning (last write wins).
+# and BASE only: a BOARD channel writes no direction, and has a single possible
+# writer.
 DIRECTION_BY_SCOPE: dict[str, frozenset[str]] = {
-    "SYSTEM": frozenset({"uplink", "downlink", "both", "none",
-                        "uplink_or", "downlink_or", "both_or"}),
-    "BASE": frozenset({"uplink", "downlink", "both", "none",
-                         "uplink_or", "downlink_or", "both_or"}),
-    "BOARD": frozenset({"none"}),  # the only surface value accepted
+    "SYSTEM": DIRECTION_TOKENS,
+    "BASE": DIRECTION_TOKENS,
+    "BOARD": frozenset(),  # no direction at all
 }
 
-# Passthrough: `downlink_pt` is a BASE `downlink` that the board connected to
-# another node redistributes inside the node.  The only `_pt` token accepted;
-# `both_pt` is refused (several sources by nature).
-PASSTHROUGH_TOKENS: frozenset[str] = frozenset({"downlink_pt"})
+# Removed tokens, refused with the way to write them now.
+REMOVED_TOKENS: dict[str, str] = {
+    "downlink_pt": "`downlink_pt` is removed: the whole BASE is broadcast in the node, and a coupler "
+                   "channel the machine computes and sends to the plug is `nodeDirection: uplink`",
+    "both_pt": "`both_pt` is removed with `downlink_pt`",
+}
 
 # The `*_OR` tokens, a subset of DIRECTION_TOKENS.
 DIRECTION_OR_TOKENS: frozenset[str] = frozenset({"uplink_or", "downlink_or", "both_or"})
@@ -200,8 +215,10 @@ class ChannelDefinition:
     A validated and normalised channel definition.
 
     `direction` is ALWAYS a frozenset of `{"uplink", "downlink"}` (empty for
-    `none` and BOARD).  The surface tokens `both` and `none` are normalised
-    at validation and never appear here.
+    `none`, for a BOARD, and for a BASE that is in no coupler).  It holds the
+    `nodeDirection` of a BASE (a coupler channel) or the `boardDirection` of a
+    SYSTEM.  The surface tokens `both` and `none` are normalised at
+    validation and never appear here.
 
     `direction_or` is ALWAYS a frozenset of `{"uplink", "downlink"}` (empty
     without a `*_OR` token).  The surface tokens `uplink_or`, `downlink_or`
@@ -230,7 +247,6 @@ class ChannelDefinition:
     raw: dict[str, Any] = field(default_factory=dict)
     value: str | int | None = None
     candidate: bool = False  # BASE channel on trial (id ends with _NEXT)
-    passthrough: bool = False  # `downlink_pt`: redistributed in the node
     zero_at_neutral: bool = False  # `zeroAt: neutral`: logical zero at CbusNeutral
     safe_at_init: bool = True  # an input: at rest before a source drives (`safeAtInit`)
 
@@ -264,26 +280,31 @@ def _normalize_direction(
     channel_id: str | None,
     scope: str,
     type_: str,
+    key: str | None,
     raw_dir: Any,
+    present: bool,
 ) -> tuple[frozenset[str], frozenset[str]]:
     """
-    Validate and normalise `direction` according to the scope and the type.
+    Validate and normalise the direction of a channel: `nodeDirection` of a
+    BASE (a coupler channel), `boardDirection` of a SYSTEM.
+
+    `key` is the field of the scope (DIRECTION_KEY_BY_SCOPE), `present` tells
+    whether the field is in the `.cb` (a null value is not an absent one).
 
     Rules:
-      - field absent on BOARD → (frozenset(), frozenset()) (implicit none);
+      - BASE: the field is optional (a BASE of a machine type has none, and
+        generate() refuses it there: only a coupler carries a direction);
+      - SYSTEM: the field is required;
+      - BOARD: no field (refused before this function);
       - otherwise a single STRING ∈ {uplink, downlink, both, none,
                                      uplink_or, downlink_or, both_or};
-      - BOARD: only 'none' (or the field absent) is accepted;
-      - SYSTEM/BASE: 'uplink', 'downlink', 'both', 'none', per the policy
-        of the scope;
       - `both` is a shortcut for {uplink, downlink};
       - `none` is a shortcut for {}.
 
     Rules of the `*_OR` variants:
       - digital only (refused on analog);
-      - SYSTEM/BASE only (refused on BOARD);
       - exclusive with a plain direction: a channel cannot have both a
-        classic wire direction and an OR merge;
+        classic direction and an OR merge;
       - normalisation:
           * `uplink_or`   → direction_or = {uplink},   direction = {}
           * `downlink_or` → direction_or = {downlink}, direction = {}
@@ -295,58 +316,41 @@ def _normalize_direction(
     Returns a tuple (direction, direction_or) of normalised frozensets (only
     uplink/downlink).  Only one of them is non-empty.
     """
-    # BOARD: field absent → (frozenset(), frozenset())
-    if raw_dir is None:
-        if scope == "BOARD":
-            return (frozenset(), frozenset())
-        raise ChannelValidationError(
-            path, channel_id,
-            f"`direction` is required for scope={scope!r} "
-            "(BOARD may omit it and defaults to 'none')",
-        )
+    if key is None:
+        return (frozenset(), frozenset())
+
+    if not present:
+        if scope == "SYSTEM":
+            raise ChannelValidationError(
+                path, channel_id,
+                f"`{key}` is required for scope={scope!r}",
+            )
+        return (frozenset(), frozenset())
 
     # Must be a string.
     if not isinstance(raw_dir, str):
         raise ChannelValidationError(
             path, channel_id,
-            f"`direction` must be a string, got {type(raw_dir).__name__} "
-            f"({raw_dir!r}); accepted values: 'uplink', 'downlink', 'both', "
-            f"'none', 'uplink_or', 'downlink_or', 'both_or'",
+            f"`{key}` must be a string, got {type(raw_dir).__name__} "
+            f"({raw_dir!r}); accepted values: {sorted(DIRECTION_TOKENS)}",
         )
 
-    # BOARD: only 'none' is accepted (the `*_OR` tokens are refused here).
-    if scope == "BOARD":
-        if raw_dir == "none":
-            return (frozenset(), frozenset())
-        raise ChannelValidationError(
-            path, channel_id,
-            f"scope=BOARD does not have a wire direction; "
-            f"only `direction: none` (or absent) is accepted, "
-            f"got {raw_dir!r}",
-        )
+    if raw_dir in REMOVED_TOKENS:
+        raise ChannelValidationError(path, channel_id, f"`{key}: {raw_dir}`: {REMOVED_TOKENS[raw_dir]}")
 
-    # SYSTEM/BASE: the value must be a known token.
+    # The value must be a known token.
     if raw_dir not in DIRECTION_TOKENS:
         raise ChannelValidationError(
             path, channel_id,
-            f"`direction` must be one of {sorted(DIRECTION_TOKENS)}, "
+            f"`{key}` must be one of {sorted(DIRECTION_TOKENS)}, "
             f"got {raw_dir!r}",
-        )
-
-    # Tokens allowed per scope.
-    allowed = DIRECTION_BY_SCOPE[scope]
-    if raw_dir not in allowed:
-        raise ChannelValidationError(
-            path, channel_id,
-            f"scope={scope!r} does not accept direction token {raw_dir!r}; "
-            f"allowed for this scope: {sorted(allowed)}",
         )
 
     # `*_OR` on `type: digital` only.
     if raw_dir in DIRECTION_OR_TOKENS and type_ != "digital":
         raise ChannelValidationError(
             path, channel_id,
-            f"`direction: {raw_dir!r}` (a `*_OR` variant) is only valid "
+            f"`{key}: {raw_dir!r}` (a `*_OR` variant) is only valid "
             f"on `type: digital` channels (OR-fusion has no meaning on "
             f"analog magnitudes); got `type: {type_!r}`",
         )
@@ -554,6 +558,15 @@ def validate_channel(
             f"channel #{index} must be a mapping, got {type(raw).__name__}",
         )
 
+    # --- the old direction (removed) ---
+    if OLD_DIRECTION_KEY in raw:
+        raise ChannelValidationError(
+            path, raw.get("id") if isinstance(raw.get("id"), str) else None,
+            f"channel #{index}: `{OLD_DIRECTION_KEY}` is removed: write `nodeDirection` (a BASE channel of a "
+            f"coupler: what the coupler carries, seen from the socket) or `boardDirection` (a SYSTEM channel: "
+            f"between the boards of the node); a BOARD channel, and a BASE channel of a machine type, write none",
+        )
+
     # --- unknown keys (refused explicitly) ---
     unknown = set(raw.keys()) - ALLOWED_FIELDS
     if unknown:
@@ -662,35 +675,35 @@ def validate_channel(
             f"this is intentional",
         )
 
-    # --- direction (contract per scope and type) ---
-    # `downlink_pt` is a `downlink` redistributed inside the node by the board
-    # connected to another node; BASE only (SYSTEM is already diffused);
-    # `both_pt` refused (several sources by nature).
-    raw_direction = raw.get("direction")
-    passthrough = False
-    if isinstance(raw_direction, str) and raw_direction.endswith("_pt"):
-        if raw_direction == "both_pt":
-            raise ChannelValidationError(
-                path, cid,
-                "`direction: both_pt` is refused: a channel relayed in both directions "
-                "has several sources; use `both` (two nodes) or `both_or`",
-            )
-        if raw_direction not in PASSTHROUGH_TOKENS:
-            raise ChannelValidationError(
-                path, cid,
-                f"`direction: {raw_direction}` is not supported; the only `_pt` token "
-                f"is {sorted(PASSTHROUGH_TOKENS)}",
-            )
-        if cscope != "BASE":
-            raise ChannelValidationError(
-                path, cid,
-                f"`_pt` is for BASE channels only (scope is {cscope}): a SYSTEM "
-                f"channel is already diffused in the node",
-            )
-        passthrough = True
-        raw_direction = raw_direction[:-len("_pt")]
+    # --- direction (one field per scope) ---
+    # BASE writes `nodeDirection` (in a coupler; generate() refuses it on the
+    # BASE of a machine type), SYSTEM writes `boardDirection`, BOARD writes none.
+    key = DIRECTION_KEY_BY_SCOPE[cscope]
+    if cscope == "BASE" and "boardDirection" in raw:
+        raise ChannelValidationError(
+            path, cid,
+            "a BASE channel writes no `boardDirection`: the whole BASE is broadcast from the main board to the "
+            "extensions (a `both_or` channel of a coupler stays shared by OR between all the boards, from its "
+            "`nodeDirection: both_or`)",
+        )
+    if cscope == "SYSTEM" and "nodeDirection" in raw:
+        raise ChannelValidationError(
+            path, cid,
+            "a SYSTEM channel writes no `nodeDirection`: it never leaves the node; write `boardDirection`",
+        )
+    if cscope == "BOARD":
+        for field_name in ("nodeDirection", "boardDirection"):
+            if field_name in raw:
+                raise ChannelValidationError(
+                    path, cid,
+                    f"a BOARD channel writes no direction: `{field_name}` is refused (it stays inside its board)",
+                )
+    present = key is not None and key in raw
+    raw_direction = raw.get(key) if key else None
+    if present and raw_direction is None:
+        raise ChannelValidationError(path, cid, f"`{key}` is explicitly null; expected a token")
     direction, direction_or = _normalize_direction(
-        path, cid, cscope, ctype, raw_direction,
+        path, cid, cscope, ctype, key, raw_direction, present,
     )
 
     # --- requires ---
@@ -775,7 +788,6 @@ def validate_channel(
         raw=dict(raw),
         value=value,
         candidate=candidate,
-        passthrough=passthrough,
         zero_at_neutral=zero_at_neutral,
         safe_at_init=safe_at_init,
     )

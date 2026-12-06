@@ -131,18 +131,14 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  *      safe values they have since boot.
  *   1. Ask each source if it is alive.  Every source is asked, even once a second one
  *      is found: each module keeps its own state up to date.
- *   2. Every source that cannot drive this cycle (not the only one alive) gives back
- *      what it writes beyond the inputs (release()), before the driver writes: the
- *      commands the remote relays for a coupler never outlive its driving.
- *   2b. Exactly one alive: a new one (first update, after none or several, or another
+ *   2. Exactly one alive: a new one (first update, after none or several, or another
  *      source) starts from the safe values and waits: an input its table does not route
  *      never keeps the value of the previous one.  None or several: the safe values,
  *      so that nothing moves while the driver has no single source.
  *   3. Waiting: its mapper writes the inputs, which are then checked.  At rest without
  *      a break for kRemoteRestHoldMs, it drives, from this cycle on.  Otherwise the
- *      safe values again, the exempt inputs included, and what it relays given back:
- *      nothing of the source reaches the machine before it drives.  Nothing to find at
- *      rest: it drives at once.
+ *      safe values again, the exempt inputs included: nothing of the source reaches
+ *      the machine before it drives.  Nothing to find at rest: it drives at once.
  *   4. Log the change of state, or of the source alive, once.
  *   5. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
@@ -178,14 +174,7 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 	                        : (aliveCount == 1u) ? RemoteSourceState::ONE
 	                                             : RemoteSourceState::SEVERAL;
 
-		// 2. The sources that cannot drive give back what they write beyond the inputs
-	for (uint8_t i = 0u; i < count; ++i) {
-		const bool mayDrive = (state == RemoteSourceState::ONE) && (i == active);
-
-		if (!mayDrive && sources.devs[i].release) { sources.devs[i].release(bus, sources.devs[i].ctx); }
-	}
-
-		// 2b. The source alive: a new one starts from the safe values, and waits
+		// 2. The source alive: a new one starts from the safe values, and waits
 	const bool restToCheck = (sources.rest.analog.count + sources.rest.digital.count) > 0u;
 
 	if (state == RemoteSourceState::ONE) {
@@ -219,8 +208,6 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 		if (atRest && (now - sources.watch.restSinceMs) >= kRemoteRestHoldMs) {
 			state = RemoteSourceState::ONE;
 		} else {
-			if (sources.devs[active].release) { sources.devs[active].release(bus, sources.devs[active].ctx); }
-
 			takeBackSafeValues(sources.inputs, bus);
 		}
 	}

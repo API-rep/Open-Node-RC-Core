@@ -82,12 +82,10 @@
  *     a shorter frame is accepted.
  *
  *   Group Q — receive filter by direction:
- *     A received frame only writes a channel whose direction for the link
- *     includes Downlink: `flow.betweenNodes` on an inter-node link (BASE
- *     identity), `flow.betweenBoards` on an intra-node link.  The builder writes
- *     both in the
- *     generated arrays (BASE `downlink_pt`: Downlink in the node for a board
- *     not connected to another node).
+ *     A frame of a link between boards only writes a channel whose
+ *     `flow.betweenBoards` includes Downlink.  The builder writes it in the
+ *     generated arrays (the whole BASE: Downlink on an extension, Uplink on the
+ *     main board).  A link between nodes goes through its table instead.
  *
  *   Group C — view identity:
  *     Validates that the 3 view-specific enums (AnalogComBusID,
@@ -457,6 +455,10 @@ static void resetRxTarget(void) {
         rxTargetDigital[i].bothOr.remote  = false;
     }
     rxTargetBus.analogBusMaxVal = txComBus.analogBusMaxVal;
+
+        // The target stands for an extension board: it receives the BASE the main board broadcasts, and
+        // the generated board is the main board, which sends it.
+    rxTargetAnalog[kThrottleIdx].flow = { Direction::Downlink };
 }
 
 /** Send one SYSTEM-prefix frame and let an RX link of layer `rxLayer` apply it onto rxTargetBus. */
@@ -466,7 +468,6 @@ static void sendAndApply(ChanLayer rxLayer) {
         // Group H tests the write identity, not the direction: RUNLEVEL is
         // uplink on this test board (HAS_RUNLEVEL_MANAGER), so make it a
         // received channel here (direction filter, Group Q).
-    rxTargetAnalog[kRunLevelIdx].flow.betweenNodes     = Direction::Downlink;
     rxTargetAnalog[kRunLevelIdx].flow.betweenBoards = Direction::Downlink;
 
     combus_tx_init(kLinkIdx, s_port, kCfg, 50u, ChanLayer::SYSTEM);
@@ -839,9 +840,35 @@ static void test_md5_resolution_system(void) {
 
 static constexpr ComProtocolCfg kTestProtocol = { 115200u, 50u, 250u };
 
+// A link between nodes goes through a table (the check refuses one without it).  This one carries the
+// whole BASE view of the board, wire position = channel ID, as a link without a table did, every
+// channel received: the bus of these tests stands for the extension that receives the BASE.  It
+// announces nothing of its own (the MD5 expected), so that the board hears itself on the loopback.
+static constexpr uint8_t kBaseAnalogCount  = static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT);
+static constexpr uint8_t kBaseDigitalCount = static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT);
+
+static uint8_t s_baseAnalogIds[kBaseAnalogCount];
+static uint8_t s_baseDigitalIds[kBaseDigitalCount];
+static bool    s_baseAnalogRx[kBaseAnalogCount];
+static bool    s_baseDigitalRx[kBaseDigitalCount];
+
+static ComPeerLink s_baseTable = {
+    "test_base", ComLinkRole::SOCKET,
+    { nullptr, nullptr },
+    { combus::wire::kCombusBaseComBusMd5, combus::wire::kCombusBaseComBusMd5Next },
+    { kBaseAnalogCount,  combus::wire::kCombusBaseStableAnalogCount,  s_baseAnalogIds,  s_baseAnalogRx },
+    { kBaseDigitalCount, combus::wire::kCombusBaseStableDigitalCount, s_baseDigitalIds, s_baseDigitalRx },
+};
+
+/** Fill the table of the BASE view: identity, everything received. */
+static void fillBaseTable(void) {
+    for (uint8_t i = 0u; i < kBaseAnalogCount;  ++i) { s_baseAnalogIds[i]  = i; s_baseAnalogRx[i]  = true; }
+    for (uint8_t i = 0u; i < kBaseDigitalCount; ++i) { s_baseDigitalIds[i] = i; s_baseDigitalRx[i] = true; }
+}
+
 static constexpr ComDev kTestDevUni = {
     "test_uni", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-    &kTestProtocol, LinkActivation::ALWAYS, nullptr
+    &kTestProtocol, LinkActivation::ALWAYS, nullptr, &s_baseTable
 };
 static constexpr ComDev kTestDevBi = {
     "test_bi", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL,
@@ -919,7 +946,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     // Activation other than ALWAYS (not supported yet).
     static constexpr ComDev coupled = {
         "test_coupled", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &kTestProtocol, LinkActivation::ON_COUPLING, nullptr
+        &kTestProtocol, LinkActivation::ON_COUPLING, nullptr, &s_baseTable
     };
     const ComDevMap onCoupling = { &coupled, &s_testPort, LinkEnd::TX };
     TEST_ASSERT_FALSE(combus_link_check(onCoupling));
@@ -928,7 +955,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     static constexpr ComProtocolCfg tooFast = { 921600u, 50u, 250u };
     static constexpr ComDev fast = {
         "test_fast", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &tooFast, LinkActivation::ALWAYS, nullptr
+        &tooFast, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap overRate = { &fast, &s_testPort, LinkEnd::TX };
     TEST_ASSERT_FALSE(combus_link_check(overRate));
@@ -937,7 +964,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     static constexpr ComProtocolCfg noHz = { 115200u, 0u, 250u };
     static constexpr ComDev silent = {
         "test_silent", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &noHz, LinkActivation::ALWAYS, nullptr
+        &noHz, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap noTxHz = { &silent, &s_testPort, LinkEnd::TX };
     TEST_ASSERT_FALSE(combus_link_check(noTxHz));
@@ -948,7 +975,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     static constexpr ComProtocolCfg hz1000 = { 5000000u, 1000u, 250u };
     static constexpr ComDev fastestDev = {
         "test_1000hz", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &hz1000, LinkActivation::ALWAYS, nullptr
+        &hz1000, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap atLimit = { &fastestDev, &fastPort, LinkEnd::TX };
     TEST_ASSERT_TRUE(combus_link_check(atLimit));
@@ -956,7 +983,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     static constexpr ComProtocolCfg hz1001 = { 5000000u, 1001u, 250u };
     static constexpr ComDev tooFastDev = {
         "test_1001hz", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &hz1001, LinkActivation::ALWAYS, nullptr
+        &hz1001, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap overHz = { &tooFastDev, &fastPort, LinkEnd::TX };
     TEST_ASSERT_FALSE_MESSAGE(combus_link_check(overHz), "a rate above 1000 Hz leaves the link silent");
@@ -965,7 +992,7 @@ static void test_link_build_refuses_bad_wiring(void) {
     static constexpr ComProtocolCfg noTimeout = { 115200u, 50u, 0u };
     static constexpr ComDev deaf = {
         "test_deaf", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &noTimeout, LinkActivation::ALWAYS, nullptr
+        &noTimeout, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap noLinkTimeout = { &deaf, &s_testPort, LinkEnd::RX };
     TEST_ASSERT_FALSE(combus_link_check(noLinkTimeout));
@@ -981,7 +1008,7 @@ static void test_link_load_warned_then_refused(void) {
     static ComProtocolCfg proto = { 115200u, 50u, 250u };
     static const ComDev dev = {
         "test_load", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &proto, LinkActivation::ALWAYS, nullptr
+        &proto, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap tx = { &dev, &s_testPort, LinkEnd::TX };
     const ComDevMap rx = { &dev, &s_testPort, LinkEnd::RX };
@@ -1013,7 +1040,7 @@ static void test_link_timeout_against_period(void) {
     static ComProtocolCfg proto = { 115200u, 50u, 250u };
     static const ComDev dev = {
         "test_timeout", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &proto, LinkActivation::ALWAYS, nullptr
+        &proto, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap rx = { &dev, &s_testPort, LinkEnd::RX };
     const ComDevMap tx = { &dev, &s_testPort, LinkEnd::TX };
@@ -1039,7 +1066,7 @@ static void test_link_load_at_the_rate_sent(void) {
     static ComProtocolCfg proto = { 115200u, 600u, 250u };
     static const ComDev dev = {
         "test_load600", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &proto, LinkActivation::ALWAYS, nullptr
+        &proto, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap tx = { &dev, &s_testPort, LinkEnd::TX };
 
@@ -1078,7 +1105,7 @@ static void test_link_zero_rate_refused(void) {
     static constexpr ComProtocolCfg zeroRate = { 0u, 50u, 250u };
     static constexpr ComDev mute = {
         "test_zero_rate", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &zeroRate, LinkActivation::ALWAYS, nullptr
+        &zeroRate, LinkActivation::ALWAYS, nullptr, &s_baseTable
     };
     const ComDevMap tx = { &mute, &s_testPort, LinkEnd::TX };
     TEST_ASSERT_FALSE_MESSAGE(combus_link_check(tx), "a zero line rate accepted");
@@ -1373,7 +1400,7 @@ static void test_both_or_board_never_writing_does_not_contribute(void) {
 
 static constexpr ComDev kInterDev = {             ///< link to another node
     "test_inter", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
-    &kHealthProtocol, LinkActivation::ALWAYS, nullptr
+    &kHealthProtocol, LinkActivation::ALWAYS, nullptr, &s_baseTable
 };
 
 static bool nodeLinkFailOnBus(void) {
@@ -2207,7 +2234,7 @@ static void test_mode_next_request_gets_next_ack(void) {
 
 static constexpr ComDev kRxOnlyInterDev = {      ///< one-way link to another node, wired RX here
     "test_rx_only_inter", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-    &kHealthProtocol, LinkActivation::ALWAYS, nullptr
+    &kHealthProtocol, LinkActivation::ALWAYS, nullptr, &s_baseTable
 };
 
 /**
@@ -2339,61 +2366,37 @@ static void applyThrottleFrame(uint16_t value, ChanLayer caller) {
     combus_frame_apply(kCfg, &rxTargetBus, &rxFrame, caller);
 }
 
-/** Set the two directions of THROTTLE_BUS on the receiving board, its value at 0. */
-static void throttleOnTarget(Direction direction, Direction nodeDirection) {
+/** Set the direction between boards of THROTTLE_BUS on the receiving board, its value at 0. */
+static void throttleOnTarget(Direction direction) {
     resetRxTarget();
-    rxTargetAnalog[kThrottleIdx].flow.betweenNodes     = direction;
-    rxTargetAnalog[kThrottleIdx].flow.betweenBoards = nodeDirection;
+    rxTargetAnalog[kThrottleIdx].flow.betweenBoards = direction;
 }
 
-/** Row 5: inter-node link, the remote sends THROTTLE_BUS (downlink for the node): applied. */
-static void test_filter_inter_node_downlink_is_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Uplink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(777u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Inter-node link, a channel the node does not receive (none): not applied. */
-static void test_filter_inter_node_none_is_not_applied(void) {
-    throttleOnTarget(Direction::None, Direction::Downlink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Inter-node link, a channel the node sends (uplink): its peer never overwrites it. */
-static void test_filter_inter_node_uplink_is_not_applied(void) {
-    throttleOnTarget(Direction::Uplink, Direction::Downlink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Row 1: intra-node link, a board not connected receives a downlink_pt channel: applied. */
+/** Row 1: link between boards, an extension receives a BASE channel the main board broadcasts: applied. */
 static void test_filter_intra_node_downlink_is_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Downlink);
+    throttleOnTarget(Direction::Downlink);
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(555u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** Rows 2 and 4: intra-node link, the connected board (node uplink) keeps its own value. */
+/** Rows 2 and 4: link between boards, the main board (uplink) keeps its own value. */
 static void test_filter_intra_node_uplink_is_not_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Uplink);
+    throttleOnTarget(Direction::Uplink);
     rxTargetBus.analogBus[kThrottleIdx].value = 123u;               // its own value (from the PS4)
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(123u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** Rows 6 and 8: intra-node link, a channel that does not circulate in the node (none): not applied. */
+/** Rows 6 and 8: link between boards, a channel that does not circulate in the node (none): not applied. */
 static void test_filter_intra_node_none_is_not_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::None);
+    throttleOnTarget(Direction::None);
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** The generated arrays: THROTTLE_BUS (BASE downlink_pt) on a board not connected, RUNLEVEL produced here. */
+/** The generated arrays: the board is the main board, it produces the BASE (THROTTLE_BUS) and RUNLEVEL. */
 static void test_filter_generated_directions(void) {
-    TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenNodes     == Direction::Downlink);
-    TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenBoards == Direction::Downlink);
-    TEST_ASSERT_TRUE(AnalogComBusArray[kRunLevelIdx].flow.betweenNodes     == Direction::Uplink);
+    TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenBoards == Direction::Uplink);
     TEST_ASSERT_TRUE(AnalogComBusArray[kRunLevelIdx].flow.betweenBoards == Direction::Uplink);
 }
 
@@ -2609,93 +2612,9 @@ static void test_two_links_the_loss_of_one_leaves_the_other(void) {
     combus_link_supervisor_start(nullptr, 0u);
 }
 
-/**
- * Row 2, mixed: link 0 to another node without a table, link 1 to another node through
- * a table that brings the same channel.  The loss of link 0 must leave what link 1
- * brings, through its table (verification 03, F01).
- */
-static void test_two_links_mixed_the_table_link_is_applied_again(void) {
-    TEST_ASSERT_NOT_NULL_MESSAGE(s_port, "Run test_loopback_init first");
-    resetRxTarget();
-    s_mem = {};
-
-    static const uint8_t md5[16] = { 0x7Au, 0x62u };
-    static const uint8_t ids[1]  = { kThrottleIdx };
-    static const bool    rx[1]   = { true };
-    static constexpr ComPeerLink table = {
-        "test_mixed", ComLinkRole::SOCKET, { md5, md5 }, { md5, md5 }, { 1u, 1u, ids, rx }, { 0u, 0u, nullptr, nullptr }
-    };
-    static constexpr ComDev kTableRxDev = {
-        "test_table_rx", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
-        &kHealthProtocol, LinkActivation::ALWAYS, nullptr, &table
-    };
-
-    const ComDevMap mapA = { &kInterDev,   &s_testPort, LinkEnd::TX_RX };
-    const ComDevMap mapB = { &kTableRxDev, &s_testPort, LinkEnd::RX };
-    TEST_ASSERT_TRUE(combus_link_build(mapA, s_port,     s_twoRuntime[0], s_twoLink[0]));
-    TEST_ASSERT_TRUE(combus_link_build(mapB, &s_memPort, s_twoRuntime[1], s_twoLink[1]));
-    s_twoLink[0].target = &rxTargetBus;
-    s_twoLink[1].target = &rxTargetBus;
-    combus_link_start(0u, &s_twoLink[0]);
-    combus_link_start(1u, &s_twoLink[1]);
-    combus_link_supervisor_start(s_twoRuntime, 2u);
-
-        // Both contracts STABLE
-    CombusHandshakeContext* ctxA = &s_twoRuntime[0].handshake;
-    memRequest();
-    for (uint32_t t0 = millis(); !combus_handshake_is_contract_validated(ctxA) && (millis() - t0) < 1500u; ) {
-        combus_handshake_tx_update(ctxA, s_port);
-        delay(10u);
-        combus_rx_update();
-    }
-    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(ctxA), "link 0 not established - check TX<->RX jumper");
-    TEST_ASSERT_TRUE_MESSAGE(combus_handshake_is_contract_validated(&s_twoRuntime[1].handshake), "link 1 not established");
-
-        // A frame of the table: one analog position, the throttle
-    const uint16_t safe  = rxTargetBus.analogBus[kThrottleIdx].safe;
-    const uint16_t fromB = (uint16_t)(safe ^ 0x0F0Fu);
-    auto tableData = [fromB](uint8_t seq) {
-        static AnalogComBus  a[1];
-        static DigitalComBus d[1];
-        static ComBus far = { .analogBus = a, .digitalBus = d };
-        a[0].value = fromB;
-        far.analogBusMaxVal = txComBus.analogBusMaxVal;
-        uint8_t buf[CombusRxBufSize];
-        const uint8_t len = combus_frame_encode({ 1u, 0u }, buf, &far, seq, 1u, 0u);
-        memWrite(&s_mem, buf, len);
-    };
-
-    txComBus.analogBus[kThrottleIdx].value = (uint16_t)(safe ^ 0x3030u);
-    delay(30u);
-    combus_tx_update(&txComBus);
-    delay(kRxPollMs);
-    tableData(1u);
-    com_rx_update(rxTargetBus);
-    TEST_ASSERT_TRUE(combus_link_state(0u) == ComLinkState::ALIVE);
-    TEST_ASSERT_TRUE(combus_link_state(1u) == ComLinkState::ALIVE);
-    TEST_ASSERT_EQUAL_UINT16(fromB, rxTargetBus.analogBus[kThrottleIdx].value);
-
-        // Link 0 silent, link 1 goes on
-    uint8_t seq = 2u;
-    bool    lostSeen = false;
-    for (uint32_t t0 = millis(); (millis() - t0) < kHealthProtocol.linkTimeoutMs * 3u; ) {
-        delay(30u);
-        tableData(seq++);
-        com_rx_update(rxTargetBus);
-        TEST_ASSERT_TRUE_MESSAGE(combus_link_state(1u) == ComLinkState::ALIVE, "link 1 lost: the test cannot bite");
-        if (combus_link_state(0u) != ComLinkState::ALIVE) { lostSeen = true; }
-        TEST_ASSERT_EQUAL_UINT16_MESSAGE(fromB, rxTargetBus.analogBus[kThrottleIdx].value,
-                                         "the loss of link 0 took back what the table of link 1 brings");
-    }
-    TEST_ASSERT_TRUE_MESSAGE(lostSeen, "link 0 never lost: the test cannot bite");
-
-    combus_rx_set_mode(1u, CombusRxMode::OFF);
-    combus_link_supervisor_start(nullptr, 0u);
-}
-
-
 void setup() {
     delay(2000u);  // let the board stabilize before Unity starts
+    fillBaseTable();
     UNITY_BEGIN();
 
     // --- Group A: codec round-trip (no hardware needed) ---
@@ -2829,9 +2748,6 @@ void setup() {
     RUN_TEST(test_inter_node_link_refuses_more_digitals_than_base);
 
     // --- Group Q: receive filter by direction ---
-    RUN_TEST(test_filter_inter_node_downlink_is_applied);
-    RUN_TEST(test_filter_inter_node_none_is_not_applied);
-    RUN_TEST(test_filter_inter_node_uplink_is_not_applied);
     RUN_TEST(test_filter_intra_node_downlink_is_applied);
     RUN_TEST(test_filter_intra_node_uplink_is_not_applied);
     RUN_TEST(test_filter_intra_node_none_is_not_applied);
@@ -2844,7 +2760,6 @@ void setup() {
 
     // --- Group R: two links between boards on one board (last: link 1 stays in the pool) ---
     RUN_TEST(test_two_links_the_loss_of_one_leaves_the_other);
-    RUN_TEST(test_two_links_mixed_the_table_link_is_applied_again);
 
 
     UNITY_END();

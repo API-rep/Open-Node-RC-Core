@@ -377,9 +377,8 @@ bool combus_frame_decode( const ComBusFrameCfg& cfg,
  *   4. Digital channels, likewise; a both_or channel is skipped first.
  *
  *   Who receives a channel: with `peer`, the table of the link says it for each wire
- *   position and gives the channel ID.  Without it, the wire position is the channel
- *   ID, and the flow of the channel decides: `betweenNodes` when `caller` is BASE
- *   (link between nodes), `betweenBoards` otherwise (link inside a node).
+ *   position and gives the channel ID.  Without it (a link between boards), the wire
+ *   position is the channel ID, and `betweenBoards` of the channel decides.
  *
  *   A both_or channel is never written here: the value received stays in the snapshot
  *   of the link, and combus_rx_update() merges it with the value of this board on every
@@ -407,16 +406,10 @@ void combus_frame_apply( const ComBusFrameCfg& cfg,
 		// 3. Analog channels
 	uint8_t nAnalogEff = (inputFrame->header.cfg.nAnalog < nAnalog) ? inputFrame->header.cfg.nAnalog : nAnalog;
 
-		// Without a table, a channel is written only if its direction on this link
-		// includes Downlink: flow.betweenNodes on an inter-node link (BASE identity),
-		// flow.betweenBoards on an intra-node link.
-	const bool interNode = (caller == ChanLayer::BASE);
-
-	auto receives = [interNode](const ChanFlow& flow) {
-			// Direction of the channel on this kind of link
-		const Direction d = interNode ? flow.betweenNodes : flow.betweenBoards;
-
-		return (static_cast<uint8_t>(d) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
+		// Without a table (a link between boards), a channel is written only if its
+		// direction on this link includes Downlink
+	auto receives = [](const ChanFlow& flow) {
+		return (static_cast<uint8_t>(flow.betweenBoards) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
 	};
 
 		// With a table, it says which channel a wire position is, and whether this

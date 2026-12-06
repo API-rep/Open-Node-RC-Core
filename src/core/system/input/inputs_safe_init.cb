@@ -22,7 +22,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: input
-    direction: uplink
+    boardDirection: uplink
     value: low
     requires:
       - HAS_REMOTE

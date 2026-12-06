@@ -1814,8 +1814,8 @@ void test_zero_row7_layer_check_kept(void) {
 // =============================================================================
 // THE REMOTE LINK, A COMMAND SOURCE
 // The link of the tractor with its remote (combus::peer::kRemoteLink, socket):
-//   analog 0: TEST_BRAKE_BUS, digital 0: TEST_COUPLER_BTN (the input of the type,
-//   BOARD), 1: TEST_LIGHTS; all received (the last two relayed for the coupler).
+//   digital 0: TEST_COUPLER_BTN, the one input of the type (BOARD), received; no analog
+//   channel: the remote sends the inputs only, a coupler relays none (R8).
 // Declared a command source, it writes no bus: its module (remote_node_source.h)
 // writes the snapshot with the identity of the board, through the source manager
 // (remote_source.h).  What the remote sends is forged.
@@ -1827,7 +1827,7 @@ static constexpr ComDev kRemoteSourceDev = {
 };
 
 static RemoteNodeSource      s_remoteSrc;
-static const RemoteSourceDev kRemoteSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc, remote_node_release } };
+static const RemoteSourceDev kRemoteSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc } };
 static RemoteSources         s_remoteBase;
 
 
@@ -1840,7 +1840,7 @@ static void startRemoteSource(void) {
     combus_link_start(kLinkIdx, &s_link);
     combus_link_supervisor_start(&s_runtime, 1u);
 
-    s_remoteSrc  = { kLinkIdx, &combus::peer::kRemoteLink };
+    s_remoteSrc  = { kLinkIdx };
     s_remoteBase = {};
     s_remoteBase.devs   = kRemoteSources;
     s_remoteBase.count  = 1u;
@@ -1861,14 +1861,13 @@ static void startRemoteSource(void) {
 }
 
 /** The remote sends one frame, in the wire order of the link; the tractor receives it. */
-static void receiveFromRemote(uint16_t brake, bool couplerBtn, bool lights, uint8_t seq) {
+static void receiveFromRemote(bool couplerBtn, uint8_t seq) {
     static AnalogComBus  a[1];
-    static DigitalComBus d[2];
+    static DigitalComBus d[1];
     static ComBus remote = { .analogBus = a, .digitalBus = d };
-    a[0].value = brake;
-    d[0].value = couplerBtn;  d[1].value = lights;
+    d[0].value = couplerBtn;
     remote.analogBusMaxVal = bus.analogBusMaxVal;
-    const uint8_t len = combus_frame_encode({ 1u, 2u }, s_buf, &remote, seq, 1u, 2u);
+    const uint8_t len = combus_frame_encode({ 0u, 1u }, s_buf, &remote, seq, 0u, 1u);
     s_port->write(s_port->ctx, s_buf, len);
     delay(kRxPollMs);
     com_rx_update(bus);
@@ -1885,31 +1884,27 @@ void test_source_row1_frames_stay_in_the_snapshot(void) {
     TEST_ASSERT_TRUE(combus::peer::kRemoteDigitalInputs[0] == DigitalComBusID::TEST_COUPLER_BTN);
 
     startRemoteSource();
-    receiveFromRemote(4321u, true, true, 3u);
+    receiveFromRemote(true, 3u);
 
     TEST_ASSERT_TRUE(combus_link_state(kLinkIdx) == ComLinkState::ALIVE);
     TEST_ASSERT_NOT_NULL(combus_rx_snapshot(kLinkIdx));
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, bus.analogBus[kBrake].value, "a command source must not write the bus");
-    TEST_ASSERT_FALSE(bus.digitalBus[kCouplerBtn].value);
-    TEST_ASSERT_FALSE(bus.digitalBus[kLights].value);
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "a command source must not write the bus");
 }
 
-/** Row 2: the module drives through the source manager: the input and the relayed commands written. */
+/** Row 2: the module drives through the source manager: the input written. */
 void test_source_row2_the_module_writes_the_snapshot(void) {
     startRemoteSource();
-    receiveFromRemote(4321u, true, true, 4u);
+    receiveFromRemote(true, 4u);
     sourcesCycle();
 
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(s_remoteBase.watch.state));
     TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "the input (BOARD) must be written by the module");
-    TEST_ASSERT_EQUAL_UINT16(4321u, bus.analogBus[kBrake].value);
-    TEST_ASSERT_TRUE(bus.digitalBus[kLights].value);
 }
 
-/** Row 3: the loss: the input and the relayed commands back to their safe value. */
+/** Row 3: the loss: the input back to its safe value. */
 void test_source_row3_loss_gives_the_safe_values_back(void) {
     startRemoteSource();
-    receiveFromRemote(4321u, true, true, 5u);
+    receiveFromRemote(true, 5u);
     sourcesCycle();
 
     delay(kProto.linkTimeoutMs + 60u);
@@ -1919,9 +1914,6 @@ void test_source_row3_loss_gives_the_safe_values_back(void) {
     TEST_ASSERT_TRUE(combus_link_state(kLinkIdx) == ComLinkState::LOST);
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::NONE), static_cast<int>(s_remoteBase.watch.state));
     TEST_ASSERT_FALSE(bus.digitalBus[kCouplerBtn].value);
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(bus.analogBus[kBrake].safe, bus.analogBus[kBrake].value,
-                                     "a relayed command must take back its safe value at the loss");
-    TEST_ASSERT_FALSE(bus.digitalBus[kLights].value);
 }
 
 /** Row 4: a lost source never counts in NODE_LINK_FAIL, and the supervisor takes nothing back. */
@@ -1929,14 +1921,14 @@ void test_source_row4_the_supervisor_leaves_a_source_alone(void) {
     startRemoteSource();
     TEST_ASSERT_FALSE_MESSAGE(combus_links_lost(LinkScope::INTER_NODE), "a source never seen must not count");
 
-    receiveFromRemote(4321u, true, true, 6u);
+    receiveFromRemote(false, 6u);
     delay(kProto.linkTimeoutMs + 60u);
-    bus.analogBus[kBrake].value = 777u;   // written by the tractor after the loss
-    com_rx_update(bus);                   // the supervisor sees the loss
+    bus.digitalBus[kCouplerBtn].value = true;   // written by the tractor after the loss
+    com_rx_update(bus);                         // the supervisor sees the loss
 
     TEST_ASSERT_TRUE(combus_link_state(kLinkIdx) == ComLinkState::LOST);
     TEST_ASSERT_FALSE(combus_links_lost(LinkScope::INTER_NODE));
-    TEST_ASSERT_EQUAL_UINT16(777u, bus.analogBus[kBrake].value);
+    TEST_ASSERT_TRUE(bus.digitalBus[kCouplerBtn].value);
 }
 
 /** Row 5: a command source receives from another node, through its table, always active. */
@@ -1963,17 +1955,17 @@ void test_source_row5_the_check_of_a_source(void) {
 
 
 // =============================================================================
-// THE REMOTE THAT DOES NOT DRIVE (review 08, finding 5)
-// The remote also sends commands for the trailer (TEST_BRAKE_BUS, TEST_LIGHTS),
-// which the tractor relays.  While the remote does not drive, they go back to
-// their safe value, like the inputs:
-//   R1  two sources alive: the commands for the trailer back to their safe value;
-//   R2  the remote back, waiting for its inputs at rest: nothing it sends for the
-//       trailer passes before it drives;
-//   R3  the remote that drives: its commands for the trailer pass (row 2 above);
-//   R4  another source that drives: what the remote gives back never overwrites it.
+// THE REMOTE THAT DOES NOT DRIVE (review 08, finding 5; ComBus directions R8)
+// The remote sends the inputs of the type only (here TEST_COUPLER_BTN): a coupler
+// relays no command.  While the remote does not drive, its inputs are at their
+// safe value, written by the source manager:
+//   R1  two sources alive: the input back to its safe value;
+//   R2  the remote back, waiting for its inputs at rest: nothing it sends passes
+//       before it drives;
+//   R3  the remote that drives: its input passes (row 2 above);
+//   R4  another source that drives: the remote never overwrites it.
 // A second, fake source stands for the PS4 controller: it writes the input of the
-// type only (TEST_COUPLER_BTN), and gives nothing back.
+// type only (TEST_COUPLER_BTN).
 // =============================================================================
 
 struct FakeDriver {
@@ -1987,7 +1979,7 @@ static bool fakeDriverPoll(ComBus& /*bus*/, void* ctx)  { return static_cast<Fak
 static void fakeDriverApply(ComBus& b, void* ctx)       { combus_set_digital(b, DigitalComBusID::TEST_COUPLER_BTN, static_cast<FakeDriver*>(ctx)->btn); }
 
 static const RemoteSourceDev kTwoSources[] = {
-    { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc, remote_node_release },
+    { "remote", remote_node_poll, remote_node_apply, &s_remoteSrc },
     { "fake",   fakeDriverPoll,   fakeDriverApply,   &s_fake },
 };
 
@@ -2002,48 +1994,44 @@ static void startTwoSources(void) {
 static RemoteSourceState sourceState(void) { return s_remoteBase.watch.state; }
 
 
-/** R1: two sources alive: the commands for the trailer back to their safe value. */
-void test_not_driving_r1_two_sources_give_the_trailer_back(void) {
+/** R1: two sources alive: the input of the remote back to its safe value. */
+void test_not_driving_r1_two_sources_give_the_input_back(void) {
     startTwoSources();
-    receiveFromRemote(4321u, false, true, 20u);
+    receiveFromRemote(true, 20u);
     sourcesCycle();
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
-    TEST_ASSERT_TRUE(bus.digitalBus[kLights].value);
-    TEST_ASSERT_EQUAL_UINT16(4321u, bus.analogBus[kBrake].value);
+    TEST_ASSERT_TRUE(bus.digitalBus[kCouplerBtn].value);
 
     s_fake.alive = true;                                          // the PS4 switched on too
-    receiveFromRemote(4321u, false, true, 21u);
+    receiveFromRemote(true, 21u);
     sourcesCycle();
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::SEVERAL), static_cast<int>(sourceState()));
-    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kLights].value, "the lights of the trailer kept with two sources alive");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(bus.analogBus[kBrake].safe, bus.analogBus[kBrake].value,
-                                     "the brake of the trailer kept with two sources alive");
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "the input of the remote kept with two sources alive");
 }
 
-/** R2: the remote back, waiting for its inputs at rest: nothing for the trailer passes. */
-void test_not_driving_r2_nothing_for_the_trailer_during_the_wait(void) {
+/** R2: the remote back, waiting for its inputs at rest: nothing it sends passes. */
+void test_not_driving_r2_nothing_passes_during_the_wait(void) {
     static const DigitalComBusID kRest[] = { DigitalComBusID::TEST_COUPLER_BTN };
     startTwoSources();
     s_remoteBase.rest = { { nullptr, 0u }, { kRest, 1u } };
 
-    receiveFromRemote(4321u, true, true, 30u);                    // the coupler button held
+    receiveFromRemote(true, 30u);                                 // the coupler button held
     sourcesCycle();
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(sourceState()));
-    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kLights].value, "the lights of the trailer passed during the wait");
-    TEST_ASSERT_EQUAL_UINT16_MESSAGE(bus.analogBus[kBrake].safe, bus.analogBus[kBrake].value,
-                                     "the brake of the trailer passed during the wait");
+    TEST_ASSERT_FALSE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "the input passed during the wait");
 
     uint8_t seq = 31u;                                            // released: it drives after the hold
     for (uint32_t t0 = millis(); (millis() - t0) < kRemoteRestHoldMs + 100u; ) {
-        receiveFromRemote(4321u, false, true, seq++);
+        receiveFromRemote(false, seq++);
         sourcesCycle();
     }
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
-    TEST_ASSERT_TRUE(bus.digitalBus[kLights].value);
-    TEST_ASSERT_EQUAL_UINT16(4321u, bus.analogBus[kBrake].value);
+    receiveFromRemote(true, seq++);
+    sourcesCycle();
+    TEST_ASSERT_TRUE(bus.digitalBus[kCouplerBtn].value);
 }
 
-/** R4: another source drives, the remote silent: what the remote gives back never overwrites the driver. */
+/** R4: another source drives, the remote silent: the remote never overwrites the driver. */
 void test_not_driving_r4_the_driver_is_never_overwritten(void) {
     startTwoSources();                                            // the remote never sends
     s_fake.alive = true;
@@ -2054,7 +2042,6 @@ void test_not_driving_r4_the_driver_is_never_overwritten(void) {
     TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(sourceState()));
     TEST_ASSERT_EQUAL_UINT8(1u, s_remoteBase.watch.active);
     TEST_ASSERT_TRUE_MESSAGE(bus.digitalBus[kCouplerBtn].value, "the remote that does not drive overwrote the driver");
-    TEST_ASSERT_FALSE(bus.digitalBus[kLights].value);
 }
 
 
@@ -2158,6 +2145,30 @@ static void test_refused_r2_other_node_silent_by_mistake(void) {
     TEST_ASSERT_TRUE_MESSAGE(combus_links_lost(LinkScope::INTER_NODE), "a refused link from another node is not lost");
     TEST_ASSERT_FALSE(combus_links_lost(LinkScope::INTRA_NODE));
     putBackThePools();
+}
+
+/**
+ * R10 (ComBus directions): a link between nodes goes through the table of its coupler.  Without one
+ * it would shake hands, go ALIVE, leave NODE_LINK_FAIL healthy and write no channel at all.  Refused by
+ * the check, so combus_links_init() treats it as any refused link (R1 to R5 above).
+ */
+static void test_refused_r10_check_a_link_between_nodes_needs_its_table(void) {
+    static constexpr ComDev kNoTableInter = {
+        "no_table_inter", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &kProto, LinkActivation::ALWAYS, nullptr
+    };
+    static constexpr ComDev kWithTable = {
+        "with_table", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
+        &kProto, LinkActivation::ALWAYS, nullptr, &kLink
+    };
+    static constexpr ComDev kBetweenBoards = {
+        "between_boards", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL,
+        &kProto, LinkActivation::ALWAYS, nullptr
+    };
+
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check({ &kNoTableInter, &s_portCfg, LinkEnd::TX_RX }), "a link between nodes without its table accepted");
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_check({ &kWithTable, &s_portCfg, LinkEnd::TX_RX }), "a link between nodes with its table refused");
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_check({ &kBetweenBoards, &s_portCfg, LinkEnd::TX_RX }), "a link between boards needs no table");
 }
 
 /** R3 and R4: a refused link this board only sends on, and the refused link of the remote: never counted here. */
@@ -2275,13 +2286,14 @@ void setup() {
     RUN_TEST(test_source_row3_loss_gives_the_safe_values_back);
     RUN_TEST(test_source_row4_the_supervisor_leaves_a_source_alone);
     RUN_TEST(test_source_row5_the_check_of_a_source);
-    RUN_TEST(test_not_driving_r1_two_sources_give_the_trailer_back);
-    RUN_TEST(test_not_driving_r2_nothing_for_the_trailer_during_the_wait);
+    RUN_TEST(test_not_driving_r1_two_sources_give_the_input_back);
+    RUN_TEST(test_not_driving_r2_nothing_passes_during_the_wait);
     RUN_TEST(test_not_driving_r4_the_driver_is_never_overwritten);
 
     RUN_TEST(test_refused_r1_extension_silent_by_mistake);
     RUN_TEST(test_refused_r1_the_port_does_not_open);
     RUN_TEST(test_refused_r2_other_node_silent_by_mistake);
+    RUN_TEST(test_refused_r10_check_a_link_between_nodes_needs_its_table);
     RUN_TEST(test_refused_r3_r4_send_only_and_remote_not_counted);
     RUN_TEST(test_refused_r5_empty_row_raises_both_losses);
     RUN_TEST(test_refused_r6_hitch_healthy_until_a_trailer_is_hitched);

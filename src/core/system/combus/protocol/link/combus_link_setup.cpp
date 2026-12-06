@@ -176,7 +176,8 @@ uint32_t combus_link_load_pct( const ComDevMap& map )
  *   5. Line rate against the ceiling of the port.
  *   6. Load of the line, see combus_link_load_pct(): warned above the margin, refused
  *      above 100 %, where the writes would block the loop.
- *   7. Table: between nodes only, and small enough for the RX buffers.
+ *   7. Table: between nodes only, and small enough for the RX buffers; a link between
+ *      nodes has one, since the table says which channels cross it and in which way.
  *   8. Command source: a receiving link between nodes, with its table, always active:
  *      its module reads the snapshot through the table, and the source manager counts its loss.
  */
@@ -291,6 +292,11 @@ bool combus_link_check( const ComDevMap& map )
 	}
 
 		// 7. Table
+	if (dev.scope == LinkScope::INTER_NODE && !dev.peer) {
+		sys_log_err("[COMBUS_LINKS] link '%s': a link between nodes goes through the table of its coupler (ComDev::peer)\n", dev.name);
+		return false;
+	}
+
 	if (dev.peer && dev.scope != LinkScope::INTER_NODE) {
 		sys_log_err("[COMBUS_LINKS] link '%s': a coupler is for a link between nodes only\n", dev.name);
 		return false;

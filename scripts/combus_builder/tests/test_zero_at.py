@@ -28,6 +28,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon import canonize  # noqa: E402
 from scripts.combus_builder.canon.channels import ChannelValidationError  # noqa: E402
 from scripts.combus_builder.flags import BuildContext  # noqa: E402
@@ -44,7 +45,7 @@ def _canon(tmp_path, zero_at=None, type_="analog", value="CbusNeutral"):
     extra = f"  zeroAt: {zero_at}\n" if zero_at is not None else ""
     (folder / "x.cb").write_text(
         f"channels:\n- id: X_BUS\n  infoName: x\n  type: {type_}\n  scope: SYSTEM\n"
-        f"  theme: core\n  direction: uplink\n  value: {value}\n{extra}", encoding="utf-8")
+        f"  theme: core\n  boardDirection: uplink\n  value: {value}\n{extra}", encoding="utf-8")
     _, _, parsed = discover_and_parse(project_root=tmp_path)
     return canonize(parsed).canonical_definitions[0]
 
@@ -73,9 +74,9 @@ def test_row3_unknown_value_breaks_the_build(tmp_path, zero_at):
 # Point 2: the MD5 (view MD5 and link MD5)
 # =============================================================================
 
-def _raw(zero_at=None, scope="BASE", direction="downlink_pt"):
+def _raw(zero_at=None, scope="BASE", direction=None):
     raw = {"id": "X_BUS", "infoName": "x", "type": "analog", "scope": scope, "theme": "core",
-           "direction": direction, "value": "CbusNeutral"}
+           **direction_fields(scope, direction), "value": "CbusNeutral"}
     if zero_at is not None:
         raw["zeroAt"] = zero_at
     return raw

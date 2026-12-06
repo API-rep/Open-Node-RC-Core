@@ -3,18 +3,17 @@
 Rules validated by the owner (2026-11-02):
   - <type>.mtype lists the couplers the type supports (socket, plug): part of
     its contract; an instance (HAS_COUPLER_*) without its support is refused;
-  - the remote link carries only what the remote sends: the inputs of the type
-    and the commands the supported couplers relay (`downlink_pt`), never what
-    a plug side sends; its own table and MD5, the same on both ends, with or
-    without the coupler;
+  - the remote link carries only what the remote sends: the inputs of the type,
+    nothing else (2026-12-06, R8 of the ComBus directions: a coupler relays no
+    command of the remote, the machine computes what it sends to the plug); its
+    own table and MD5, the same on both ends, with or without the coupler;
   - model B (2026-11-24): the inputs of the type are BOARD under HAS_REMOTE;
     the BASE channels of the type are not on the remote link; the link exists
     on the remote and on the board of the machine that acquires the commands
     (HAS_REMOTE) only;
   - link channels have generic names shared between couplers: one channel, no
     more bytes; the same name agrees on type, value and zeroAt;
-  - one source per channel: a channel of the type comes from the remote, a
-    coupler that says the plug side sends it is refused.
+  - one source per channel on the node (check_single_source).
 """
 
 from __future__ import annotations
@@ -59,16 +58,18 @@ def _ctx(*flags):
                         cppdefines_source="override")
 
 
-def _ch(id_, direction="downlink", type_="analog", value=None):
-    return {"id": id_, "infoName": id_.lower(), "type": type_, "scope": "BASE", "theme": "core",
-            "direction": direction,
-            "value": value if value is not None else ("low" if type_ == "digital" else "CbusNeutral")}
-
-
 def _in(id_, type_="analog"):
     """An input of the machine type: BOARD, on the board that acquires the commands."""
     return {"id": id_, "infoName": id_.lower(), "type": type_, "scope": "BOARD", "theme": "core",
             "requires": [ACQ], "value": "low" if type_ == "digital" else "CbusNeutral"}
+
+
+def _ch(id_, direction=None, type_="analog", value=None):
+    raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": "BASE", "theme": "core",
+           "value": value if value is not None else ("low" if type_ == "digital" else "CbusNeutral")}
+    if direction is not None:
+        raw["nodeDirection"] = direction
+    return raw
 
 
 def _canon(*raws):
@@ -132,18 +133,18 @@ def test_a_coupler_needs_a_machine_type(tmp_path, tractor):
 # What travels on the remote link
 # =============================================================================
 
-def test_the_remote_link_carries_only_what_the_remote_sends():
-    type_chs = _canon(_in("KEY", "digital"), _ch("BRAKE", "downlink_pt"), _ch("THROTTLE_BUS", "downlink_pt"),
-                      _ch("OWN", "uplink"))
-    coupler = _canon(_ch("BRAKE", "downlink_pt"), _ch("RAMP", "downlink_pt", "digital"), _ch("TILT", "downlink"),
+def test_the_remote_link_carries_only_the_inputs_of_the_type():
+    """A coupler adds nothing to it: what it sends to the plug, the machine computes."""
+    type_chs = _canon(_in("KEY", "digital"), _in("STICK"), _ch("BRAKE"), _ch("THROTTLE_BUS"), _ch("OWN"))
+    coupler = _canon(_ch("BRAKE", "uplink"), _ch("RAMP", "uplink", "digital"), _ch("TILT", "downlink"),
                      _ch("MINE", "uplink"))
     ids = [c.id for c in remote_commands(type_chs, {"c": coupler})]
-    assert ids == ["BRAKE", "KEY", "RAMP"]            # not TILT (the plug side), not OWN / MINE (the machine)
+    assert ids == ["KEY", "STICK"]
 
 
 def test_the_base_of_the_type_is_not_on_the_remote_link():
     """Model B: the remote sends the inputs; the BASE buses are computed by the machine."""
-    type_chs = _canon(_in("THROTTLE_STICK"), _ch("THROTTLE_BUS", "downlink_pt"), _ch("GEAR_BUS", "downlink"))
+    type_chs = _canon(_in("THROTTLE_STICK"), _ch("THROTTLE_BUS"), _ch("GEAR_BUS"))
     assert [c.id for c in remote_commands(type_chs, {})] == ["THROTTLE_STICK"]
 
 
@@ -154,22 +155,16 @@ def test_a_board_channel_without_has_remote_is_not_an_input():
 
 
 def test_a_generic_name_shared_by_two_couplers_is_one_channel():
-    a = _canon(_ch("TRAILER_RAMP", "downlink_pt", "digital"))
-    b = _canon(_ch("TRAILER_RAMP", "downlink_pt", "digital"))
-    ids = [c.id for c in remote_commands([], {"a": a, "b": b})]
-    assert ids == ["TRAILER_RAMP"]
-
-
-def test_a_command_relayed_from_a_plug_is_not_sent_by_the_remote():
-    """One coupler is the source, the other relays it: the remote has no part in it."""
-    source, relay = _canon(_ch("TILT", "downlink")), _canon(_ch("TILT", "downlink_pt"))
-    assert remote_commands([], {"s": source, "r": relay}) == []
+    a = _canon(_ch("TRAILER_RAMP", "uplink", "digital"))
+    b = _canon(_ch("TRAILER_RAMP", "uplink", "digital"))
+    check_supported_couplers({"a": a, "b": b})        # same type, value, zeroAt: accepted
+    assert remote_commands([], {"a": a, "b": b}) == []     # and nothing for the remote
 
 
 def test_what_the_plug_receives_is_not_sent_by_the_remote():
     """One source per channel, even on a carried machine: BRAKE arrives through its plug."""
     type_chs = _canon(_in("BRAKE"), _in("KEY", "digital"))
-    plug = {"c": _canon(_ch("BRAKE", "downlink_pt"), _ch("OWN", "uplink"), _ch("TILT", "downlink"))}
+    plug = {"c": _canon(_ch("BRAKE", "uplink"), _ch("OWN", "uplink"), _ch("TILT", "downlink"))}
     assert [c.id for c in remote_commands(type_chs, {}, plug)] == ["KEY"]
 
 
@@ -183,18 +178,12 @@ def test_a_type_with_no_command_has_no_remote_link(tmp_path):
 
 
 @pytest.mark.parametrize("a,b", [
-    (_ch("X", "downlink_pt"), _ch("X", "downlink_pt", "digital")),
-    (_ch("X", "downlink_pt"), _ch("X", "downlink_pt", value="CbusMaxVal")),
+    (_ch("X", "uplink"), _ch("X", "uplink", "digital")),
+    (_ch("X", "uplink"), _ch("X", "uplink", value="CbusMaxVal")),
 ])
 def test_the_same_name_in_two_couplers_must_agree(a, b):
     with pytest.raises(LinkError, match="disagree"):
-        check_supported_couplers([], {"a": _canon(a), "b": _canon(b)})
-
-
-def test_two_sources_are_refused():
-    """The type says the remote sends BRAKE, the coupler says the plug side sends it."""
-    with pytest.raises(LinkError, match="two sources"):
-        check_supported_couplers(_canon(_ch("BRAKE", "downlink_pt")), {"c": _canon(_ch("BRAKE", "downlink"))})
+        check_supported_couplers({"a": _canon(a), "b": _canon(b)})
 
 
 # =============================================================================
@@ -202,7 +191,7 @@ def test_two_sources_are_refused():
 # =============================================================================
 
 def test_each_end_expects_the_md5_of_the_other():
-    commands = _canon(_ch("BRAKE", "downlink_pt"))
+    commands = _canon(_in("BRAKE"))
     machine = compute_remote_link("t", commands, SOCKET)
     remote = compute_remote_link("t", commands, PLUG)
     assert link_md5(machine) == link_md5(remote, peer=True)
@@ -211,7 +200,7 @@ def test_each_end_expects_the_md5_of_the_other():
 
 
 def test_the_machine_type_is_in_the_contract():
-    commands = _canon(_ch("BRAKE", "downlink_pt"))
+    commands = _canon(_in("BRAKE"))
     assert link_md5(compute_remote_link("a", commands, SOCKET)) != link_md5(compute_remote_link("b", commands, SOCKET))
 
 
@@ -231,10 +220,10 @@ def test_the_machine_receives_the_table_and_the_remote_sends_it(tmp_path, tracto
     remote = (tmp_path / "r" / "combus_peer_links.h").read_text(encoding="utf-8")
     assert "kRemoteLink = RemoteTestTractor::kLink" in machine
     block = machine[machine.index("namespace RemoteTestTractor {"):]
-    analog_rx = re.search(r"kAnalogRx\[\] = \{([^}]*)\}", block).group(1)
-    assert "false" not in analog_rx
+    digital_rx = re.search(r"kDigitalRx\[\] = \{([^}]*)\}", block).group(1)
+    assert digital_rx.strip() and "false" not in digital_rx      # the machine receives the inputs (TEST_COUPLER_BTN)
     block = remote[remote.index("namespace RemoteTestTractor {"):]
-    assert "true" not in re.search(r"kAnalogRx\[\] = \{([^}]*)\}", block).group(1)
+    assert "true" not in re.search(r"kDigitalRx\[\] = \{([^}]*)\}", block).group(1)
     assert "TEST_TILT_ANGLE" not in block             # what the plug side sends never reaches the remote
 
 
@@ -249,14 +238,10 @@ def test_the_remote_link_lives_on_the_board_that_acquires_the_commands(tmp_path,
     assert "kRemoteLink = RemoteTestTractor::kLink" in acq
 
 
-def test_the_commands_of_a_supported_coupler_exist_without_it(tmp_path, monkeypatch, tractor):
-    """Inert: the channel is there, at its safe value, even without the coupler."""
-    real = links_module.load_coupler_channels
-    only_here = _canon(_ch("TEST_ONLY_IN_COUPLER", "downlink_pt"))
-    monkeypatch.setattr(links_module, "load_coupler_channels",
-                        lambda root, name: real(root, name) + only_here if name == "test_coupler" else real(root, name))
+def test_a_supported_coupler_adds_nothing_without_it(tmp_path, tractor):
+    """No relayed command (R8): without the coupler, none of its channels is on the node."""
     generate(tractor, _ctx(M, TRACTOR), tmp_path)
     ids = (tmp_path / "combus_ids.h").read_text(encoding="utf-8")
-    assert "TEST_ONLY_IN_COUPLER" in ids              # the type does not declare it: it comes from the support
+    assert "TEST_AXLE_LOAD" not in ids                # a channel of the coupler the type does not declare
     assert "TEST_TILT_ANGLE" not in ids               # from the plug side: only with the coupler
     assert "TEST_COUPLER_CMD" not in ids              # local channel: only with the coupler

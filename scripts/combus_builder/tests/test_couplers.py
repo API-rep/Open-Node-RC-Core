@@ -79,8 +79,9 @@ def _ctx(*flags):
 
 def _ch(id_, direction="downlink", type_="analog", value=None, zero_at=None, candidate=None):
     raw = {"id": id_, "infoName": id_.lower(), "type": type_, "scope": "BASE", "theme": "core",
-           "direction": direction,
            "value": value if value is not None else ("low" if type_ == "digital" else "CbusNeutral")}
+    if direction is not None:
+        raw["nodeDirection"] = direction
     if zero_at is not None:
         raw["zeroAt"] = zero_at
     if candidate is not None:
@@ -142,7 +143,7 @@ def _coupler_folder(tmp_path, name, body):
 
 
 def _local(id_, scope="BOARD", requires="[HAS_COUPLER_SOCKET_FRONT_COUPLER]"):
-    direction = "" if scope == "BOARD" else "  direction: uplink\n"
+    direction = "  boardDirection: uplink\n" if scope == "SYSTEM" else ""
     return (f"- id: {id_}\n  infoName: x\n  type: digital\n  scope: {scope}\n  theme: core\n"
             f"{direction}  value: low\n  requires: {requires}\n")
 
@@ -225,15 +226,15 @@ def test_t1_unknown_coupler_is_an_error():
         load_coupler_channels(SRC, "no_such_coupler")
 
 
-def test_row12_pt_in_a_coupler_is_the_relay_of_the_vehicle(tmp_path):
-    """Vehicle view (3.4e): `downlink_pt` is allowed, the vehicle relays it to the attachment."""
+def test_row12_downlink_pt_in_a_coupler_is_refused(tmp_path):
+    """The relay of the remote is gone: the vehicle computes what it sends to the attachment (`uplink`)."""
     folder = tmp_path / "core" / "config" / "couplers" / "relay"
     folder.mkdir(parents=True)
     (folder / "relay.cb").write_text(
         "channels:\n- id: X\n  infoName: x\n  type: analog\n  scope: BASE\n  theme: core\n"
-        "  direction: downlink_pt\n  value: CbusNeutral\n", encoding="utf-8")
-    coupler = load_coupler_channels(tmp_path, "relay")
-    assert coupler[0].passthrough
+        "  nodeDirection: downlink_pt\n  value: CbusNeutral\n", encoding="utf-8")
+    with pytest.raises(Exception, match="downlink_pt"):
+        load_coupler_channels(tmp_path, "relay")
 
 
 def test_t1_a_coupler_channel_is_base_only(tmp_path):
@@ -307,14 +308,12 @@ def test_row4_injection_on_the_vehicle_is_as_written(hitch, tractor):
     assert axle.direction == frozenset({"downlink"})      # as written: the vehicle receives it
     assert axle.value == "CbusNeutral"
     assert axle.scope == "BASE"
-    assert injected["TEST_BRAKE_BUS"].passthrough         # known: the declaration of the tractor is kept
+    assert injected["TEST_BRAKE_BUS"].direction == frozenset({"uplink"})   # known: kept, with the direction of the coupler
 
 
 def test_row4_injection_on_the_attachment_is_its_side_of_the_plug():
-    coupler = _canon(_ch("RELAYED", "downlink_pt"), _ch("OWN", "uplink"), _ch("BACK", "downlink"))
+    coupler = _canon(_ch("OWN", "uplink"), _ch("BACK", "downlink"))
     injected = {c.id: c for c in inject_coupler_channels([], coupler, "test_coupler", A)}
-    assert injected["RELAYED"].direction == frozenset({"downlink"})   # the vehicle relays it: received
-    assert not injected["RELAYED"].passthrough
     assert injected["OWN"].direction == frozenset({"downlink"})       # the vehicle sends it: received
     assert injected["BACK"].direction == frozenset({"uplink"})        # the vehicle receives it: sent
 
@@ -358,24 +357,19 @@ def test_row6_same_name_different_zero_at_is_an_error():
         _link([_ch("X", "uplink", zero_at="neutral")], [_ch("X", "uplink")])
 
 
-def test_row7_the_vehicle_relays_a_channel_of_the_coupler():
-    assert _flow(_link([_ch("BRAKE", "downlink_pt")], [_ch("BRAKE", "downlink_pt")]), "BRAKE") == "to_peer"
+def test_row7_the_vehicle_sends_what_it_computes():
+    """`uplink` in the coupler: the vehicle sends its own value, the type writes no direction."""
+    assert _flow(_link([_ch("BRAKE", "uplink")], [_ch("BRAKE", None)]), "BRAKE") == "to_peer"
 
 
-def test_row7_the_attachment_receives_what_the_vehicle_relays():
-    assert _flow(_link([_ch("BRAKE", "downlink_pt")], [_ch("BRAKE", "downlink")], nature=A), "BRAKE") == "from_peer"
+def test_row7_the_attachment_receives_what_the_vehicle_sends():
+    assert _flow(_link([_ch("BRAKE", "uplink")], [_ch("BRAKE", None)], nature=A), "BRAKE") == "from_peer"
 
 
-def test_row8_two_emitters_is_an_error():
-    """The coupler says the attachment sends TILT; the vehicle sends it too."""
-    with pytest.raises(LinkError, match="TILT"):
-        _link([_ch("TILT", "downlink")], [_ch("TILT", "uplink")])
-
-
-def test_row8b_a_channel_that_does_not_flow_is_an_error():
-    """The coupler says the vehicle relays BRAKE; the vehicle receives it but does not relay it."""
+def test_row8_a_channel_that_does_not_flow_is_an_error():
+    """The coupler alone says who emits: a `none` channel flows nowhere."""
     with pytest.raises(LinkError, match="BRAKE"):
-        _link([_ch("BRAKE", "downlink_pt")], [_ch("BRAKE", "downlink")])
+        _link([_ch("BRAKE", "none")], [_ch("BRAKE", None)])
 
 
 def test_row4_flow_of_the_test_link(hitch, tractor):
@@ -441,10 +435,10 @@ def test_row13_two_couplers_sources_of_the_same_channel():
         check_single_source(links)
 
 
-def test_row13_the_vehicle_relays_from_one_attachment_to_the_other():
-    """One coupler is the source, the socket side relays it to the other."""
-    lr = _link([_ch("TILT", "downlink")], [_ch("TILT", "downlink_pt")], name="r")      # r sends it
-    ld = _link([_ch("TILT", "downlink_pt")], [_ch("TILT", "downlink_pt")], name="d")   # relayed to d
+def test_row13_the_vehicle_passes_a_value_from_one_attachment_to_the_other():
+    """One coupler is the source, the other sends the value on (a chain of the machine computes it)."""
+    lr = _link([_ch("TILT", "downlink")], [_ch("TILT", None)], name="r")      # r sends it
+    ld = _link([_ch("TILT", "uplink")], [_ch("TILT", None)], name="d")        # sent on to d
     check_single_source([lr, ld])
     assert (_flow(lr, "TILT"), _flow(ld, "TILT")) == ("from_peer", "to_peer")
 

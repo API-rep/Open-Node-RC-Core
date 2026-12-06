@@ -15,22 +15,19 @@ The builder reads the coupler apart (it never enters the ComBus by discovery)
 and:
 
   - full contract: the frame of the link is every channel of the coupler;
-  - a coupler is a brick of the machine: its directions are those of the
-    socket side, the hub of the star (machine-centric, as any .cb of the
-    machine: `downlink_pt` relayed to the plug side, `downlink` received from
-    it, `uplink` its own value sent, `both_or` shared fault);
+  - a coupler is a brick of the machine: its `nodeDirection` is the one of
+    the socket side, the hub of the star (machine-centric: `uplink` the value
+    the machine computes and sends to the plug side, `downlink` received from
+    it, `both_or` shared fault); the coupler alone says who emits, the BASE of
+    the machine type writes no direction;
   - injection: the ComBus of the coupler merges into the ComBus of the node;
     a channel of the coupler unknown to the machine type is added at its safe
     value (an absent function stays safe): as written on the socket side,
     its side of the plug on the plug side (see _plug_view);
-  - star: on the plug side, `downlink_pt` only redistributes in
-    its node, it receives on the link; on the socket side, `downlink_pt`
-    receives where the plug side emits (that link is its source) and emits
-    where the plug side receives;
   - a channel of the same name in the machine type agrees on type, value and
-    zeroAt, and must flow (one side emits, the other receives): two emitters,
-    or nobody emitting, is an error; one source per channel on the node
-    (check_single_source, both_or excepted);
+    zeroAt, and takes the direction of the coupler (the type writes none); a
+    channel of the coupler nobody emits is an error; one source per channel on
+    the node (check_single_source, both_or excepted);
   - the common frame is sorted: analog then digital, stable before candidate,
     then the name (never the theme);
   - passive coupler: a coupler without link channel, only its
@@ -228,34 +225,30 @@ def load_coupler_channels(buildroot: Path, name: str) -> list[ChannelDefinition]
 # =============================================================================
 
 def _token(ch: ChannelDefinition) -> str:
-    """Surface direction token of a canonical channel (downlink_pt, both_or, ...)."""
+    """Surface direction token of a canonical channel (uplink, both_or, ...)."""
     d = ch.direction | ch.direction_or
     base = {frozenset({_UP}): "uplink", frozenset({_DOWN}): "downlink",
             frozenset({_UP, _DOWN}): "both"}.get(frozenset(d), "none")
-    if ch.direction_or:
-        return base + "_or"
-    return base + ("_pt" if ch.passthrough else "")
+    return base + ("_or" if ch.direction_or else "")
 
 
 def _plug_view(ch: ChannelDefinition) -> ChannelDefinition:
     """A channel of a coupler (written from the socket side) seen from the plug side.
 
-    The socket side emits it (`uplink`, or `downlink_pt`: relayed): the plug
-    side receives it (`downlink`).  The socket side receives it (`downlink`):
-    the plug side emits it (`uplink`).  `both` stays; the OR directions swap.
+    The socket side emits it (`uplink`): the plug side receives it
+    (`downlink`).  The socket side receives it (`downlink`): the plug side
+    emits it (`uplink`).  `both` stays; the OR directions swap.
     """
     if ch.direction_or:
         seen = replace(ch, direction_or=frozenset(_SWAP[d] for d in ch.direction_or))
-    elif ch.direction == frozenset({_UP, _DOWN}):
-        seen = replace(ch, passthrough=False)
-    elif _UP in ch.direction or ch.passthrough:
-        seen = replace(ch, direction=frozenset({_DOWN}), passthrough=False)
-    elif _DOWN in ch.direction:
+    elif ch.direction == frozenset({_UP}):
+        seen = replace(ch, direction=frozenset({_DOWN}))
+    elif ch.direction == frozenset({_DOWN}):
         seen = replace(ch, direction=frozenset({_UP}))
     else:
         seen = ch
     raw = dict(ch.raw)
-    raw["direction"] = _token(seen)
+    raw["nodeDirection"] = _token(seen)
     return replace(seen, raw=raw)
 
 
@@ -266,41 +259,25 @@ def inject_coupler_channels(channels, coupler_chs, name: str, side: str) -> list
     unknown to the machine type is added at its safe value, nobody writes it
     (an absent function stays safe).  As written on the socket side, its side
     of the plug on the plug side; a local channel as written.  A channel the
-    node declares is kept as declared (compute_coupler_link checks the
-    agreement).
+    node declares keeps its declaration, and takes the direction of the
+    coupler, which the BASE of a machine type never writes (a `both_or`
+    channel stays shared by OR between the boards); compute_coupler_link()
+    checks the agreement of the rest.
     """
+    sided = {ch.id: (ch if (side == SOCKET or is_local_channel(ch, name)) else _plug_view(ch)) for ch in coupler_chs}
     known = {ch.id for ch in channels}
-    added = [ch if (side == SOCKET or is_local_channel(ch, name)) else _plug_view(ch)
-             for ch in coupler_chs if ch.id not in known]
-    return list(channels) + added
+    merged = []
+    for ch in channels:
+        c = sided.get(ch.id)
+        if c is not None and ch.scope == "BASE" and not is_local_channel(c, name):
+            ch = replace(ch, direction=c.direction, direction_or=c.direction_or)
+        merged.append(ch)
+    return merged + [c for cid, c in sided.items() if cid not in known]
 
 
 # =============================================================================
 # Remote
 # =============================================================================
-
-def _remote_view(ch: ChannelDefinition) -> ChannelDefinition:
-    """A BASE channel of the machine type (machine view) seen from the remote that drives it.
-
-    The machine receives it (`downlink`, or `downlink_pt`: received then
-    relayed): the remote sends it (`uplink`).  The machine sends it
-    (`uplink`): the remote receives it (`downlink`, a feedback).  `both`
-    stays; the OR directions swap.
-    """
-    if ch.direction_or:
-        seen = replace(ch, direction_or=frozenset(_SWAP[d] for d in ch.direction_or))
-    elif ch.direction == frozenset({_UP, _DOWN}):
-        seen = replace(ch, passthrough=False)
-    elif _DOWN in ch.direction:
-        seen = replace(ch, direction=frozenset({_UP}), passthrough=False)
-    elif _UP in ch.direction:
-        seen = replace(ch, direction=frozenset({_DOWN}))
-    else:
-        seen = ch
-    raw = dict(ch.raw)
-    raw["direction"] = _token(seen)
-    return replace(seen, raw=raw)
-
 
 def is_remote_input(ch: ChannelDefinition) -> bool:
     """An input of the machine type: BOARD, created by HAS_REMOTE on the board that acquires the commands."""
@@ -310,18 +287,19 @@ def is_remote_input(ch: ChannelDefinition) -> bool:
 def _remote_input_view(ch: ChannelDefinition) -> ChannelDefinition:
     """An input of the machine type seen from the remote: a BASE channel it sends (`uplink`), always there."""
     raw = {k: v for k, v in ch.raw.items() if k not in ("requires", "safeAtInit")}   # a policy of the machine
-    raw["scope"], raw["direction"] = "BASE", "uplink"
-    return replace(ch, scope="BASE", direction=frozenset({_UP}), passthrough=False, requires=frozenset(), raw=raw)
+    raw["scope"], raw["nodeDirection"] = "BASE", "uplink"
+    return replace(ch, scope="BASE", direction=frozenset({_UP}), requires=frozenset(), raw=raw)
 
 
 def remote_channels(channels, machine_type: str) -> list[ChannelDefinition]:
     """The ComBus of a remote driving `machine_type`.
 
     The inputs of the machine type, which the remote sends
-    (_remote_input_view); every BASE channel seen from the remote
-    (_remote_view); the other SYSTEM and BOARD channels of the machine type
-    stay inside the machine; the other channels (core, remote) are kept.
-    The contract of the link is its own MD5 (compute_remote_link).
+    (_remote_input_view); never the BASE of the type (the machine computes
+    it, the remote has no mirror of it); the other SYSTEM and BOARD channels
+    of the machine type stay inside the machine; the other channels (core,
+    remote) are kept.  The contract of the link is its own MD5
+    (compute_remote_link).
     """
     from .machine_type import is_machine_type_path
 
@@ -330,7 +308,7 @@ def remote_channels(channels, machine_type: str) -> list[ChannelDefinition]:
         if is_remote_input(ch):
             out.append(_remote_input_view(ch))
         elif ch.scope == "BASE":
-            out.append(_remote_view(ch))
+            continue
         elif not is_machine_type_path(ch.source_path, [machine_type]):
             out.append(ch)
     return out
@@ -366,26 +344,19 @@ def load_machine_type_config(buildroot: Path, type_dir: str) -> MachineTypeConfi
 def _plug_sourced(coupler_chs, name: str) -> list[ChannelDefinition]:
     """Link channels the plug side sends (`downlink` written from the socket side)."""
     return [c for c in coupler_chs if not is_local_channel(c, name) and not c.direction_or
-            and c.direction == frozenset({_DOWN}) and not c.passthrough]
-
-
-def _relayed(coupler_chs, name: str) -> list[ChannelDefinition]:
-    """Link channels the socket side relays from the remote (`downlink_pt`)."""
-    return [c for c in coupler_chs if not is_local_channel(c, name) and c.passthrough]
+            and c.direction == frozenset({_DOWN})]
 
 
 def _delivered_to_plug(coupler_chs, name: str) -> list[ChannelDefinition]:
-    """Link channels a plug side receives (`downlink_pt` and `uplink` written from the socket side)."""
+    """Link channels a plug side receives (`uplink` written from the socket side)."""
     return [c for c in coupler_chs if not is_local_channel(c, name) and not c.direction_or
-            and (c.passthrough or c.direction == frozenset({_UP}))]
+            and c.direction == frozenset({_UP})]
 
 
-def check_supported_couplers(type_base, supported: dict) -> None:
-    """Generic names, one meaning; one source: LinkError otherwise.
+def check_supported_couplers(supported: dict) -> None:
+    """Generic names, one meaning: LinkError otherwise.
 
     The same name in two couplers is one channel: same type, value and zeroAt.
-    A channel of the machine type comes from the remote: a coupler that says
-    the plug side sends it gives it two sources.
     """
     from .generator import _render_value
 
@@ -403,33 +374,19 @@ def check_supported_couplers(type_base, supported: dict) -> None:
             else:
                 seen[c.id] = (name, c)
 
-    from_remote = {c.id for c in type_base if c.scope == "BASE" and c.direction == frozenset({_DOWN})}
-    for name, chs in supported.items():
-        for c in _plug_sourced(chs, name):
-            if c.id in from_remote:
-                raise LinkError(f"channel {c.id!r}: two sources, the remote (machine type) and the plug "
-                                f"side of the coupler {name!r}")
-
 
 def remote_commands(channels, supported: dict, plugs: dict | None = None) -> list[ChannelDefinition]:
     """What the remote sends, machine view: the only channels of the remote link.
 
-    The inputs of the machine type (is_remote_input), and the commands the supported couplers
-    relay (one channel per name); never what a plug side sends, nor what the
-    plug of this type receives (one source per channel; who commands a carried
-    machine left stand-alone is an open question, WIP Remote firmware).  The
-    same with or without the coupler: a supported coupler is part of the contract.
+    The inputs of the machine type (is_remote_input), never what a plug side
+    sends, nor what the plug of this type receives (one source per channel;
+    who commands a carried machine left stand-alone is an open question, WIP
+    Remote firmware).  A coupler adds no command: the machine computes what
+    it sends to the plug, from its inputs.
     """
     from_plug = {c.id for name, chs in supported.items() for c in _plug_sourced(chs, name)}
     from_plug |= {c.id for name, chs in (plugs or {}).items() for c in _delivered_to_plug(chs, name)}
-    commands: dict[str, ChannelDefinition] = {}
-    for c in channels:
-        if is_remote_input(c) and c.id not in from_plug:
-            commands[c.id] = c
-    for name, chs in supported.items():
-        for c in _relayed(chs, name):
-            if c.id not in from_plug:
-                commands.setdefault(c.id, c)
+    commands = {c.id: c for c in channels if is_remote_input(c) and c.id not in from_plug}
     return [commands[cid] for cid in sorted(commands)]
 
 
@@ -451,37 +408,28 @@ def compute_remote_link(machine_type: str, commands, side: str) -> LinkSet:
 # Link set
 # =============================================================================
 
-def _flow(a: ChannelDefinition, b: ChannelDefinition, local_is_socket: bool) -> str:
-    """Flow of one channel on the link a (local) <-> b (peer, in its own view); LinkError if it does not flow.
+def _flow(c: ChannelDefinition, local_is_socket: bool) -> str:
+    """Flow of one channel of a coupler on the link, for the local end; LinkError if it does not flow.
 
-    Star: on the plug side, `_pt` only redistributes in its node (a
-    plain receiver on the link); on the socket side, `_pt` receives where the
-    plug side emits (that link is its source) and emits where the plug side
-    receives.
+    `c` is the channel as the coupler writes it (the socket side).  The
+    coupler alone says who emits: `uplink`, the socket side; `downlink`, the
+    plug side; `both` and `both_or`, both; a `none` channel flows nowhere.
     """
-    cid = a.id
-    if a.direction_or or b.direction_or:
-        ta, tb = _token(a), _token(b)
-        if (ta, tb) in {("both_or", "both_or"), ("uplink_or", "downlink_or"), ("downlink_or", "uplink_or")}:
-            return "or" if ta == "both_or" else ("to_peer" if ta == "uplink_or" else "from_peer")
-        raise LinkError(f"channel {cid!r}: OR directions do not match ({ta} / {tb})")
-
-    v, t = (a, b) if local_is_socket else (b, a)   # v: the socket side, t: the plug side
-    v_up, v_down = _UP in v.direction, _DOWN in v.direction
-    t_up, t_down = _UP in t.direction, _DOWN in t.direction
-
-    if v_up and t_up:
-        if v.direction == t.direction == frozenset({_UP, _DOWN}) and not (v.passthrough or t.passthrough):
-            return "both"
-        raise LinkError(f"channel {cid!r}: two emitters on the link ({_token(a)} / {_token(b)})")
-    if t_up and v_down:
-        to_socket = True                        # this link is the source of the socket side
-    elif t_down and (v_up or (v.passthrough and v_down)):
-        to_socket = False                       # the socket side emits (its own value, or relayed)
+    if c.direction_or:
+        token = _token(c)
+        if token == "both_or":
+            return "or"
+        socket_emits = token == "uplink_or"
+    elif c.direction == frozenset({_UP, _DOWN}):
+        return "both"
+    elif c.direction == frozenset({_UP}):
+        socket_emits = True
+    elif c.direction == frozenset({_DOWN}):
+        socket_emits = False
     else:
-        raise LinkError(f"channel {cid!r}: nobody emits it to a receiver on this link "
-                        f"({_token(a)} / {_token(b)}): every channel of a coupler must flow")
-    return "from_peer" if to_socket == local_is_socket else "to_peer"
+        raise LinkError(f"channel {c.id!r}: nobody emits it: every channel of a coupler must flow "
+                        f"(write its `nodeDirection`)")
+    return "to_peer" if socket_emits == local_is_socket else "from_peer"
 
 
 def compute_coupler_link(name: str, coupler_chs, local_chs, side: str) -> LinkSet:
@@ -502,7 +450,6 @@ def compute_coupler_link(name: str, coupler_chs, local_chs, side: str) -> LinkSe
         a = local.get(c.id)
         if a is None:
             raise LinkError(f"coupler {name!r}: channel {c.id!r} missing from the node (not injected)")
-        b = _plug_view(c) if local_is_socket else c   # the peer, in its own view
         if a.type != c.type:
             raise LinkError(f"channel {c.id!r}: {a.type} in the node, {c.type} in the coupler {name!r}")
         va, vc = _render_value(a, a.type), _render_value(c, c.type)
@@ -512,7 +459,7 @@ def compute_coupler_link(name: str, coupler_chs, local_chs, side: str) -> LinkSe
             raise LinkError(f"channel {c.id!r}: zeroAt differs between the node and the coupler {name!r} "
                             f"(the two ends would read the same raw value differently)")
         link.channels.append(LinkChannel(id=c.id, type=c.type, candidate=c.candidate, value=vc,
-                                         flow=_flow(a, b, local_is_socket), token=_token(c),
+                                         flow=_flow(c, local_is_socket), token=_token(c),
                                          zero_at_neutral=c.zero_at_neutral))
 
     link.channels.sort(key=lambda c: (0 if c.type == "analog" else 1, c.candidate, c.id))

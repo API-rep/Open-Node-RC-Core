@@ -46,7 +46,7 @@ def _tree(tmp_path, value, type_="analog"):
     folder.mkdir(parents=True)
     (folder / "x.cb").write_text(
         f"channels:\n- id: X_BUS\n  infoName: x\n  type: {type_}\n  scope: SYSTEM\n"
-        f"  theme: core\n  direction: uplink\n  value: {value}\n", encoding="utf-8")
+        f"  theme: core\n  boardDirection: uplink\n  value: {value}\n", encoding="utf-8")
     return tmp_path
 
 

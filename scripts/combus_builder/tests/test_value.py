@@ -30,6 +30,7 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.combus_builder.tests._dirs import direction_fields
 from scripts.combus_builder.canon.channels import (
     ANALOG_VALUE_MAX,
     ANALOG_VALUE_MIN,
@@ -95,7 +96,7 @@ def _raw_channel(
         "type": type_,
         "scope": scope,
         "theme": theme,
-        "direction": "uplink",
+        **direction_fields(scope, "uplink"),
     }
     if value is not Ellipsis:
         raw["value"] = value
@@ -421,7 +422,7 @@ def test_render_value_digital_high():
 def test_emit_channel_init_writes_runtime_value_analog_cbus_min_val():
     """Generated C++ line contains `.value = CbusMinVal` (not CbusNeutral)."""
     ch = _make_analog(value="CbusMinVal")
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "analog")
     assert len(body) == 1
@@ -429,12 +430,12 @@ def test_emit_channel_init_writes_runtime_value_analog_cbus_min_val():
     assert ".value = CbusMinVal," in line
     assert ".layer = ChanLayer::BASE," in line
     # Last field has no trailing comma in the C++ initializer (closed by `, // X`).
-    assert ".betweenNodes = Direction::Uplink," in line or ".betweenNodes = Direction::Uplink" in line
+    assert ".betweenBoards = Direction::Uplink," in line or ".betweenBoards = Direction::Uplink" in line
 
 
 def test_emit_channel_init_writes_runtime_value_analog_integer():
     ch = _make_analog(value=1)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "analog")
     assert ".value = 1u," in body[0]
@@ -442,7 +443,7 @@ def test_emit_channel_init_writes_runtime_value_analog_integer():
 
 def test_emit_channel_init_writes_runtime_value_digital_high():
     ch = _make_digital(value="high")
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "digital")
     assert ".value = true," in body[0]
@@ -450,7 +451,7 @@ def test_emit_channel_init_writes_runtime_value_digital_high():
 
 def test_emit_channel_init_writes_default_when_value_absent():
     ch = _make_analog(value=None)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "analog")
     assert ".value = CbusNeutral," in body[0]
@@ -458,7 +459,7 @@ def test_emit_channel_init_writes_default_when_value_absent():
 
 def test_emit_channel_init_digital_default_is_false():
     ch = _make_digital(value=None)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "digital")
     assert ".value = false," in body[0]
@@ -475,7 +476,7 @@ def test_emit_channel_init_digital_default_is_false():
 def test_emit_channel_init_safe_is_the_declared_value(type_, value, literal):
     """`.safe`, the value a lost link gives back, is the declared value, as last field."""
     ch = _make_analog(value=value) if type_ == "analog" else _make_digital(value=value)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, type_)
     assert f".value = {literal}," in body[0]
@@ -596,7 +597,7 @@ def test_gear_like_analog_with_value_one_canonises_and_renders(tmp_path: Path):
     ch = validate_channel(p, raw, 0)
     assert ch.value == 1
 
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "analog")
     assert ".value = 1u," in body[0]
@@ -609,7 +610,7 @@ def test_gear_like_analog_with_value_one_canonises_and_renders(tmp_path: Path):
 def test_legacy_analog_value_default_in_cpp_is_cbus_neutral():
     """Same as test_render_source_analog_default_is_cbus_neutral."""
     ch = _make_analog(value=None)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "analog")
     assert ".value = CbusNeutral," in body[0]
@@ -618,7 +619,7 @@ def test_legacy_analog_value_default_in_cpp_is_cbus_neutral():
 def test_legacy_digital_value_default_in_cpp_is_false():
     """Reproduit test_render_source_digital_default_is_false."""
     ch = _make_digital(value=None)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.UPLINK)
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, "digital")
     assert ".value = false," in body[0]

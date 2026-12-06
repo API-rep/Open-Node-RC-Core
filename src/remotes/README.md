@@ -4,7 +4,7 @@ The remote is a node like any other: it has its own ComBus and a link to the mac
 
 ## What It Sends
 
-A machine type (`-D MACHINE_TYPE_<TYPE>`, for example `dumper_truck`) has an **input contract**: its inputs (`*_STICK`, `*_BTN`), which exist on the board of the machine that acquires the commands. The remote has their mirror, built by the ComBus Builder: what the machine receives, the remote sends. It therefore only sends commands: the sticks and buttons of the machine, and the commands for what is hitched to it. The machine alone decides what to do with them.
+A machine type (`-D MACHINE_TYPE_<TYPE>`, for example `dumper_truck`) has an **input contract**: its inputs (`*_STICK`, `*_BTN`), which exist on the board of the machine that acquires the commands. The remote has them as its own channels, built by the ComBus Builder, and nothing else of the machine. It therefore only sends the sticks and buttons of the machine. The machine alone decides what to do with them, including what it sends to what is hitched to it.
 
 On the machine, the remote is a command source like any other, such as a controller plugged into the machine: its link writes no bus, and its module applies what the link received when the remote is the source that drives. See the [command sources](../core/system/input/README.md).
 
@@ -32,4 +32,4 @@ These three points are marked `TODO(chantier 4)` in the code. The rest of the wo
 - [Linking nodes](../../doc/linking_nodes.md): the remote among the other nodes
 - [The link manager](../core/system/combus/protocol/link/README.md): describing, setting up and supervising a link
 - [ComBus transmission](../core/system/combus/protocol/README.md): the overview
-- [ComBus Builder](../../scripts/combus_builder/README.md): the mirror view of the remote
+- [ComBus Builder](../../scripts/combus_builder/README.md): the channels of the remote

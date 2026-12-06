@@ -86,15 +86,13 @@ def _random_channel(rng: random.Random, idx: int) -> dict:
         "scope": scope,
         "theme": rng.choice(THEMES),
     }
-    if scope == "BOARD":
-        if rng.random() < 0.5:
-            ch["direction"] = "none"
-    else:
+    if scope != "BOARD":                    # a BOARD channel writes no direction
         tokens = ["uplink", "downlink", "both", "none"]
         if type_ == "digital":
             tokens += ["uplink_or", "downlink_or", "both_or"]
-        ch["direction"] = rng.choice(tokens)
-        if scope == "SYSTEM" and rng.random() < 0.4:
+        ch["nodeDirection" if scope == "BASE" else "boardDirection"] = rng.choice(tokens)
+    if scope == "SYSTEM":
+        if rng.random() < 0.4:
             ch["requires"] = rng.sample(FLAG_POOL, rng.randint(1, 2))
     if rng.random() < 0.4:
         if type_ == "analog":
@@ -124,6 +122,9 @@ def _to_parsed(channels: list[dict], rng: random.Random | None = None):
 
 
 def _generate_files(channels, rng=None) -> dict[str, bytes]:
+    # The BASE of a machine type writes no `nodeDirection` (only a coupler does).
+    channels = [{k: v for k, v in c.items() if not (c["scope"] == "BASE" and k == "nodeDirection")}
+                for c in channels]
     result = canonize(_to_parsed(channels, rng))
     with tempfile.TemporaryDirectory() as td:
         generate(result.canonical_definitions, _ctx(FLAG_POOL), Path(td))
@@ -258,8 +259,9 @@ def test_candidates_keep_stable_base_ids_and_stable_md5(seed):
         ch = _random_channel(rng, 1000 + i)
         ch.update({"id": f"CAND_{i}", "scope": "BASE", "candidate": True})
         ch.pop("requires", None)
-        if ch.get("direction") is None:
-            ch["direction"] = "uplink"
+        ch.pop("boardDirection", None)
+        if ch.get("nodeDirection") is None:
+            ch["nodeDirection"] = "uplink"
         candidates.append(ch)
 
     def views(chs):
@@ -280,15 +282,15 @@ def test_hash_changes_when_direction_changes_on_base(seed):
     rng = random.Random(seed)
     channels = [c for c in _random_channels(rng)]
     remotes = [c for c in channels if c["scope"] == "BASE"
-               and c["direction"] in ("uplink", "downlink")]
+               and c.get("nodeDirection") in ("uplink", "downlink")]
     if not remotes:
         extra = {"id": "CH_DIR", "infoName": "dir", "type": "digital", "scope": "BASE",
-                 "theme": "core", "direction": "uplink"}
+                 "theme": "core", "nodeDirection": "uplink"}
         channels.append(extra)
         remotes = [extra]
     before = _view_hashes(channels)
     target = rng.choice(remotes)
-    target["direction"] = "downlink" if target["direction"] == "uplink" else "uplink"
+    target["nodeDirection"] = "downlink" if target["nodeDirection"] == "uplink" else "uplink"
     after = _view_hashes(channels)
     assert after["base"] != before["base"]
 
@@ -318,7 +320,7 @@ def test_duplicate_id_is_always_rejected(seed):
 
 JUNK = [None, 0, 1, -1, 1.5, True, False, [], [1], ["uplink"], {}, {"a": 1},
         "", " ", "x", "UPLINK", "uplink ", "é", "a" * 300, float("inf")]
-FIELDS = ["id", "infoName", "type", "scope", "theme", "direction", "requires", "value"]
+FIELDS = ["id", "infoName", "type", "scope", "theme", "nodeDirection", "boardDirection", "requires", "value"]
 
 
 def _is_unhashable(value) -> bool:
@@ -444,7 +446,7 @@ def _extract(decls) -> dict[str, str]:
     found = {}
     for _path, _label, data in decls:
         for raw in data.get("channels", []):
-            found[raw["id"]] = raw["direction"]
+            found[raw["id"]] = raw["boardDirection"]
     return found
 
 
@@ -463,7 +465,7 @@ def test_diffusion_matches_documented_rules(seed, capsys):
             continue
         parsed.append((Path(f"{b}.cb"), "channel_def", {"channels": [{
             "id": "X", "infoName": "x", "type": "digital", "scope": "SYSTEM",
-            "theme": "core", "direction": d, "requires": [f"IS_{b.upper()}"],
+            "theme": "core", "boardDirection": d, "requires": [f"IS_{b.upper()}"],
         }]}))
     contexts = {b: _ctx({f"IS_{b.upper()}"}) for b in boards}
     if rng.random() < 0.5:

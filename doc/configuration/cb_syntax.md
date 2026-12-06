@@ -15,7 +15,7 @@ channels:
     type: digital                          # analog (a value) or digital (true / false)
     scope: SYSTEM                          # how far it goes: BASE, SYSTEM or BOARD
     theme: failsafe                        # its functional group
-    direction: uplink_or                   # this board produces it (see below)
+    boardDirection: uplink_or              # this board produces it (see below)
     value: fault                           # its safe value
     requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]   # it only exists with these build flags
 ```
@@ -42,7 +42,8 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 | `type` | yes | `analog` (0 to 65535) or `digital` (true / false) |
 | `scope` | yes | `BASE`, `SYSTEM` or `BOARD` (see below) |
 | `theme` | yes | one of `core`, `failsafe`, `vbat`, `light`, `input`, `sim`, `coupler`, `remote`, `source` |
-| `direction` | yes, except on `BOARD` | who sends and who receives (see below) |
+| `boardDirection` | yes, on a `SYSTEM` channel | which board produces it and which receive it (see below) |
+| `nodeDirection` | yes, on a channel of a coupler | what the coupler carries, seen from the socket (see below) |
 | `value` | yes | the safe value (see below) |
 | `requires` | no | build flags without which the channel does not exist |
 | `zeroAt` | no | analog only: where the logical zero sits (see below) |
@@ -55,9 +56,16 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 * `SYSTEM`: shared by the boards of the node;
 * `BOARD`: private to one board.
 
-### `direction`
+### The Directions
 
-Which way the channel travels, written from the point of view of the board that declares it: `uplink`, `downlink`, `both`, `none`, `both_or` for an alarm every board may raise, `downlink_pt` for a value relayed in the node. See [Channel Directions](../../src/core/system/combus/channel_directions.md) to choose one.
+A channel writes the direction that fits its `scope`, and no other:
+
+* a `SYSTEM` channel writes `boardDirection`: which way it travels between the boards of the node, seen from the board that declares it: `uplink`, `downlink`, `both`, `none`, `both_or` for an alarm every board may raise;
+* a channel of a **coupler** (`BASE`, in `core/config/couplers/<name>/`) writes `nodeDirection`, with the same words, seen from the **socket**, the machine that carries;
+* the `BASE` of a **machine type** writes no direction: the whole `BASE` is broadcast from the main board to the extension boards of the node, and what leaves the node goes through a coupler;
+* a `BOARD` channel writes none: it stays on its board.
+
+See [Channel Directions](../../src/core/system/combus/channel_directions.md) to choose one.
 
 ### `value`: the Safe Value
 
@@ -95,6 +103,9 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |
 | `channel BASE 'X' declares requires=...` | remove `requires`, or move the channel to `SYSTEM` or `BOARD` |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
+| `` `direction` is removed `` | write `boardDirection` (a `SYSTEM` channel) or `nodeDirection` (a channel of a coupler); a `BOARD` channel and the `BASE` of a machine type write none |
+| `` `downlink_pt` is removed `` | in a coupler, a value the machine computes and sends to the plug is `nodeDirection: uplink`; the `BASE` is broadcast in the node without any word |
+| `` `nodeDirection` is for the channels of a coupler `` | remove it from the `BASE` of the machine type: the coupler says what travels |
 | `` `safeAtInit` is for an input of the machine type only `` | remove the field, or declare the channel `BOARD` with `requires: [HAS_REMOTE]` |
 | `unknown field(s)` | a typo in a field name |
 

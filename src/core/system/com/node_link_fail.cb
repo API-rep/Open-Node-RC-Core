@@ -24,7 +24,6 @@ channels:
     type: digital
     scope: BOARD          # private to the board owning the links (NOT shared)
     theme: failsafe            # failsafe group (link health)
-    direction: none       # BOARD scope: pure in-board state, no wire transport
     value: fault           # default to "lost" (failsafe-by-default — see chain reset)
     requires:
       - HAS_FAILSAFE

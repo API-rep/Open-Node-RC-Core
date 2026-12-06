@@ -5,18 +5,18 @@
 # the machine type filter keeps only the active type (MACHINE_TYPE_TEST_TRACTOR).
 # Names are prefixed TEST_ so that they never clash with a real profile.
 #
-# Directions are those of the tractor (node view):
-# - TEST_BRAKE_BUS, TEST_LIGHTS: received from the remote, relayed to the trailer;
-# - TEST_THROTTLE_BUS: on no link (the remote sends the inputs only), not
-#   relayed;
+# The BASE of a type writes no direction: the whole BASE is broadcast from the
+# main board to the extensions, and the coupler says what goes to the trailer.
+# - TEST_BRAKE_BUS, TEST_LIGHTS: sent to the trailer (the coupler: uplink);
+# - TEST_THROTTLE_BUS: on no link;
 # - TEST_TILT_ANGLE, received from the trailer, is not here: the coupler brings
-#   it (a channel of this file comes from the remote);
-# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge);
-# - TEST_BEACON: on no link, not relayed (the trailer does not
-#   know it).  It comes before the digital channels of the link in the local
-#   order, so that the table of the link is not the identity.
-# - TEST_GEAR_BUS: on no link, not relayed; its logical zero is
-#   at CbusNeutral (`zeroAt: neutral`): test of the application accessors.
+#   it;
+# - TEST_COUPLED_FAIL: fault shared by the whole convoy (the coupler: both_or);
+# - TEST_BEACON: on no link (the trailer does not know it).  It comes before
+#   the digital channels of the link in the local order, so that the table of
+#   the link is not the identity.
+# - TEST_GEAR_BUS: on no link; its logical zero is at CbusNeutral
+#   (`zeroAt: neutral`): test of the application accessors.
 # - TEST_COUPLER_BTN: the coupling button of the TEST coupler, an input of the
 #   machine type (BOARD, requires HAS_REMOTE: on the board that acquires the
 #   commands), sent by the remote, read by the chain of the coupler.
@@ -28,7 +28,6 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink_pt
   value: CbusNeutral
 
 - id: TEST_THROTTLE_BUS
@@ -36,7 +35,6 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink
   value: CbusNeutral
 
 - id: TEST_GEAR_BUS
@@ -44,7 +42,6 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: downlink
   value: CbusNeutral
   zeroAt: neutral
 
@@ -53,7 +50,6 @@ channels:
   type: digital
   scope: BASE
   theme: core
-  direction: downlink
   value: low
 
 - id: TEST_LIGHTS
@@ -61,7 +57,6 @@ channels:
   type: digital
   scope: BASE
   theme: light
-  direction: downlink_pt
   value: low
 
 - id: TEST_COUPLED_FAIL
@@ -69,7 +64,6 @@ channels:
   type: digital
   scope: BASE
   theme: failsafe
-  direction: both_or
   value: fault
 
 - id: TEST_COUPLER_BTN
