@@ -18,5 +18,5 @@ channels:
   value: CbusNeutral
   scope: SYSTEM
   theme: sim
-  direction: uplink
+  boardDirection: uplink
   requires: [HAS_SIM_PROC]

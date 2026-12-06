@@ -14,7 +14,7 @@
 # Notes:
 # - SYSTEM scope: shared by all the boards of the node.  Only the soft chain
 #   writes it.
-# - Direction both_or: a fault of any board wins.
+# - boardDirection both_or: a fault of any board wins.
 # - value: fault (true) until the chain first writes it.
 # - requires: [HAS_FAILSAFE], the failsafe module.  The contributors are
 #   optional, each under its own HAS_*_FAILSAFE flag; without any, the chain
@@ -26,7 +26,7 @@ channels:
     type: digital
     scope: SYSTEM
     theme: failsafe            # failsafe group (link health)
-    direction: both_or
+    boardDirection: both_or
     value: fault         # default to fault (failsafe-by-default — see chain reset)
     requires:
       - HAS_FAILSAFE

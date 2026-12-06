@@ -15,7 +15,7 @@
 # - BRAKING: ESC braking state (1=braking, 0=not braking).
 #   Written by motion module (MotionOutput::isBraking — future).
 #   Read by light module (light_interpreter.cpp → LightBit::BRAKING).
-#   scope: SYSTEM, direction: none — internal state, NOT on the wire.
+#   scope: SYSTEM, boardDirection: none — internal state, NOT on the wire.
 #   Theme: light (consumer side), but scope: SYSTEM (producer side is motion).
 #
 # Theme: driver_inputs / signals (BASE) + motion-derived light states (SYSTEM).
@@ -34,7 +34,6 @@ channels:
   type: digital
   theme: light
   scope: BASE
-  direction: downlink_pt
   value: low
 
 - id: INDICATOR_LEFT
@@ -42,7 +41,6 @@ channels:
   type: digital
   theme: light
   scope: BASE
-  direction: downlink_pt
   value: low
 
 - id: INDICATOR_RIGHT
@@ -50,7 +48,6 @@ channels:
   type: digital
   theme: light
   scope: BASE
-  direction: downlink_pt
   value: low
 
 - id: HAZARDS
@@ -58,7 +55,6 @@ channels:
   type: digital
   theme: light
   scope: BASE
-  direction: downlink_pt
   value: low
 
 # -----------------------------------------------------------------------------
@@ -70,5 +66,5 @@ channels:
   type: digital
   theme: light
   scope: SYSTEM
-  direction: none
+  boardDirection: none
   value: low

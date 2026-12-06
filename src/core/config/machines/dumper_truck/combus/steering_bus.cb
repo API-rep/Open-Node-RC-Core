@@ -11,4 +11,3 @@ channels:
   value: CbusNeutral
   scope: BASE
   theme: core
-  direction: downlink_pt

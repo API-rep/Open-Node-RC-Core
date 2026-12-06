@@ -8,7 +8,7 @@
 #   local node. Initialised by machine_init(), then written by the runlevel
 #   chain (cb_runlevel); consumers (light interpreter, dashboards,
 #   processors) read it.
-# - Direction [uplink]: a single writer (the "owner" board, typically the
+# - boardDirection uplink: a single writer (the "owner" board, typically the
 #   mainboard) publishes the run level. Multiple readers consume it.
 #   Not `both`: it would allow silent multi-writer races. The owner is
 #   gated by `-D HAS_RUNLEVEL_MANAGER`.
@@ -19,7 +19,7 @@
 # - value: 0 (IDLE default).
 # - requires: [HAS_RUNLEVEL_MANAGER] — the channel is declared on the
 #   board that owns the run level (mainboard by convention); in node mode
-#   the other boards receive it by diffusion (downlink).
+#   the other boards receive it by diffusion (the mirror, downlink).
 
 
 channels:
@@ -28,7 +28,7 @@ channels:
     type: analog
     scope: SYSTEM
     theme: core
-    direction: uplink    # single writer (owner board, gated by HAS_RUNLEVEL_MANAGER)
+    boardDirection: uplink    # single writer (owner board, gated by HAS_RUNLEVEL_MANAGER)
     value: 0             # IDLE default (RunLevel::IDLE = 0)
     requires:
       - HAS_RUNLEVEL_MANAGER

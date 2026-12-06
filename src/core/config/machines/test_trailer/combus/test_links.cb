@@ -5,10 +5,10 @@
 # the machine type filter keeps only the active type (MACHINE_TYPE_TEST_TRAILER).
 # Names are prefixed TEST_ (see test_tractor/combus/test_links.cb).
 #
-# Directions are those of the trailer (node view):
+# The BASE of a type writes no direction: the coupler says what travels.
 # - TEST_BRAKE_BUS, TEST_LIGHTS: received from the tractor;
 # - TEST_TILT_ANGLE: sent to the tractor;
-# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge);
+# - TEST_COUPLED_FAIL: fault shared by the whole convoy (the coupler: both_or);
 # - TEST_AXLE_LOAD: sent, but the tractor does not know it.
 
 channels:
@@ -18,7 +18,6 @@ channels:
   type: analog
   scope: BASE
   theme: light
-  direction: downlink
   value: CbusNeutral
 
 - id: TEST_TILT_ANGLE
@@ -26,7 +25,6 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: uplink
   value: CbusNeutral
 
 - id: TEST_AXLE_LOAD
@@ -34,7 +32,6 @@ channels:
   type: analog
   scope: BASE
   theme: core
-  direction: uplink
   value: CbusNeutral
 
 - id: TEST_LIGHTS
@@ -42,7 +39,6 @@ channels:
   type: digital
   scope: BASE
   theme: light
-  direction: downlink
   value: low
 
 - id: TEST_COUPLED_FAIL
@@ -50,5 +46,4 @@ channels:
   type: digital
   scope: BASE
   theme: failsafe
-  direction: both_or
   value: fault

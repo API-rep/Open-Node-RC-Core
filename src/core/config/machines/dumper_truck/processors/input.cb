@@ -21,7 +21,7 @@ channels:
   type: digital
   theme: input
   scope: SYSTEM
-  direction: uplink
+  boardDirection: uplink
   value: low
   requires: [HAS_INPUT_PROC, HAS_IGNIT_KEY]
 
@@ -30,7 +30,7 @@ channels:
   type: digital
   theme: input
   scope: SYSTEM
-  direction: uplink
+  boardDirection: uplink
   value: low
   requires: [HAS_INPUT_PROC]
 
@@ -39,6 +39,6 @@ channels:
   type: digital
   theme: input
   scope: SYSTEM
-  direction: uplink
+  boardDirection: uplink
   value: low
   requires: [HAS_INPUT_PROC]

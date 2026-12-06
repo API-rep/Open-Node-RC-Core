@@ -12,7 +12,6 @@ channels:
   type: digital
   scope: BASE
   theme: light
-  direction: downlink
   value: low
 
 - id: TEST_FOG
@@ -20,5 +19,4 @@ channels:
   type: digital
   scope: BASE
   theme: light
-  direction: uplink
   value: low
