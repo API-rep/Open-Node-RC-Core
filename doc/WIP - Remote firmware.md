@@ -18,13 +18,13 @@ Décidé le 2026-11-01 : sans firmware de télécommande (config, init, entrées
 |---|---|---|
 | Catégorie du nœud | `IS_REMOTE`, un coupleur y est refusé | `links.node_category()` |
 | Type piloté | `-D MACHINE_TYPE_<TYPE>`, erreur sans lui ; `dumper_truck` pour l'instant | `generator._remote_view()` |
-| ComBus | la vue BASE du type **en miroir** : ce que la machine reçoit (`downlink`, `downlink_pt`), la télécommande l'émet (`uplink`) ; ce que la machine émet, elle le reçoit (`downlink`, un retour) ; `both`, `both_or` inchangés ; ni les SYSTEM ni les BOARD du type | `links.remote_channels()`, `_remote_view()` |
+| ComBus | les **entrées** du type (`BASE uplink`, sans `requires`) et **aucun miroir** du `BASE` du type, que la machine calcule (ComBus directions, 2026-12-06) ; ni les SYSTEM ni les BOARD du type | `links.remote_channels()` |
 | Contrat | le MD5 du lien, propre à ce lien (§3) ; chaque bout annonce son côté et attend l'autre | `links.compute_remote_link()`, `combus::peer::kRemoteLink` |
 | Table des machines pilotées | nom, ComBus, lien ; une entrée | `src/remotes/config/driven_machines.h` |
 | Lien | entre nœuds, sa propre table, sans appairage ; UART2, GPIO 17 et 16 | `kComDevMachine`, `kPortMachine` |
 | Boucle | réception, surveillance, émission | `src/remotes/com/remote_links.*`, `main.cpp` |
 | Env | `remotes` : filtre de sources explicite (protocole ComBus, accès, transport, journaux ; ni failsafe, ni batterie, ni runlevel), `INPUT_NONE` | `platformio.ini` |
-| Preuves | pytest `test_remote_view.py` ; carte `test_remote_link` : miroir vu du C++, lien STABLE et vivant sur le strap (la télécommande s'entend elle-même, ce qui ne prouve pas l'accord avec une vraie machine) | |
+| Preuves | pytest `test_remote_view.py` ; carte `test_remote_link` : les entrées vues du C++, lien STABLE et vivant sur le strap (la télécommande s'entend elle-même, ce qui ne prouve pas l'accord avec une vraie machine) | |
 
 ## 3. Contrat du lien (point bloquant résolu le 2026-11-02, link rework 3.6)
 
@@ -33,10 +33,10 @@ Décidé le 2026-11-01 : sans firmware de télécommande (config, init, entrées
 **La décision** : sur le lien télécommande ne circule que ce que la télécommande envoie. Le lien a sa table et son MD5 (`ComPeerLink`, `kRemoteLink`), et la télécommande ne compare plus le MD5 `BASE`.
 
 - `<type>.mtype` (dossier du type) déclare les coupleurs **supportés** (`couplers: socket, plug`). Ajouter un support est un changement cassant du type ; une instance (`HAS_COUPLER_*`) sans support est une erreur explicite.
-- Le contenu du lien : les entrées du type, plus les commandes relayées (`downlink_pt`) par les coupleurs supportés, identique avec ou sans la remorque. Ces commandes existent sur la machine sans le coupleur, inertes.
+- Le contenu du lien : les entrées du type, rien d'autre. Depuis le 2026-12-06, un coupleur ne relaie plus de commande de la télécommande : la machine calcule ce qu'elle envoie à la fiche (`nodeDirection: uplink`) à partir de ses entrées.
 - Jamais sur ce lien : ce qu'une fiche émet (`TILT`) et ce que la fiche du type reçoit.
 - Les channels de lien ont des **noms génériques** partagés entre coupleurs (`TRAILER_RAMP`, un seul channel, pas d'octet de plus) ; les channels locaux restent préfixés (`FRONT_COUPLER_CMD`).
-- Le builder refuse : un même nom en désaccord entre coupleurs (type, valeur, `zeroAt`), un channel envoyé par la télécommande et par une fiche, deux fiches sur le même channel.
+- Le builder refuse : un même nom en désaccord entre coupleurs (type, valeur, `zeroAt`), deux fiches sur le même channel.
 
 **Reste ouvert** :
 
@@ -48,7 +48,7 @@ Décidé le 2026-11-01 : sans firmware de télécommande (config, init, entrées
 
 - **Côté machine** : le lien « remote » (`kRemoteLink`, déjà généré) (un `ComDev` et un `ComDevMap` sur la carte de la Volvo), sans lequel aucun essai n'est possible. La PS4 reste active tant que ce n'est pas fait.
 - **Config et init de la télécommande** : carte, broches, `sys_init`, journaux, tableau de bord (la vue « links » s'y greffera : le lien vers la machine y apparaîtra comme les autres).
-- **Entrées physiques** (boutons, sticks) et leur mapping par type de machine. Le contrat bougera avec le [WIP Simulation chain](<WIP - Simulation chain.md>) : la télécommande enverra les sticks, la machine calculera les `*_BUS` ; précisé le 2026-11-24 ([sources de commandes](../src/core/system/input/README.md)) : les entrées sont des channels `BOARD` de la carte d'acquisition, `kRemoteLink` les porte et la vue de la télécommande devient leur miroir ; aujourd'hui, la vue BASE du `dumper_truck` compte 13 channels, tous `downlink_pt`.
+- **Entrées physiques** (boutons, sticks) et leur mapping par type de machine. Le contrat bougera avec le [WIP Simulation chain](<WIP - Simulation chain.md>) : la télécommande enverra les sticks, la machine calculera les `*_BUS` ; précisé le 2026-11-24 ([sources de commandes](../src/core/system/input/README.md)) : les entrées sont des channels `BOARD` de la carte d'acquisition, `kRemoteLink` les porte et la télécommande a ces entrées pour seuls channels, sans miroir du `BASE` (fait, ComBus directions).
 - **Plusieurs machines pilotées** (repris du link rework §2.7) :
   - un espace de noms par type accepté, généré pour l'env télécommande (les mêmes noms existent dans plusieurs types) ;
   - choix à l'exécution par la table des machines pilotées ; la variable d'exécution est l'indice de la machine active ;

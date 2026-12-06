@@ -1,6 +1,15 @@
 # Channel Directions
 
-A channel is written by one board and read by others. Its `direction` says which, seen from the board that declares it: does this board produce the value, receive it, or share it? The links then carry each channel only the way its direction allows.
+A channel is written by one board and read by others. Its direction says which, seen from the board that declares it: does this board produce the value, receive it, or share it? The links then carry each channel only the way its direction allows.
+
+A channel writes the direction that fits its scope, and no other:
+
+| Channel | Field | Seen from | Says |
+|---|---|---|---|
+| `SYSTEM` | `boardDirection` | the board that declares it | which board produces it, between the boards of the node |
+| a channel of a coupler (`BASE`) | `nodeDirection` | the socket, the machine that carries | what the coupler carries between two nodes |
+| `BASE` of a machine type | none | | the whole `BASE` is broadcast in the node |
+| `BOARD` | none | | the channel never leaves its board |
 
 ## The Idea
 
@@ -22,13 +31,14 @@ So a received frame can only change the channels that the other end is allowed t
 | exchanges it both ways | `both` |
 | keeps it to itself | `none` |
 | shares an alarm that every board may raise | `both_or` |
-| receives it and passes it on to the other boards of its node (`BASE` only) | `downlink_pt` |
 
 `both_or` is for an alarm that belongs to the whole node, such as the [failsafe](../failsafe/failsafe_module.md#shared-across-the-node): any board may raise it, and it stays raised as long as one board raises it.
 
 `uplink_or` and `downlink_or` are accepted too, but only `both_or` is merged. Every `*_or` direction is for a digital channel.
 
-## One Producer per Channel
+## Inside the Node: `boardDirection`
+
+A `SYSTEM` channel is declared once, on the board that produces it, with `boardDirection: uplink`. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
 
 A channel has a single producer. The builder checks that the directions declared by the boards are consistent:
 
@@ -36,19 +46,21 @@ A channel has a single producer. The builder checks that the directions declared
 - `both` cannot be mixed with `uplink` or `downlink` on the same channel;
 - a channel received but produced by nobody is a dead channel: the build warns.
 
-The layer of the channel decides where the direction applies:
+## The `BASE`: Broadcast From the Main Board
 
-- **`BASE`**: the direction is that of the link between nodes. Inside the node, a `BASE` channel does not travel, unless it is relayed.
-- **`SYSTEM`**: declared once, on the board that produces it. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
-- **`BOARD`**: always `none`.
+The `BASE` of a machine type is the profile of the machine. It writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The remote and the couplers belong to the main board, so a build refuses `HAS_REMOTE`, `HAS_REMOTE_*` or `HAS_COUPLER_*` on any other board. A board alone is the main board of its node.
 
-A coupler is shared by two machines, so its `.cb` is written once, from the socket side, the machine that carries. The builder gives the plug side the opposite directions.
+One exception: a `both_or` channel of a coupler stays shared by OR between all the boards of the node, in both ways.
 
-## Relaying: `downlink_pt`
+## Between Nodes: `nodeDirection`
 
-A `BASE` channel arrives on the board connected to the other node, for example the board that receives the remote. When the other boards of the node need it too, it is declared `downlink_pt`: the connected board receives it, then passes it on to them.
+What leaves the node goes through a coupler. A coupler is shared by two machines, so its `.cb` is written once, from the socket side, the machine that carries, and the builder gives the plug side the opposite directions:
 
-A relayed value has a single source, so `both_pt` does not exist. And a `SYSTEM` channel is already shared by the whole node: the relay is for `BASE` only.
+- `uplink`: the machine computes the value and sends it to the plug (the brake of a trailer);
+- `downlink`: the machine receives it from the plug (the tilt of a bucket);
+- `both_or`: a fault shared by the whole convoy.
+
+Only the channels of the coupler travel on the link, through its table. The remote does not relay commands for a coupler: it sends the inputs of the machine, and the machine computes what it sends to the plug.
 
 ## Going Further
 

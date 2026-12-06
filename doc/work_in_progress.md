@@ -7,9 +7,9 @@ Start with the master: it gives the work site in progress, the order of the next
 A closed work site leaves a frozen archive in [archives/](archives/), in French: what it delivered, what it decided, what it left aside and where that is taken up. It is never updated afterwards.
 
 * [ComBus link rework](<archives/2026-12 - ComBus link rework.md>) — closed on 2026-12-05
+* [ComBus directions](<archives/2026-12 - ComBus directions.md>) — closed on 2026-12-06
 
 * [Master](<WIP - Master.md>) — entry point of the work sites
-* [ComBus directions](<WIP - ComBus directions.md>) — `nodeDirection` in the couplers, `boardDirection` on `SYSTEM`, the `BASE` broadcast from the main board to the extensions
 * [ComBus processors](<WIP - ComBus processors.md>) — the norm of the common channels and of the processors: processing flag per theme, packages, redefinition core → machine type → machine
 * [Simulation chain](<WIP - Simulation chain.md>) — putting the machine processing chain in order: type contract, default mapping, overwrite by the machine, safe at neutral
 * [Light rework](<WIP - Light rework.md>) — state of the light module and the rules decided for it

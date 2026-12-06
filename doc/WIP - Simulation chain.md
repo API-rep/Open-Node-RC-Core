@@ -51,7 +51,7 @@ Les `*_BUS` restent `BASE` (sorties du contrat du type), mais ne passent pas sur
 - **Pour** : télécommande sans état (rien à stocker, pas de simulation) ; reprise par une autre télécommande sans conflit, l'état vit en un seul endroit (la machine) ; « neutre = aucune action » tombe juste (stick centré, bouton relâché).
 - **Écarté** : transférer l'état au handshake et laisser la télécommande le gérer (deux propriétaires d'un même état, resynchronisation à chaque reprise).
 - **À préciser** :
-  - « pas sur le fil » veut dire pas sur le fil **de la télécommande** : un `*_BUS` peut encore aller du véhicule vers un attachement (`_pt`, modèle en étoile) ;
+  - « pas sur le fil » veut dire pas sur le fil **de la télécommande** : un `*_BUS` peut encore aller du véhicule vers un attachement (`nodeDirection: uplink` du coupler, vu de la prise) ;
   - un retour d'information vers la télécommande (afficher le rapport) serait en lecture seule ;
   - comment le builder sait que le lien télécommande–machine ne porte que les entrées : rejoint le chantier 4 (télécommande comme nœud, ESP-NOW).
 - Conséquence : les entrées deviennent des channels du contrat transportables (aujourd'hui `inputs/input.cb` les déclare `SYSTEM none`, sauf `KEY_BTN`, `DIRECT_DRIVE_BTN`, `CRUISE_TOGGLE_BTN` passés `BASE downlink` le 2026-10-25).
@@ -65,7 +65,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 - les entrées (`*_STICK`, `*_BTN`, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris) **ne deviennent pas des channels transportables** : ce sont des channels `BOARD` du type, sous `requires: [HAS_REMOTE]`, présents sur la carte d'acquisition seule ;
 - chaque source (télécommande du projet, manette PS4, récepteur SBUS...) est un module de cette carte, dont le mappeur écrit les entrées ; la télécommande du projet aussi : son lien les porte dans sa table (`kRemoteLink`), sans écrire le bus lui-même ;
 - les chaînes d'entrée tournent sur la carte d'acquisition ; la recopie `*_STICK` → `*_BUS` est la chaîne par défaut du §1 ;
-- les `*_BUS` restent `BASE downlink_pt` : la carte d'acquisition est la carte reliée, elle les calcule et les redistribue dans le nœud ;
+- les `*_BUS` restent `BASE`, sans direction (depuis le 2026-12-06, ComBus directions) : la carte mère les calcule et les diffuse aux extensions ;
 - plus aucun lien n'écrit les `*_BUS` : le conflit des deux sources (§4.4, point 7) disparaît.
 
 ## 4. État des lieux (relevé du 2026-10-29, Volvo A60H)
@@ -102,7 +102,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 1. **Tout est écrit dans la machine** (`volvo_A60H_bruder/`) : aucun défaut au niveau du type ou du core ; une seconde machine du même type recopierait tout.
 2. **Des chaînes réécrivent leur propre entrée** (`STEERING_BUS`, `DUMP_BUS`, et `BRAKE_BUS` dans la chaîne `throttle`). C'était une **convention voulue** (précision du propriétaire, 2026-10-29) : le channel d'entrée fait office de valeur brute et il est réécrit de traitement en traitement jusqu'à la sortie. L'idée tient pour une chaîne seule, mais devient bancale dès qu'une autre chaîne lit la même valeur (laquelle lit-elle : brute ou traitée ?), et quand la source n'écrit pas à chaque cycle (la sortie traitée est relue comme brute au cycle suivant : audit S0, `doc/WIP - ComBus processors.md` §2.6, frein à environ 25 % au neutre). Avec le principe du §1, l'entrée (stick, gâchette) et la sortie `BASE` deviennent deux channels distincts.
 3. **Entrée et simulation mêlées** : les passages directs stick → `*_BUS` sont dans les chaînes d'entrée, la simulation des mêmes sorties dans les chaînes `sim`, sans notion de « défaut remplacé ».
-4. **Les états calculés** (`SUBGEAR_BUS`, `GEAR_BUS`) déclarés `BASE downlink_pt`, comme des commandes reçues.
+4. **Les états calculés** (`SUBGEAR_BUS`, `GEAR_BUS`) déclarés `BASE`, comme des commandes reçues (ils n'ont plus de direction : le `BASE` est diffusé de la carte mère).
 5. **Boutons de deux natures** : `KEY_BTN`, `DIRECT_DRIVE_BTN`, `CRUISE_TOGGLE_BTN` en `BASE downlink`, les autres (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) en `SYSTEM none` (question ouverte, processors §4).
 6. **Les chaînes ne sont pas sûres au neutre** : la liste vivante de S3-3 (frein, rapports, régime, runlevel).
 7. **Deux sources sur `STEERING_BUS` et `DUMP_BUS`** (relevé le 2026-11-23, avec les sources de commandes) : ils sont sur le lien télécommande (`kRemoteLink`), et les recopies INPUT (`steering`, `dump`, sans processor) les réécrivent à chaque tour depuis `*_STICK`. Avec une vraie télécommande, la valeur reçue serait écrasée par un stick resté au neutre. **Réglé par le modèle du 2026-11-24** (§3.1) : la télécommande n'écrit plus les `*_BUS`.
