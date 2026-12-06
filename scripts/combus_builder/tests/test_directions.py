@@ -204,10 +204,11 @@ def test_generated_arrays_of_a_main_board_and_of_an_extension(tmp_path):
     main, ext = tmp_path / "main", tmp_path / "ext"
     generate(chs, _ctx("IS_MAINBOARD"), main, node_mode=True)
     generate(chs, _ctx(), ext, node_mode=True)
-    assert ".betweenNodes = Direction::None, .betweenBoards = Direction::Uplink" in _flow_line(main, "THROTTLE")
-    assert ".betweenNodes = Direction::None, .betweenBoards = Direction::Downlink" in _flow_line(ext, "THROTTLE")
-    assert ".betweenNodes = Direction::None, .betweenBoards = Direction::Uplink" in _flow_line(main, "RUNLEVEL_X")
-    assert ".betweenNodes = Direction::None, .betweenBoards = Direction::None" in _flow_line(ext, "LOCAL_X")
+    assert ".flow = { .betweenBoards = Direction::Uplink }" in _flow_line(main, "THROTTLE")
+    assert ".flow = { .betweenBoards = Direction::Downlink }" in _flow_line(ext, "THROTTLE")
+    assert ".flow = { .betweenBoards = Direction::Uplink }" in _flow_line(main, "RUNLEVEL_X")
+    assert ".flow = { .betweenBoards = Direction::None }" in _flow_line(ext, "LOCAL_X")
+    assert "betweenNodes" not in (main / "combus.cpp").read_text(encoding="utf-8")
 
 
 def test_a_single_board_env_is_the_main_board_of_its_node(tmp_path):

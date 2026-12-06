@@ -104,22 +104,19 @@ enum class Direction : uint8_t {
 // =============================================================================
 
 /**
- * @brief Which way a channel travels, on each kind of link.
+ * @brief Which way a channel travels on a link between the boards of this node.
  *
- * @details A channel crosses two kinds of links, and its direction is not the same on
- *   both:
- *   - betweenNodes: on a link to another node (remote, trailer).  This is the
- *     direction written in the .cb;
- *   - betweenBoards: on a link between the boards of this node, computed by the
- *     builder for this board.  A BASE command enters the node through the board linked
- *     to the other node, which passes it on (Uplink); the other boards receive it
- *     (Downlink).  For a SYSTEM channel: the direction declared for the node.
+ * @details Computed by the builder for this board.  The whole BASE is broadcast from the
+ *   main board (Uplink) to the extensions (Downlink); a BASE `both_or` channel of a coupler
+ *   is shared by OR between all the boards (Both).  For a SYSTEM channel: the
+ *   `boardDirection` declared, seen from this board.
  *
- *   A channel that this board produces is therefore never overwritten by a frame.
+ *   A channel that this board produces is therefore never overwritten by a frame.  A link
+ *   between nodes has no direction here: it goes through the table of its coupler
+ *   (ComPeerLink), which says for each position whether this node receives it.
  */
 
 struct ChanFlow {
-	Direction betweenNodes  = Direction::None;   ///< on a link to another node (the .cb direction)
 	Direction betweenBoards = Direction::None;   ///< on a link between boards (computed for this board)
 };
 
@@ -141,7 +138,7 @@ struct BothOrMerge {
 };
 
 	// The sub-structures have no padding inside.
-static_assert(sizeof(ChanFlow)    == 2u * sizeof(Direction), "ChanFlow must hold two Direction, no padding");
+static_assert(sizeof(ChanFlow)    == sizeof(Direction),      "ChanFlow must hold one Direction, no padding");
 static_assert(sizeof(BothOrMerge) == 4u * sizeof(bool),      "BothOrMerge must hold four bool, no padding");
 
 
@@ -163,7 +160,7 @@ struct AnalogComBus {
 	const char* infoName;                           ///< short description, for debugging and dashboards
 	uint16_t    value;                              ///< raw value (0-65535)
 	ChanLayer   layer         = ChanLayer::BOARD;   ///< who may write it
-	ChanFlow    flow          = {};                 ///< which way it travels, on each kind of link
+	ChanFlow    flow          = {};                 ///< which way it travels, on a link between boards
 	bool        zeroAtNeutral = false;              ///< logical zero at CbusNeutral, else at 0
 	uint16_t    safe          = 0x7FFFu;            ///< safe value, declared in the .cb (default CbusNeutral, checked in combus_link_supervisor.cpp)
 };
@@ -187,15 +184,16 @@ struct DigitalComBus {
 	const char* infoName;                     ///< short description, for debugging and dashboards
 	bool        value;                        ///< current state
 	ChanLayer   layer  = ChanLayer::BOARD;    ///< who may write it
-	ChanFlow    flow   = {};                  ///< which way it travels, on each kind of link
+	ChanFlow    flow   = {};                  ///< which way it travels, on a link between boards
 	BothOrMerge bothOr = {};                  ///< OR merge, used when bothOr.enabled
 	bool        safe   = false;               ///< safe value, declared in the .cb
 };
 
-	// safe adds 4 bytes to a digital channel (no padding was left).  Short of RAM one
-	// day: move the constant fields (infoName, layer, flow, safe) to a sub-structure in flash.
+	// A digital channel takes 12 bytes on the ESP32 (32-bit pointer): the flow holds one direction.
+	// Short of RAM one day: move the constant fields (infoName, layer, flow, safe) to a
+	// sub-structure in flash.
 #if UINTPTR_MAX == 0xFFFFFFFFu
-static_assert(sizeof(DigitalComBus) == 16u, "DigitalComBus must stay 16 bytes on a 32-bit target");
+static_assert(sizeof(DigitalComBus) == 12u, "DigitalComBus must stay 12 bytes on a 32-bit target");
 #endif
 
 

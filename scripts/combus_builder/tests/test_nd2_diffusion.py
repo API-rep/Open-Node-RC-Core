@@ -1192,10 +1192,9 @@ channels:
             f"BAT_LOW should be in soundboard's full view, got {all_ids}"
         )
         bat_low_vc = next(vc for vc in sel.full.channels if vc.ch.id == "BAT_LOW")
-        # direction_bits: 0=none, 1=uplink, 2=downlink, 3=both
-        assert bat_low_vc.direction_bits == 2, (
-            f"BAT_LOW direction_bits should be 2 (downlink, mirrored from mainboard's uplink), "
-            f"got {bat_low_vc.direction_bits}"
+        assert bat_low_vc.ch.direction == frozenset({"downlink"}), (
+            f"BAT_LOW should be downlink (mirrored from mainboard's uplink), "
+            f"got {sorted(bat_low_vc.ch.direction)}"
         )
         print(f"  OK   BAT_LOW present in soundboard, direction=downlink")
 

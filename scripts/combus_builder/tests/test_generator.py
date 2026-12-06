@@ -197,15 +197,16 @@ def test_generated_header_includes_combus_defs():
 # =============================================================================
 
 def test_direction_field_in_combus_defs():
-    """AnalogComBus and DigitalComBus carry a ChanFlow: one direction per kind of link."""
+    """AnalogComBus and DigitalComBus carry a ChanFlow: the direction between the boards."""
     h = (REPO_ROOT / "src" / "core" / "system" / "combus" / "combus_defs.h").read_text(encoding="utf-8")
     assert "struct ChanFlow" in h
-    assert "Direction betweenNodes" in h and "Direction betweenBoards" in h
+    assert "Direction betweenBoards" in h
+    assert "betweenNodes" not in h          # a link between nodes goes through the table of its coupler
     assert h.count("ChanFlow    flow") == 2
 
 
 def test_generated_initializers_have_direction_field():
-    """Each generated entry must include `.betweenNodes = Direction::X`."""
+    """Each generated entry must include `.betweenBoards = Direction::X`, and no `.betweenNodes`."""
     chs = _canon_from_yamls({"channels": [
         _ch("UP",   direction="uplink"),
         _ch("DOWN", direction="downlink"),
@@ -218,6 +219,7 @@ def test_generated_initializers_have_direction_field():
     assert ".betweenBoards = Direction::Downlink" in out
     assert ".betweenBoards = Direction::Both" in out
     assert ".betweenBoards = Direction::None" in out
+    assert "betweenNodes" not in out
 
 
 def test_generated_init_order_infoName_value_layer_direction():
@@ -612,27 +614,6 @@ def test_select_views_same_id_in_both_views():
 
 
 # =============================================================================
-# Direction bits in ViewChannel
-# =============================================================================
-
-def test_view_channel_direction_bits():
-    chs = _canon_from_yamls({
-        "channels": [
-            _ch("UP", direction="uplink"),
-            _ch("DOWN", direction="downlink"),
-            _ch("BOTH", direction="both"),
-            _ch("NONE", direction="none"),
-        ]
-    })
-    full = _select_view(chs, "combus", {"BASE", "SYSTEM", "BOARD"})
-    by_id = {vc.ch.id: vc for vc in full.channels}
-    assert by_id["UP"].direction_bits == 1
-    assert by_id["DOWN"].direction_bits == 2
-    assert by_id["BOTH"].direction_bits == 3
-    assert by_id["NONE"].direction_bits == 0
-
-
-# =============================================================================
 # C++ rendering
 # =============================================================================
 
@@ -657,7 +638,6 @@ def _build_view_with_channels(channels: list[ChannelDefinition]) -> View:
         view_channels.append(ViewChannel(
             numeric_id=idx,
             ch=ch,
-            direction_bits=Direction.from_frozenset(ch.direction),
         ))
         if ch.scope == "BASE":
             wire_end_analog += 1
@@ -665,7 +645,6 @@ def _build_view_with_channels(channels: list[ChannelDefinition]) -> View:
         view_channels.append(ViewChannel(
             numeric_id=idx,
             ch=ch,
-            direction_bits=Direction.from_frozenset(ch.direction),
         ))
         if ch.scope == "BASE":
             wire_end_digital += 1
@@ -1148,7 +1127,7 @@ int main() {
     static_assert(static_cast<int>(DigitalComBusID::D1) == 0, "D1");
     static_assert(static_cast<int>(AnalogComBusID::CH_COUNT) > 0, "count");
     // Read both directions of the flow to ensure they are publicly accessible.
-    Direction d = comBus.analogBus[0].flow.betweenNodes;
+    Direction d = comBus.analogBus[0].flow.betweenBoards;
     Direction e = comBus.analogBus[0].flow.betweenBoards;
     (void)d;
     (void)e;

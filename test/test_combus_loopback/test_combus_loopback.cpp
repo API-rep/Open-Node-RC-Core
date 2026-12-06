@@ -82,12 +82,10 @@
  *     a shorter frame is accepted.
  *
  *   Group Q — receive filter by direction:
- *     A received frame only writes a channel whose direction for the link
- *     includes Downlink: `flow.betweenNodes` on an inter-node link (BASE
- *     identity), `flow.betweenBoards` on an intra-node link.  The builder writes
- *     both in the
- *     generated arrays (BASE `downlink_pt`: Downlink in the node for a board
- *     not connected to another node).
+ *     A frame of a link between boards only writes a channel whose
+ *     `flow.betweenBoards` includes Downlink.  The builder writes it in the
+ *     generated arrays (the whole BASE: Downlink on an extension, Uplink on the
+ *     main board).  A link between nodes goes through its table instead.
  *
  *   Group C — view identity:
  *     Validates that the 3 view-specific enums (AnalogComBusID,
@@ -459,9 +457,8 @@ static void resetRxTarget(void) {
     rxTargetBus.analogBusMaxVal = txComBus.analogBusMaxVal;
 
         // The target stands for an extension board: it receives the BASE the main board broadcasts, and
-        // the generated board is the main board, which sends it.  betweenNodes is read by the path of a
-        // link between nodes without a table, which these tests still use.
-    rxTargetAnalog[kThrottleIdx].flow = { Direction::Downlink, Direction::Downlink };
+        // the generated board is the main board, which sends it.
+    rxTargetAnalog[kThrottleIdx].flow = { Direction::Downlink };
 }
 
 /** Send one SYSTEM-prefix frame and let an RX link of layer `rxLayer` apply it onto rxTargetBus. */
@@ -471,7 +468,6 @@ static void sendAndApply(ChanLayer rxLayer) {
         // Group H tests the write identity, not the direction: RUNLEVEL is
         // uplink on this test board (HAS_RUNLEVEL_MANAGER), so make it a
         // received channel here (direction filter, Group Q).
-    rxTargetAnalog[kRunLevelIdx].flow.betweenNodes     = Direction::Downlink;
     rxTargetAnalog[kRunLevelIdx].flow.betweenBoards = Direction::Downlink;
 
     combus_tx_init(kLinkIdx, s_port, kCfg, 50u, ChanLayer::SYSTEM);
@@ -2370,52 +2366,30 @@ static void applyThrottleFrame(uint16_t value, ChanLayer caller) {
     combus_frame_apply(kCfg, &rxTargetBus, &rxFrame, caller);
 }
 
-/** Set the two directions of THROTTLE_BUS on the receiving board, its value at 0. */
-static void throttleOnTarget(Direction direction, Direction nodeDirection) {
+/** Set the direction between boards of THROTTLE_BUS on the receiving board, its value at 0. */
+static void throttleOnTarget(Direction direction) {
     resetRxTarget();
-    rxTargetAnalog[kThrottleIdx].flow.betweenNodes     = direction;
-    rxTargetAnalog[kThrottleIdx].flow.betweenBoards = nodeDirection;
+    rxTargetAnalog[kThrottleIdx].flow.betweenBoards = direction;
 }
 
-/** Row 5: inter-node link, the remote sends THROTTLE_BUS (downlink for the node): applied. */
-static void test_filter_inter_node_downlink_is_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Uplink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(777u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Inter-node link, a channel the node does not receive (none): not applied. */
-static void test_filter_inter_node_none_is_not_applied(void) {
-    throttleOnTarget(Direction::None, Direction::Downlink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Inter-node link, a channel the node sends (uplink): its peer never overwrites it. */
-static void test_filter_inter_node_uplink_is_not_applied(void) {
-    throttleOnTarget(Direction::Uplink, Direction::Downlink);
-    applyThrottleFrame(777u, ChanLayer::BASE);
-    TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
-}
-
-/** Row 1: intra-node link, a board not connected receives a downlink_pt channel: applied. */
+/** Row 1: link between boards, an extension receives a BASE channel the main board broadcasts: applied. */
 static void test_filter_intra_node_downlink_is_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Downlink);
+    throttleOnTarget(Direction::Downlink);
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(555u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** Rows 2 and 4: intra-node link, the connected board (node uplink) keeps its own value. */
+/** Rows 2 and 4: link between boards, the main board (uplink) keeps its own value. */
 static void test_filter_intra_node_uplink_is_not_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::Uplink);
+    throttleOnTarget(Direction::Uplink);
     rxTargetBus.analogBus[kThrottleIdx].value = 123u;               // its own value (from the PS4)
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(123u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** Rows 6 and 8: intra-node link, a channel that does not circulate in the node (none): not applied. */
+/** Rows 6 and 8: link between boards, a channel that does not circulate in the node (none): not applied. */
 static void test_filter_intra_node_none_is_not_applied(void) {
-    throttleOnTarget(Direction::Downlink, Direction::None);
+    throttleOnTarget(Direction::None);
     applyThrottleFrame(555u, ChanLayer::SYSTEM);
     TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
@@ -2424,8 +2398,6 @@ static void test_filter_intra_node_none_is_not_applied(void) {
 static void test_filter_generated_directions(void) {
     TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenBoards == Direction::Uplink);
     TEST_ASSERT_TRUE(AnalogComBusArray[kRunLevelIdx].flow.betweenBoards == Direction::Uplink);
-    TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenNodes == Direction::None);   // a link between nodes goes through its table
-    TEST_ASSERT_TRUE(AnalogComBusArray[kRunLevelIdx].flow.betweenNodes == Direction::None);
 }
 
 
@@ -2776,9 +2748,6 @@ void setup() {
     RUN_TEST(test_inter_node_link_refuses_more_digitals_than_base);
 
     // --- Group Q: receive filter by direction ---
-    RUN_TEST(test_filter_inter_node_downlink_is_applied);
-    RUN_TEST(test_filter_inter_node_none_is_not_applied);
-    RUN_TEST(test_filter_inter_node_uplink_is_not_applied);
     RUN_TEST(test_filter_intra_node_downlink_is_applied);
     RUN_TEST(test_filter_intra_node_uplink_is_not_applied);
     RUN_TEST(test_filter_intra_node_none_is_not_applied);

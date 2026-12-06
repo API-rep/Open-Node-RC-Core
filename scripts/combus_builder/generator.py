@@ -147,12 +147,10 @@ class ViewChannel:
 
     numeric_id: sequential [0..CH_COUNT) within the view.
     ch:         the original channel definition (canon/channels.py).
-    direction_bits: 0/1/2/3 from Direction.from_frozenset.
     """
 
     numeric_id: int
     ch: ChannelDefinition
-    direction_bits: int
 
 
 @dataclass(frozen=True)
@@ -353,7 +351,6 @@ def _select_view(
         view_channels.append(ViewChannel(
             numeric_id=analog_idx,
             ch=ch,
-            direction_bits=Direction.from_frozenset(ch.effective_direction),
         ))
         if ch.scope == "BASE":
             wire_end_analog += 1
@@ -362,7 +359,6 @@ def _select_view(
         view_channels.append(ViewChannel(
             numeric_id=digital_idx,
             ch=ch,
-            direction_bits=Direction.from_frozenset(ch.effective_direction),
         ))
         if ch.scope == "BASE":
             wire_end_digital += 1
@@ -810,7 +806,7 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str =
     Output format (matches runtime AnalogComBus/DigitalComBus struct):
 
         { .infoName = "...", .value = ..., .layer = ChanLayer::X,
-          .flow = { .betweenNodes = Direction::Y, .betweenBoards = Direction::Z },
+          .flow = { .betweenBoards = Direction::Z },
           .bothOr = { .enabled = false }, .safe = ... },
 
     The `.value` field is rendered from the canonical channel value
@@ -822,11 +818,9 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str =
     lost link gives back to the channel.
 
     The `.layer` field comes from the channel's scope (BASE/SYSTEM/BOARD).
-    The `.flow` field (ChanFlow) holds the two directions: `.betweenNodes`
-    (always None: a link between nodes goes through the table of its coupler,
-    and the field is removed with the link without a table) and `.betweenBoards`
-    (the direction inside the node, between_boards(), used on a link between
-    boards).
+    The `.flow` field (ChanFlow) holds `.betweenBoards`: the direction inside the
+    node, between_boards(), used on a link between boards.  A link between nodes
+    goes through the table of its coupler and needs no direction here.
 
     The `.bothOr` field (a BothOrMerge) is ONLY emitted for digital
     channels.  Its `.enabled` is `true` iff the channel's `direction_or` is
@@ -837,7 +831,6 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str =
     """
     escaped_info = _escape_cpp_string(vc.ch.info_name)
     layer = _SCOPE_TO_CHANLAYER[vc.ch.scope]
-    dir_name = Direction.to_cpp_enum_name(Direction.NONE)   # betweenNodes: removed with the link without a table
     node_dir_name = Direction.to_cpp_enum_name(Direction.from_frozenset(between_boards(vc.ch, role)))
     value_literal = _render_value(vc.ch, type_)
     if type_ == "digital":
@@ -850,7 +843,7 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str =
             f"    {{ .infoName = \"{escaped_info}\", "
             f".value = {value_literal}, "
             f".layer = {layer}, "
-            f".flow = {{ .betweenNodes = {dir_name}, .betweenBoards = {node_dir_name} }}, "
+            f".flow = {{ .betweenBoards = {node_dir_name} }}, "
             f".bothOr = {{ .enabled = {both_or_lit} }}, "
             f".safe = {value_literal} }}, // {vc.ch.id}"
         )
@@ -864,7 +857,7 @@ def _emit_channel_init(body: list[str], vc: ViewChannel, type_: str, role: str =
             f"    {{ .infoName = \"{escaped_info}\", "
             f".value = {value_literal}, "
             f".layer = {layer}, "
-            f".flow = {{ .betweenNodes = {dir_name}, .betweenBoards = {node_dir_name} }}{zero_at}, "
+            f".flow = {{ .betweenBoards = {node_dir_name} }}{zero_at}, "
             f".safe = {value_literal} }}, // {vc.ch.id}"
         )
 

@@ -71,32 +71,28 @@ static bool lostAfterGrace( uint8_t linkIdx )
 
 
 /**
- * @brief Safe values of a link without a table. Takes back what this board receives on such a link.
+ * @brief Safe values of a link between boards. Takes back what this board receives on it.
  *
- * @details Without a table, a frame writes each channel whose direction on this kind of
- *   link includes Downlink (combus_frame_apply()): between boards, the direction inside
- *   the node; to another node, the direction between nodes.  The same channels get back
+ * @details A link between boards has no table: a frame writes each channel whose direction
+ *   between boards includes Downlink (combus_frame_apply()).  The same channels get back
  *   their declared safe value, with the identity of the link.  A both_or channel is left
  *   out: a frame never writes it.  A direction says that this board receives a channel,
- *   not from which link: on a board with several links of the same scope, the other links
- *   still alive then apply their last frame again, at once, through their table if they
- *   have one, so that only what the lost link brought keeps its safe value.
+ *   not from which link: on a board with several links between boards, the other links
+ *   still alive then apply their last frame again, at once, so that only what the lost
+ *   link brought keeps its safe value.  A link between nodes always has its table and is
+ *   taken back through it.
  *
  * @param lostIdx  Index of the link lost.
- * @param scope    Scope of the link lost.
  * @param bus      ComBus written.
  */
 
-static void takeBackReceived( uint8_t lostIdx, LinkScope scope, ComBus& bus )
+static void takeBackReceived( uint8_t lostIdx, ComBus& bus )
 {
-	const bool      interNode = (scope == LinkScope::INTER_NODE);
-	const ChanLayer caller    = interNode ? ChanLayer::BASE : ChanLayer::SYSTEM;
+	const ChanLayer caller = ChanLayer::SYSTEM;
 
-		// Direction of a channel on this kind of link
-	auto receives = [interNode]( const ChanFlow& flow ) {
-		const Direction d = interNode ? flow.betweenNodes : flow.betweenBoards;
-
-		return (static_cast<uint8_t>(d) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
+		// Direction of a channel between the boards
+	auto receives = []( const ChanFlow& flow ) {
+		return (static_cast<uint8_t>(flow.betweenBoards) & static_cast<uint8_t>(Direction::Downlink)) != 0u;
 	};
 
 		// Each analog channel this board receives
@@ -117,7 +113,7 @@ static void takeBackReceived( uint8_t lostIdx, LinkScope scope, ComBus& bus )
 	for (uint8_t j = 0u; j < s_watchedCount; ++j) {
 		const ComLinkRuntime& other = s_watched[j];
 
-		if (j == lostIdx || !other.watch.receives || other.dev->scope != scope || other.dev->source) { continue; }
+		if (j == lostIdx || !other.watch.receives || other.dev->scope != LinkScope::INTRA_NODE || other.dev->source) { continue; }
 		if (combus_link_state(j) != ComLinkState::ALIVE) { continue; }
 
 		combus_rx_apply_snapshot(j, bus, caller);
@@ -220,9 +216,9 @@ void combus_link_supervisor_update( ComBus& bus )
 		const bool alive = (combus_link_state(i) == ComLinkState::ALIVE);
 
 		if (!alive && !rt.dev->source && combus_rx_take_applied(i)) {
-				// Through its table, or the channels it brings without one
-			if (rt.dev->peer) { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
-			else              { takeBackReceived(i, rt.dev->scope, bus); }
+				// Through its table (a link between nodes always has one), or the channels a link between boards brings
+			if (rt.dev->peer)                                      { combus_link_take_back_safe_values(*rt.dev->peer, bus); }
+			else if (rt.dev->scope == LinkScope::INTRA_NODE)       { takeBackReceived(i, bus); }
 
 			sys_log_warn("[COMBUS_LINKS] link '%s': received channels back to their safe value\n",
 			             rt.dev->name ? rt.dev->name : "?");

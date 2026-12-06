@@ -86,7 +86,7 @@ def _canon_from_yamls(*raws: dict) -> list:
 def _view_with(channels: list, name: str = "combus_system") -> View:
     """Build a View from a list of ChannelDefinitions."""
     vcs = [
-        ViewChannel(numeric_id=i, ch=ch, direction_bits=0)
+        ViewChannel(numeric_id=i, ch=ch)
         for i, ch in enumerate(channels)
     ]
     return View(
@@ -345,7 +345,7 @@ def _emit_for_token(tok: str, ctype: str = "digital") -> str:
     from combus_builder.generator import _emit_channel_init
     raw = _make_channel(direction=tok, ctype=ctype)
     ch = validate_channel(Path("test.cb"), raw, 0)
-    vc = ViewChannel(numeric_id=0, ch=ch, direction_bits=Direction.from_frozenset(ch.effective_direction))
+    vc = ViewChannel(numeric_id=0, ch=ch)
     body: list[str] = []
     _emit_channel_init(body, vc, ctype)
     return body[0]
