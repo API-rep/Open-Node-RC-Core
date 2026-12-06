@@ -52,6 +52,8 @@ The `BASE` of a machine type is the profile of the machine. It writes no directi
 
 One exception: a `both_or` channel of a coupler stays shared by OR between all the boards of the node, in both ways.
 
+The main board also broadcasts what a coupler brings. The extensions take the couplers of the main board when the node is generated: they have the same channels (the tilt of a bucket received from the plug, the brake sent to the trailer), so that every board of the node has the same contract. Only the main board has the link of the coupler, its local channels and its chain.
+
 ## Between Nodes: `nodeDirection`
 
 What leaves the node goes through a coupler. A coupler is shared by two machines, so its `.cb` is written once, from the socket side, the machine that carries, and the builder gives the plug side the opposite directions:

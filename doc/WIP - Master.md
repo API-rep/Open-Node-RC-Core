@@ -17,6 +17,39 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 - **Doc** : relecture et mise à jour par la session doc, en parallèle du chantier suivant (la liste de ce qui a changé et de ce qui est à revoir lui a été donnée le 2026-12-05).
 
+## 1 bis. Tableau d'avancement des reworks
+
+Pour reprendre les tests à un moment donné : `git switch --detach <tag de test>` (ou `git switch <branche>` tant que le rework n'est pas mergé), puis la procédure sous le tableau. À mettre à jour à chaque étape validée et à chaque merge.
+
+**Règle** : une branche de rework n'existe que tant qu'elle n'est pas mergée ; merge fait, la branche est supprimée et le point de test est un **tag annoté** `test/<rework>-<date>` (`git tag -l "test/*"` les liste). Un défaut trouvé aux tests se corrige par un petit commit sur `main`, et un nouveau tag marque le retest.
+
+- **Statut** : à faire / en cours / effectué.
+- **Debug** : `non` (rien d'essayé), `interne` (essais de Claude : pytest, mutants, monkey, suites Unity, banc à deux cartes), `externe` (revue indépendante, essais du propriétaire sur la machine).
+
+| Rework | Statut | Debug | Branche ou tag de test | Merge | Preuves et reste à faire |
+|---|---|---|---|---|---|
+| ComBus link rework | effectué | interne + externe | `combus-link-rework` | mergé dans `main` (`26f5940`, 2026-12-05) | interne : pytest 1146, 6 suites Unity, banc 53/53. Externe : revues Kimi 02 à 09, essais Volvo aux derniers flashs. Reste : un essai long à la prochaine démo RC, la Volvo à deux cartes (banc moteurs), le monkey long sur cartes (facultatif) |
+| ComBus directions | effectué | interne | tag `test/combus-directions-2026-12-06` (branche supprimée après merge) | mergé dans `main` (2026-12-06, `--no-ff`) | interne : pytest 1445, 26 mutants, monkey (3000 puis 6000 graines, vert), 10 compilations, 6 suites Unity, banc 53/53. **Reste** : revue indépendante en batterie, sur le tag ([ia-guidelines](ia-guidelines.md) §3.7), essai sur la Volvo (les MD5 changent : reflasher la machine et la télécommande ensemble) |
+| Norme des channels communs, bibliothèques | à faire | non | — | — | §2, ordre 1 ; s'écrit dans le format `nodeDirection` / `boardDirection` |
+| Norme des processors | à faire | non | — | — | §2, ordre 2 ; étage système, verrou `HALT` |
+| Chaîne de simulation | à faire | non | — | — | §2, ordre 3 |
+| Feux | à faire | non | — | — | §2, ordre 4 |
+| Télécommande | à faire | non | — | — | §2, ordre 5 ; l'embryon 4.0 existe (`3b284d9`) |
+| Transports (ESP-NOW d'abord) | à faire | non | — | — | §2, ordre 6 |
+| Builder de configuration YAML | à faire | non | — | — | §2, ordre 7, sans WIP |
+| Première carte fille : son `HALT` | à faire | non | — | — | §4 ; décidé, à faire avec la première carte fille |
+| Logs qui n'attendent jamais | à faire | non | — | — | §4 ; mesuré au levier 0 du link rework |
+
+**Limites du chantier ComBus directions** (trouvées par le monkey, pas causées par lui) :
+1. ~~Un coupler sur la carte mère d'un nœud à plusieurs cartes~~ **réglée** (2026-12-06, décision du propriétaire) : une extension prend les couplers de la carte mère (`generate(main_ctx=...)`) : mêmes canaux, mêmes MD5 ; seule la carte mère a le lien, les canaux locaux et la chaîne. Preuves : 7 tests de la règle R11 dans `test_directions.py`, un test du hook, le monkey (contrat identique entre cartes, sans exception).
+2. **Un canal `SYSTEM` reçu et produit par personne** (« canal mort », règle 6 de la diffusion) ou un canal `none` déclaré sur une partie des cartes seulement : les cartes n'ont pas le même MD5 `SYSTEM`. Existait avant le chantier ; le build avertit seulement. **Acceptée par le propriétaire (2026-12-06)** : une petite surcharge inutile, rien de mal.
+
+**Procédure de reprise des tests d'une branche** (le détail : [test/README.md](../test/README.md), `CLAUDE.md` § Tests) :
+1. Builder : `python -m pytest scripts/combus_builder/tests` ; le monkey à grande échelle : `COMBUS_MONKEY_SEEDS=6000 COMBUS_MONKEY_SEED0=10000`, même commande sur `test_monkey_generation.py`.
+2. Compilations : les 10 envs firmware (`volvo_A60H_bruder`, `remotes`, `bench_*`, `test_node_mainboard`), puis les envs de test sans téléverser.
+3. Suites Unity sur la carte (COM4 et la carte d'écho en `bench_echo`) : `test_combus_loopback`, `test_peer_link`, `test_remote_link`, `test_one_type`, `test_runlevel`, `test_remote_source`.
+4. Banc à deux cartes : `test/two_boards/bench.py --a COM4 --b COM6 A B C`, puis **remettre `bench_echo` sur l'écho** avant de relancer les suites Unity.
+
 ## 2. Chantiers suivants (ordre proposé, à valider)
 
 | Ordre | Chantier | Sous-WIP | Pourquoi à cette place |
