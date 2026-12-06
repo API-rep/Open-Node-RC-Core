@@ -784,6 +784,15 @@ def check_main_boards(boards: dict) -> None:
                     f"({mains[0]!r}, {MAIN_BOARD_FLAG})")
 
 
+def find_main_board(boards: dict) -> BuildContext | None:
+    """The BuildContext of the main board of a node (the one that defines IS_MAINBOARD), or None.
+
+    `boards` maps a board id to its BuildContext; the mother env (id None) is ignored.
+    """
+    mains = [ctx for bid, ctx in boards.items() if bid is not None and MAIN_BOARD_FLAG in _flag_names(ctx)]
+    return mains[0] if len(mains) == 1 else None
+
+
 def check_no_node_direction_on_type(channels: list[ChannelDefinition]) -> None:
     """Refuse a `nodeDirection` on the BASE of a machine type: only a coupler carries one.
 
@@ -792,7 +801,7 @@ def check_no_node_direction_on_type(channels: list[ChannelDefinition]) -> None:
     channels of the node before the couplers are injected.
     """
     for ch in channels:
-        if ch.scope == "BASE" and (ch.direction or ch.direction_or):
+        if ch.scope == "BASE" and ("nodeDirection" in ch.raw or ch.direction or ch.direction_or):
             raise GeneratorError(
                 f"channel {ch.id!r} ({ch.source_path}): `nodeDirection` is for the channels of a coupler; the "
                 f"BASE of a machine type writes none (the coupler says what travels between two nodes, the whole "
@@ -1007,6 +1016,7 @@ def generate(
     filename_prefix: str = "",
     project_version: tuple[int, int, int] | None = None,
     node_mode: bool = False,
+    main_ctx: BuildContext | None = None,
 ) -> ViewSelection:
     """
     Full generation pipeline.
@@ -1031,6 +1041,12 @@ def generate(
     `node_mode`: the board belongs to a node of several boards (the hook, node
     mode).  Without it the board is alone, so it is the main board of its node.
 
+    `main_ctx`: the BuildContext of the main board of that node.  An extension takes
+    from it the couplers of the node: the main board broadcasts the BASE, so the
+    channels a coupler brings are broadcast too, and every board of the node must
+    have them (the contract between the boards is the same MD5).  Only the main board
+    carries the link of a coupler, its local channels and its chain.
+
     `filename_prefix` (node mode): when non-empty, every emitted file is
     renamed with the prefix inserted between the view name and the
     suffix (e.g. `combus_mainboard_ids.h`). The C++ enum identifiers
@@ -1043,7 +1059,8 @@ def generate(
     check_no_node_direction_on_type(channels)
     contract = _remote_contract(channels, ctx)
     channels = _remote_view(channels, ctx)
-    channels, couplers = _inject_couplers(channels, ctx)
+    inherits = main_ctx if (node_mode and board_role(ctx, node_mode) == "ext") else None
+    channels, couplers = _inject_couplers(channels, ctx, inherits)
     skipped: list[tuple[str, list[str]]] = []
     active = resolve_requires(channels, ctx, skipped)
     for channel_id, missing in skipped:
@@ -1106,7 +1123,7 @@ def _remote_view(channels: list[ChannelDefinition], ctx: BuildContext) -> list[C
     return remote_channels(channels, machine_type)
 
 
-def _inject_couplers(channels: list[ChannelDefinition], ctx: BuildContext):
+def _inject_couplers(channels: list[ChannelDefinition], ctx: BuildContext, inherits: BuildContext | None = None):
     """The ComBus of the couplers merges into the ComBus of the node.
 
     Returns the channels with the channels of the declared couplers injected
@@ -1114,6 +1131,10 @@ def _inject_couplers(channels: list[ChannelDefinition], ctx: BuildContext):
     channels)}; {} when the node declares no coupler.  A node that declares a
     coupler, or the removed COMBUS_PEER_<TYPE>, has its category and sides
     checked: a wrong env is refused explicitly, never ignored.
+
+    `inherits`: the main board of the node, for an extension.  The extension gets the
+    channels of the couplers of the main board, on the side of the main board, and no
+    link: it returns no coupler, so that no link table is generated for it.
     """
     from . import links as links_module
     from .links import PLUG, PLUG_FLAG_PREFIX, REMOVED_PEER_FLAG_PREFIX, SOCKET, SOCKET_FLAG_PREFIX, LinkError, \
@@ -1121,12 +1142,13 @@ def _inject_couplers(channels: list[ChannelDefinition], ctx: BuildContext):
     from .machine_type import detect_machine_type
 
     defines = set(ctx.defines) | set(ctx.defines_with_value or {})
-    if not any(d.startswith((SOCKET_FLAG_PREFIX, PLUG_FLAG_PREFIX, REMOVED_PEER_FLAG_PREFIX)) for d in defines):
+    declared = (set(inherits.defines) | set(inherits.defines_with_value or {})) if inherits is not None else defines
+    if not any(d.startswith((SOCKET_FLAG_PREFIX, PLUG_FLAG_PREFIX, REMOVED_PEER_FLAG_PREFIX)) for d in declared):
         return channels, {}
     try:
         node_category(defines)
         machine_type = detect_machine_type(ctx)
-        sides = coupler_sides(defines)
+        sides = coupler_sides(declared)
         if sides and machine_type is None:
             raise LinkError("a coupler needs a machine type that supports it: set -D MACHINE_TYPE_<TYPE>")
         couplers = {}
@@ -1143,7 +1165,7 @@ def _inject_couplers(channels: list[ChannelDefinition], ctx: BuildContext):
             channels = inject_coupler_channels(channels, coupler_chs, name, side)
     except LinkError as e:
         raise GeneratorError(f"link through a coupler: {e}") from e
-    return channels, couplers
+    return channels, ({} if inherits is not None else couplers)
 
 
 def _emit_peer_links(channels: list[ChannelDefinition], couplers, contract, ctx: BuildContext, out_dir: Path,

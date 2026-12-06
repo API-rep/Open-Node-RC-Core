@@ -389,6 +389,7 @@ def _generate_per_board(
     board_ctx: Any = None,
     unprefixed: bool = False,
     project_version: tuple[int, int] | None = None,
+    main_ctx: Any = None,
 ) -> _BoardResult:
     """Generate the artefacts for one board (mother or sister sub-env).
 
@@ -397,6 +398,8 @@ def _generate_per_board(
     up the staging directory on failure.
 
     Args:
+      main_ctx:             BuildContext of the main board of the node (node mode): the
+                            extensions take the couplers of the main board.
       board_id:             None for the mother env, the board_id
                             suffix (e.g. "mainboard") for a sister
                             sub-env.
@@ -505,6 +508,7 @@ def _generate_per_board(
             filename_prefix=prefix,
             project_version=project_version,
             node_mode=True,
+            main_ctx=main_ctx,
         )
     except GeneratorError as e:
         raise _BoardGenerationError(
@@ -871,9 +875,10 @@ def _generate_combus_action(target, source, env):
         )
 
         # --- 7b.1b. One main board, which carries the remote and the couplers ---
-        from scripts.combus_builder.generator import GeneratorError, check_main_boards
+        from scripts.combus_builder.generator import GeneratorError, check_main_boards, find_main_board
         try:
             check_main_boards(node_boards_ctx)
+            main_ctx = find_main_board(node_boards_ctx)      # the extensions take the couplers of the main board
         except GeneratorError as e:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir)
@@ -932,6 +937,7 @@ def _generate_combus_action(target, source, env):
                     # The board being compiled gets the unprefixed names.
                     unprefixed=(board_env_name == pio_env),
                     project_version=project_version,
+                    main_ctx=main_ctx,
                 )
             except _BoardGenerationError as e:
                 if staging_dir.exists():

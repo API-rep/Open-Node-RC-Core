@@ -15,6 +15,10 @@ Rules validated by the owner (doc/WIP - ComBus directions.md, 2026-12-06):
   R7  a SYSTEM declared on several boards is coherent (diffusion).
   R8  the remote link carries the inputs of the type only.
   R9  the remote has no mirror of the BASE of the type.
+  R11 an extension takes the couplers of the main board: the main board broadcasts the
+      BASE, so the channels a coupler brings are broadcast too and every board of the
+      node has them (same contract); only the main board has the link, its local
+      channels and its chain.
 """
 
 from __future__ import annotations
@@ -32,11 +36,13 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.combus_builder.canon import canonize
 from scripts.combus_builder.canon.channels import ChannelValidationError
 from scripts.combus_builder.diffusion import DiffusionConflictError, diffuse_system_channels
+from scripts.combus_builder.parser import discover_and_parse
 from scripts.combus_builder.flags import BuildContext
 from scripts.combus_builder.generator import (
     GeneratorError,
     between_boards,
     check_main_boards,
+    find_main_board,
     generate,
 )
 from scripts.combus_builder.links import (
@@ -163,8 +169,10 @@ def test_a_board_channel_without_direction_is_valid():
 # R3: no node direction on the BASE of a machine type
 # =============================================================================
 
-def test_the_base_of_a_machine_type_refuses_node_direction(tmp_path):
-    chs = _canon(_raw("BRAKE_BUS", nodeDirection="downlink"))
+@pytest.mark.parametrize("token", ["downlink", "uplink", "none"])
+def test_the_base_of_a_machine_type_refuses_node_direction(tmp_path, token):
+    """Whatever the word, `none` included: the field itself is refused, not only a direction it would give."""
+    chs = _canon(_raw("BRAKE_BUS", nodeDirection=token))
     with pytest.raises(GeneratorError, match="BRAKE_BUS.*nodeDirection|nodeDirection.*BRAKE_BUS"):
         generate(chs, _ctx(), tmp_path)
 
@@ -340,3 +348,113 @@ def test_the_remote_keeps_its_inputs_and_not_the_base_of_the_type():
     ids = {c.id for c in remote_channels(chs, "dumper_truck")}
     assert "THROTTLE_STICK" in ids
     assert "BRAKE_BUS" not in ids
+
+
+# =============================================================================
+# R11: the extensions take the couplers of the main board
+# =============================================================================
+
+SRC = Path(__file__).resolve().parents[3] / "src"
+M_TRACTOR = {"IS_MACHINE", "MACHINE_TYPE_TEST_TRACTOR"}
+M_TRAILER = {"IS_MACHINE", "MACHINE_TYPE_TEST_TRAILER"}
+_TYPE_CACHE: dict = {}
+
+
+def _node_outputs(type_dir, boards, root):
+    """The files of every board of a node, as the hook generates them (diffusion, then one generate() per board)."""
+    if type_dir not in _TYPE_CACHE:
+        _TYPE_CACHE[type_dir] = discover_and_parse(project_root=SRC.parent, machine_type=type_dir)[2]
+    ctxs = {b: BuildContext(buildroot=SRC, defines=frozenset(flags), defines_with_value={}, cppdefines_source="override")
+            for b, flags in boards.items()}
+    check_main_boards(ctxs)
+    main_ctx = find_main_board(ctxs)
+    diffused = diffuse_system_channels(_TYPE_CACHE[type_dir], NodeContext(mother_env="m", boards=ctxs, is_node=True))
+    outs = {}
+    for b in boards:
+        outs[b] = root / b
+        generate(canonize(diffused[b]).canonical_definitions, ctxs[b], outs[b], node_mode=True, main_ctx=main_ctx)
+    return outs
+
+
+def _ids_of(out):
+    return (out / "combus_ids.h").read_text(encoding="utf-8")
+
+
+def _md5_of(out, name):
+    import re
+    return re.search(r'"([0-9a-f]{32})"', (out / name).read_text(encoding="utf-8")).group(1)
+
+
+def test_an_extension_has_the_coupler_channels_of_the_main_board(tmp_path):
+    outs = _node_outputs("test_tractor", {
+        "main": M_TRACTOR | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_COUPLER"},
+        "ext": M_TRACTOR}, tmp_path)
+    for channel in ("TEST_BRAKE_BUS", "TEST_TILT_ANGLE", "TEST_AXLE_LOAD", "TEST_COUPLED_FAIL"):
+        assert channel in _ids_of(outs["ext"]), channel
+    assert _md5_of(outs["ext"], "combus_base_md5.h") == _md5_of(outs["main"], "combus_base_md5.h")
+    assert _md5_of(outs["ext"], "combus_system_md5.h") == _md5_of(outs["main"], "combus_system_md5.h")
+
+
+def test_the_main_board_broadcasts_what_the_coupler_brings(tmp_path):
+    """The tilt received from the plug is produced by the main board and received by the extension; the shared fault is shared."""
+    outs = _node_outputs("test_tractor", {
+        "main": M_TRACTOR | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_COUPLER"},
+        "ext": M_TRACTOR}, tmp_path)
+    main, ext = _flows_of(outs["main"]), _flows_of(outs["ext"])
+    assert (main["TEST_TILT_ANGLE"], ext["TEST_TILT_ANGLE"]) == (UP_, DOWN_)
+    assert (main["TEST_BRAKE_BUS"], ext["TEST_BRAKE_BUS"]) == (UP_, DOWN_)
+    assert (main["TEST_COUPLED_FAIL"], ext["TEST_COUPLED_FAIL"]) == (BOTH_, BOTH_)
+
+
+UP_, DOWN_, BOTH_ = "Uplink", "Downlink", "Both"
+
+
+def _flows_of(out):
+    import re
+    flows = {}
+    for line in (out / "combus.cpp").read_text(encoding="utf-8").splitlines():
+        m = re.search(r"\.betweenBoards = Direction::(\w+) \}.*// (\w+)$", line)
+        if m:
+            flows[m.group(2)] = m.group(1)
+    return flows
+
+
+def test_only_the_main_board_has_the_link_the_local_channels_and_the_chain_flags(tmp_path):
+    outs = _node_outputs("test_tractor", {
+        "main": M_TRACTOR | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_COUPLER", "HAS_REMOTE"},
+        "ext": M_TRACTOR}, tmp_path)
+    main_links = (outs["main"] / "combus_peer_links.h").read_text(encoding="utf-8")
+    ext_links = (outs["ext"] / "combus_peer_links.h").read_text(encoding="utf-8")
+    assert "namespace TestCoupler {" in main_links
+    assert "namespace TestCoupler {" not in ext_links and "kRemoteLink" not in ext_links
+    assert "TEST_COUPLER_CMD" in _ids_of(outs["main"]) and "TEST_COUPLER_CMD" not in _ids_of(outs["ext"])
+
+
+def test_the_plug_side_is_inherited_as_it_is_on_the_main_board(tmp_path):
+    outs = _node_outputs("test_trailer", {
+        "main": M_TRAILER | {"IS_MAINBOARD", "HAS_COUPLER_PLUG_TEST_COUPLER"},
+        "ext": M_TRAILER}, tmp_path)
+    assert _md5_of(outs["ext"], "combus_base_md5.h") == _md5_of(outs["main"], "combus_base_md5.h")
+    assert _md5_of(outs["ext"], "combus_system_md5.h") == _md5_of(outs["main"], "combus_system_md5.h")
+
+
+def test_a_passive_coupler_of_the_main_board_adds_nothing_to_the_extension(tmp_path):
+    outs = _node_outputs("test_tractor", {
+        "main": M_TRACTOR | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_TOOL"},
+        "ext": M_TRACTOR}, tmp_path)
+    assert "TEST_TOOL_" in _ids_of(outs["main"]) and "TEST_TOOL_" not in _ids_of(outs["ext"])
+    assert _md5_of(outs["ext"], "combus_base_md5.h") == _md5_of(outs["main"], "combus_base_md5.h")
+
+
+def test_an_extension_of_a_node_without_a_coupler_gets_none(tmp_path):
+    outs = _node_outputs("test_tractor", {"main": M_TRACTOR | {"IS_MAINBOARD"}, "ext": M_TRACTOR}, tmp_path)
+    assert "TEST_TILT_ANGLE" not in _ids_of(outs["ext"])
+    assert _md5_of(outs["ext"], "combus_base_md5.h") == _md5_of(outs["main"], "combus_base_md5.h")
+
+
+def test_the_couplers_of_every_extension_are_those_of_the_main_board(tmp_path):
+    outs = _node_outputs("test_tractor", {
+        "e1": M_TRACTOR, "main": M_TRACTOR | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_COUPLER"}, "e2": M_TRACTOR}, tmp_path)
+    assert _ids_of(outs["e1"]) == _ids_of(outs["e2"])
+    assert "TEST_TILT_ANGLE" in _ids_of(outs["e1"])
+    assert _md5_of(outs["e1"], "combus_system_md5.h") == _md5_of(outs["e2"], "combus_system_md5.h") == _md5_of(outs["main"], "combus_system_md5.h")

@@ -310,26 +310,30 @@ MAIN_FLAGS = ROOT_FLAGS | {
 EXT_FLAGS = ROOT_FLAGS | {"IS_EXT_BOARD", "BOARD_ESP32_8M_6S"}
 
 
-def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_version=None):
+def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_version=None,
+                  type_dir="dumper_truck", flags=(ROOT_FLAGS, MAIN_FLAGS, EXT_FLAGS)):
     """Run the node-mode generation loop of the hook on the real .cb files,
     for a root env with two boards, as if `current_env` were being compiled.
     Returns (staging_dir, boards)."""
     from scripts.combus_builder.canon import canonize
     from scripts.combus_builder.diffusion import diffuse_system_channels
     from scripts.combus_builder.flags import BuildContext
+    from scripts.combus_builder.generator import find_main_board
     from scripts.combus_builder.node_context import NodeContext
     from scripts.combus_builder.parser import discover_and_parse
 
-    def ctx(flags):
-        return BuildContext(buildroot=REPO_ROOT / "src", defines=frozenset(flags),
+    def ctx(flag_set):
+        return BuildContext(buildroot=REPO_ROOT / "src", defines=frozenset(flag_set),
                             defines_with_value={}, cppdefines_source="override")
 
-    _, _, parsed = discover_and_parse(project_root=REPO_ROOT, machine_type="dumper_truck")
+    root_flags, main_flags, ext_flags = flags
+    _, _, parsed = discover_and_parse(project_root=REPO_ROOT, machine_type=type_dir)
     node = NodeContext(
         mother_env="test_node",
-        boards={None: ctx(ROOT_FLAGS), "mainboard": ctx(MAIN_FLAGS), "extboard": ctx(EXT_FLAGS)},
+        boards={None: ctx(root_flags), "mainboard": ctx(main_flags), "extboard": ctx(ext_flags)},
         is_node=True,
     )
+    main_ctx = find_main_board(node.boards)
     diffused = diffuse_system_channels(parsed, node)
     staging = tmp_path / "combus_generated.new"
     boards = hook._collect_node_boards(
@@ -344,6 +348,7 @@ def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_ver
             staging_dir=staging, board_ctx=node.boards[board_id],
             unprefixed=(env_name == current_env),
             project_version=project_version,
+            main_ctx=main_ctx,
         )
     return staging, boards
 
@@ -385,3 +390,20 @@ def test_node_mode_writes_the_project_version(hook, tmp_path):
     text = (staging / "combus_wire_common.h").read_text(encoding="utf-8")
     assert "kProjectVersionMajor = 8u;" in text
     assert "kProjectVersionMinor = 9u;" in text
+
+
+def test_node_mode_the_extension_takes_the_couplers_of_the_main_board(hook, tmp_path):
+    """The hook gives each extension the main board: its BASE and its contract are those of the main board."""
+    import re
+    root = {"IS_MACHINE", "MACHINE_TYPE_TEST_TRACTOR"}
+    main = root | {"IS_MAINBOARD", "HAS_COUPLER_SOCKET_TEST_COUPLER"}
+    staging, _ = _node_staging(hook, tmp_path, "test_node_mainboard", type_dir="test_tractor",
+                               flags=(root, main, root | {"IS_EXT_BOARD"}))
+
+    def md5(name):
+        return re.search(r'"([0-9a-f]{32})"', (staging / name).read_text(encoding="utf-8")).group(1)
+
+    ext_ids = (staging / "combus_extboard_ids.h").read_text(encoding="utf-8")
+    assert "TEST_TILT_ANGLE" in ext_ids and "TEST_COUPLER_CMD" not in ext_ids
+    assert md5("combus_system_extboard_md5.h") == md5("combus_system_md5.h")
+    assert md5("combus_base_extboard_md5.h") == md5("combus_base_md5.h")
