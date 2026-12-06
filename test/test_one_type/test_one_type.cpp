@@ -2,7 +2,9 @@
  * @file test_one_type.cpp
  * @brief A node without any analog channel: its bus, and a link on it.
  *
- * @details The board is a fictitious machine whose channels are all digital
+ * @details The link is a link between boards: the target bus stands for an extension board,
+ *   which receives the BASE the main board broadcasts.
+ *   The board is a fictitious machine whose channels are all digital
  *   (core/config/machines/test_lights/).  The generated bus keeps one mute
  *   analog slot, out of reach of the IDs: the real core runs on it, contract,
  *   frames, loss and safe values.
@@ -42,7 +44,7 @@ static_assert(sizeof(ComLinkRuntime::analogRx) > 0u && sizeof(ComLinkRuntime::di
 
 static constexpr ComProtocolCfg kProto = { 115200u, 50u, 100u, 200u };
 static constexpr ComDev kDev = {
-    "test_lights", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL, &kProto, LinkActivation::ALWAYS, nullptr
+    "test_lights", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL, &kProto, LinkActivation::ALWAYS, nullptr
 };
 static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", { 2, 17, 16, 115200u });
 
@@ -94,6 +96,11 @@ static void test_row2_a_frame_crosses_the_link(void) {
 
     for (uint8_t i = 0u; i < 2u; ++i) { s_digital[i] = comBus.digitalBus[i]; }
     s_analog[0].value = 12345u;
+
+        // The target stands for an extension board of the node: the lamp is received (the main board sends
+        // the whole BASE), the fog it sends itself
+    s_digital[kLamp].flow.betweenBoards = Direction::Downlink;
+    s_digital[kFog].flow.betweenBoards  = Direction::Uplink;
 
     const ComDevMap map = { &kDev, &s_portCfg, LinkEnd::TX_RX };
     TEST_ASSERT_TRUE(combus_link_build(map, s_port, s_runtime, s_link));

@@ -8,7 +8,7 @@
 #include "remote_node_source.h"
 
 #include <core/system/combus/protocol/combus_rx.h>                       // combus_rx_snapshot(), combus_rx_apply_snapshot()
-#include <core/system/combus/protocol/link/combus_link_supervisor.h>     // combus_link_state(), combus_link_take_back_safe_values()
+#include <core/system/combus/protocol/link/combus_link_supervisor.h>     // combus_link_state()
 
 
 
@@ -17,29 +17,19 @@
 // =============================================================================
 
 /**
- * @brief Alive pass. The state of the link; the safe values at its loss.
+ * @brief Alive pass. The state of the link.
  *
- * @details In order:
- *   1. Alive: the link is alive and its snapshot valid (a contract dropped invalidates it).
- *   2. The loss, once: the positions received back to their safe value, with the
- *      identity of the board.  The source manager sends the inputs back too, every cycle while no
- *      source drives; the relayed commands have no other writer.
+ * @details Alive: the link is alive and its snapshot valid (a contract dropped invalidates
+ *   it).  Nothing is written here: the source manager owns the rule "no source drives, the
+ *   inputs at their safe value", at the loss as in every other case.
  */
 
-bool remote_node_poll( ComBus& bus, void* ctx )
+bool remote_node_poll( ComBus& /*bus*/, void* ctx )
 {
-	RemoteNodeSource& src = *static_cast<RemoteNodeSource*>(ctx);
+	const RemoteNodeSource& src = *static_cast<RemoteNodeSource*>(ctx);
 
-		// 1. Alive
-	const bool alive = (combus_link_state(src.linkIdx) == ComLinkState::ALIVE)
-	                && (combus_rx_snapshot(src.linkIdx) != nullptr);
-
-		// 2. The loss
-	if (src.wasAlive && !alive && src.peer) { combus_link_take_back_safe_values(*src.peer, bus, ChanLayer::BOARD); }
-
-	src.wasAlive = alive;
-
-	return alive;
+	return (combus_link_state(src.linkIdx) == ComLinkState::ALIVE)
+	    && (combus_rx_snapshot(src.linkIdx) != nullptr);
 }
 
 
@@ -51,14 +41,6 @@ void remote_node_apply( ComBus& bus, void* ctx )
 	combus_rx_apply_snapshot(src.linkIdx, bus, ChanLayer::BOARD);
 }
 
-
-	/// The table of the link decides what is taken back: the positions this node receives.
-void remote_node_release( ComBus& bus, void* ctx )
-{
-	const RemoteNodeSource& src = *static_cast<RemoteNodeSource*>(ctx);
-
-	if (src.peer) { combus_link_take_back_safe_values(*src.peer, bus, ChanLayer::BOARD); }
-}
 
 #endif  // HAS_REMOTE_NODE
 

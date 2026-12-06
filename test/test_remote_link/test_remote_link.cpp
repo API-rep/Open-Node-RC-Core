@@ -3,8 +3,8 @@
  * @brief Remote: its link to the machine it drives.
  *
  * @details The board is a remote (IS_REMOTE) driving a dumper truck: its
- *   ComBus is the BASE view of that type, mirrored (what the machine
- *   receives, the remote sends).  The link carries only what the remote sends,
+ *   ComBus holds the inputs of that type (sticks and buttons) and no mirror
+ *   of the BASE, which the machine computes.  The link carries only what the remote sends,
  *   with its own table and MD5: each end announces its side
  *   and expects the other.  On the TX<->RX jumper (GPIO 17 <-> 16) the remote
  *   hears its own side and refuses it; made to announce the machine side, the
@@ -12,7 +12,7 @@
  *   not prove the agreement with a real machine (pytest does, on the MD5).
  *
  *   Rows of the table validated by the owner: the link with the machine,
- *   plus the generated mirror seen from the C++ side.
+ *   plus the generated inputs seen from the C++ side.
  *   Run: pio test -e test_remote_link
  *****************************************************************************/
 
@@ -25,17 +25,24 @@
 #include <remotes/config/driven_machines.h>
 
 #include "combus.h"
+#include "combus_base_ids.h"
 #include "combus_peer_links.h"
 
 
-static constexpr uint8_t kBrake = static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS);
-static constexpr uint8_t kKey   = static_cast<uint8_t>(DigitalComBusID::KEY_BTN);
+// The BASE of the remote is the inputs of the type, and nothing else: no mirror of the buses
+static_assert(static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT)  == 4u, "the remote holds the 4 sticks of the dumper truck");
+static_assert(static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT) == 8u, "the remote holds the 8 buttons of the dumper truck");
 
 
-/** Row 1: the remote sends the inputs of the machine: its BASE channels go out (uplink), none comes in. */
-static void test_remote_row1_inputs_are_sent(void) {
-    TEST_ASSERT_TRUE(comBus.analogBus[kBrake].flow.betweenNodes == Direction::Uplink);   // downlink_pt on the machine
-    TEST_ASSERT_TRUE(comBus.digitalBus[kKey].flow.betweenNodes == Direction::Uplink);
+/** Row 1: the remote holds the inputs of the machine, and no direction between its boards (it is alone). */
+static void test_remote_row1_inputs_are_held(void) {
+    const uint8_t brakeStick = static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK);
+    const uint8_t keyBtn     = static_cast<uint8_t>(DigitalComBusID::KEY_BTN);
+
+    TEST_ASSERT_TRUE(comBus.analogBus[brakeStick].layer == ChanLayer::BASE);
+    TEST_ASSERT_TRUE(comBus.digitalBus[keyBtn].layer == ChanLayer::BASE);
+    TEST_ASSERT_TRUE(comBus.analogBus[brakeStick].flow.betweenBoards == Direction::None);
+    TEST_ASSERT_TRUE(comBus.digitalBus[keyBtn].flow.betweenBoards == Direction::None);
 }
 
 /** Row 2: on the jumper, the remote hears its own side: the handshake refuses it. */
@@ -73,7 +80,7 @@ static void test_remote_row8_link_on_the_jumper(void) {
 void setup() {
     delay(2000u);
     UNITY_BEGIN();
-    RUN_TEST(test_remote_row1_inputs_are_sent);
+    RUN_TEST(test_remote_row1_inputs_are_held);
     RUN_TEST(test_remote_row2_its_own_side_is_refused);
     RUN_TEST(test_remote_row8_link_on_the_jumper);
     UNITY_END();

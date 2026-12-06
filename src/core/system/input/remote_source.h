@@ -36,9 +36,7 @@
  *
  * @details poll() is called on every cycle, for every source; apply() only for the
  *   source that drives, right after.  A source that is not alive keeps its hands off
- *   the inputs: the source manager writes their safe value.  release(), when given, is
- *   called on every cycle the source does not drive: it gives back what the source
- *   writes beyond the inputs (the commands the remote relays for a coupler).
+ *   the inputs: the source manager writes their safe value.
  */
 
 struct RemoteSourceDev {
@@ -46,7 +44,6 @@ struct RemoteSourceDev {
 	bool        (*poll)(ComBus& bus, void* ctx);    ///< read the source; true = alive
 	void        (*apply)(ComBus& bus, void* ctx);   ///< mapper: write the inputs from the source
 	void*       ctx;                                ///< state of the module, owned by the caller
-	void        (*release)(ComBus& bus, void* ctx) = nullptr;   ///< not driving: what it writes beyond the inputs back to its safe value; nullptr = nothing beyond
 };
 
 

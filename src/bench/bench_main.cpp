@@ -139,8 +139,8 @@ static ComBusLink     s_links[1];
 
 #if defined(BENCH_MACHINE)
 	/// The sources of the machine: its remote alone, on the link of the bench.
-static RemoteNodeSource      s_remote   = { 0u, &combus::peer::kRemoteLink };
-static const RemoteSourceDev kSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remote, remote_node_release } };
+static RemoteNodeSource      s_remote   = { 0u };
+static const RemoteSourceDev kSources[] = { { "remote", remote_node_poll, remote_node_apply, &s_remote } };
 static RemoteSources         s_sources  = {
 	.devs   = kSources,
 	.count  = 1u,
