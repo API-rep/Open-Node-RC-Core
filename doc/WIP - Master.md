@@ -11,7 +11,7 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Le prochain chantier est à choisir** dans le §2 (ordre 1 proposé).
+**ComBus directions** (ouvert le 2026-12-06, branche `combus-directions-rework`) : `nodeDirection` dans les couplers, `boardDirection` sur les `SYSTEM`, le `BASE` diffusé de la carte mère vers les extensions (§4, « Le `BASE` du type diffusé dans le nœud »). Règles à valider : [WIP ComBus directions](<WIP - ComBus directions.md>). Pris avant l'ordre 1 du §2, dont il prépare le format.
 
 **Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues 08 et 09 closes, limites acceptées, ce qui est repris ailleurs). Mergé dans `main` le 2026-12-05 (`26f5940`, poussé) : le chantier suivant part de `main`. Reste :
 
