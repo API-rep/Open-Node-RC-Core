@@ -45,8 +45,8 @@ and:
     channel is BASE;
   - machine type: <type>.mtype lists the couplers the type supports;
     an instance needs its support; the remote link carries only what the remote
-    sends (the inputs of the type, the commands the supported couplers relay),
-    with its own MD5: the same with or without the coupler; names are generic
+    sends (the inputs of the type only: a coupler adds no command, see
+    remote_commands()), with its own MD5: the same with or without the coupler; names are generic
     and shared between couplers (one channel, no more bytes), local channels
     are prefixed;
   - the MD5 of the link carries the coupler and the side: each side announces

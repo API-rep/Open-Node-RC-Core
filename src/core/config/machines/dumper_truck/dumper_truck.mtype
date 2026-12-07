@@ -1,7 +1,7 @@
 # dumper_truck.mtype — configuration of the machine type
 #
-# The couplers this type supports: part of its contract with the remote (the
-# commands they relay travel on the remote link, with or without the coupler).
+# The couplers this type supports: the machine computes what it sends to a
+# plug, so a coupler adds nothing to the remote link (the inputs of the type only).
 # A machine instantiates a supported one with -D HAS_COUPLER_SOCKET_<NAME> or
 # HAS_COUPLER_PLUG_<NAME>.  Adding one here is a breaking change of the type.
 

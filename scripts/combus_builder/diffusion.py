@@ -744,7 +744,7 @@ def diffuse_system_channels(
             _warn(group.warning)
 
         # ---- both_or single-writer warning ---------------------------
-        # Detect `direction: both_or` on a channel active on a SINGLE
+        # Detect `boardDirection: both_or` on a channel active on a SINGLE
         # board only post-diffusion: the anti-oscillation flag has no
         # effect with one writer. The both-vs-both_or divergence is
         # already handled in _resolve_group() (warning attached to
@@ -768,7 +768,7 @@ def diffuse_system_channels(
         )
         if any_explicit_both_or and explicit_active_count < 2:
             _warn(
-                f"channel {cid!r}: direction=both_or declared but "
+                f"channel {cid!r}: boardDirection: both_or declared but "
                 f"channel is active on a single board only "
                 f"post-diffusion. The anti-oscillation OR aggregation "
                 f"has no effect with one writer. Verify this token is "

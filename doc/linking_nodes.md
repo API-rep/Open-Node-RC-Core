@@ -93,7 +93,7 @@ See [Handshake](../src/core/system/combus/protocol/handshake/README.md).
 
 ## Sharing Channels Safely
 
-Each side declares what it sends and what it receives. A channel has one sender across all the linked nodes; a value can be relayed from one link to another, and a shared fault can be raised by every end.
+Each side declares what it sends and what it receives. A channel has one sender across all the linked nodes; a value received on one link can be passed on to another, and a shared fault can be raised by every end.
 
 Every channel also has a **safe value**. When a link stops being alive, what the node received through it returns to that value: a machine never keeps obeying a command that no longer arrives. The loss itself is reported as a fact; the failsafe chains decide what it means.
 
