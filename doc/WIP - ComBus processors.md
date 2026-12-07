@@ -140,7 +140,7 @@ Suite du codage centré `zeroAt` (link rework S3-4 : champ `.cb`, drapeau `Analo
 
 ### 2.8 Norme des channels communs et bibliothèques de types (repris du link rework, 2026-11-11)
 
-**Les channels communs ont leur WIP depuis le 2026-12-07** : [WIP Common channels](<WIP - Common channels.md>) (catalogue de modèles `BASE`, choix dans le `.mtype`). Ce paragraphe garde les paquets de processors et leurs bibliothèques.
+**Les channels communs sont faits (2026-12-07)** : [archive Common channels](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE`, choix dans le `.mtype`). Ce paragraphe garde les paquets de processors et leurs bibliothèques.
 
 **À traiter tôt** (décision du propriétaire, 2026-11-11) : les chantiers suivants (simulation, feux, télécommande, transports) reposeront sur les noms posés ici.
 

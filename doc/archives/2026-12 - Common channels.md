@@ -1,26 +1,19 @@
-# Common channels
+# Archive — Common channels (branche `common-channels-rework`)
 
-Statut : **règles validées (2026-12-07)** (document `WIP`), ouvert le 2026-12-07 sur la branche `common-channels-rework`. Aucun code n'est écrit. Premier chantier de l'ordre du [WIP Master](<WIP - Master.md>) §2 ; reprend le §2.8 du [WIP ComBus processors](<WIP - ComBus processors.md>), qui garde les paquets de processors.
-Public : le propriétaire et les sessions de travail sur le ComBus Builder.
-Plan : §1 objectif, §2 vocabulaire, §3 règles, §4 résultat attendu, §5 étapes et preuves, §6 décisions du propriétaire, §7 questions ouvertes.
+Document **figé** : il n'est plus tenu à jour. Il garde ce qu'une session neuve doit savoir du chantier sans relire ses conversations. Le concept et la doc sont dans la doc du projet, en anglais ([syntaxe `.cb`](../configuration/cb_syntax.md), [README du builder](../../scripts/combus_builder/README.md), [familles de machines](../../src/core/config/machines/README.md)) ; l'historique détaillé est dans git (`git log main..common-channels-rework`).
 
-## 1. Objectif
+Archivé le 2026-12-07. État : tout est commité et poussé, la validation interne est verte ; mergé dans `main` le 2026-12-07 (`--no-ff`), branche supprimée. Point de test : le tag annoté `test/common-channels-2026-12-07`. Ouvert et clos le même jour.
 
-Un même channel `BASE` est aujourd'hui écrit à chaque endroit qui l'emploie : le profil du type, le coupler, le type de la remorque. L'idée est née avec les couplers : des bus identiques déclarés des deux côtés. `TEST_BRAKE_BUS` est écrit trois fois (tracteur, remorque, coupler), avec un thème différent dans la remorque.
+---
 
-On les écrit **une fois**, dans un catalogue de **modèles** du cœur. Un type de machine et un coupler **choisissent** des modèles, comme un `#include` : ils ne redéfinissent rien. Le `BASE` devient une convention de channels machine, et un nom a un seul type, par construction.
+## 1. Ce que le chantier a livré
 
-## 2. Vocabulaire
+Un channel `BASE` s'écrit **une fois**, comme **modèle** dans le catalogue `src/core/config/channels/`. Un type de machine le choisit dans la section `base` de son `.mtype` ; un coupler le choisit dans son descripteur `<nom>/<nom>.coupler`, avec `nodeDirection`. Le `BASE` d'un nœud est son `.mtype` plus les couplers instanciés. Le code est dans `scripts/combus_builder/catalogue.py` (lecture à part du catalogue, comme les couplers), `parser.py` et `links.py`.
 
-| Mot | Sens |
-|---|---|
-| modèle | la définition complète d'un channel `BASE` (un fichier `.cb` du catalogue), validée |
-| catalogue | le dossier du cœur qui contient les modèles ; lu à part, comme les couplers : il n'entre jamais dans la découverte |
-| choisir | écrire le nom d'un modèle dans le `.mtype` d'un type, ou dans le descripteur d'un coupler |
-| `.cb` | une **définition complète** (un modèle, un `SYSTEM`, un `BOARD`, un candidat local) |
-| `.mtype` | le contrat d'un type : ses couplers supportés et, désormais, les modèles qu'il choisit (`base`) |
+- Le dumper (10 `BASE`) et les types d'essai passent au catalogue. Les en-têtes générés de la Volvo, de la télécommande, du banc et des types d'essai sont **identiques** ; seule la remorque d'essai change (thème de `TEST_BRAKE_BUS`, ordre de deux identifiants).
+- Un `.cb` hors catalogue qui déclare `scope: BASE` est refusé, sauf `candidate: true` (C3).
 
-## 3. Règles
+## 2. Règles (validées)
 
 Chaque règle : une phrase, un exemple, la preuve prévue.
 
@@ -71,26 +64,7 @@ Preuve : la suite existante, inchangée.
 
 **C11. `requireComBus` n'est pas dans ce chantier.** Un processor qui déclare les `BASE` dont il a besoin, vérifiés par le builder, relève du rework des processors (ordre 2), qui a besoin du format des paquets `.cbproc`. Les processors de base du type et leurs surcouches de même nom suivent le §2.3 du WIP des processors. Ce chantier prépare seulement le terrain : un catalogue des noms disponibles.
 
-## 4. Résultat attendu
-
-- `core/config/machines/dumper_truck/combus/*.cb` (6 `BASE`) et la part `BASE` de `light/light.cb` (4) deviennent des modèles ; le `.mtype` du dumper les liste.
-- Les coupler `.cb` gardent leurs canaux locaux (`BOARD`, `SYSTEM` sous `requires`) ; leurs `BASE` passent par le descripteur.
-- Le code généré de la Volvo et des types d'essai est identique : même ordre des identifiants, mêmes MD5. Seule exception attendue : la remorque d'essai, dont `TEST_BRAKE_BUS` prend le thème du modèle (ses identifiants et MD5 changent, sans effet hors des tests).
-- Un channel propre à un seul type (`DUMP_BUS`) est un modèle comme les autres.
-
-## 5. Étapes et preuves
-
-Méthode : [ia-guidelines.md](ia-guidelines.md) §3.7. Un commit par intention, sur feu vert seulement.
-
-| Étape | Contenu | Preuve |
-|---|---|---|
-| K0 | Catalogue vide et lecture à part | pytest |
-| K1 | `base` du `.mtype`, descripteur de coupler, règles C1 à C8 | pytest : chaque règle un test, qui échoue d'abord ; mutants |
-| K2 | Migration du dumper et des types d'essai | en-têtes générés identiques (sauf la remorque), 10 compilations |
-| K3 | Monkey étendu aux choix de modèles (noms inconnus, doubles, champs redéfinis) | monkey, 6000 graines |
-| K4 | Doc : `cb_syntax.md`, README du builder, `channel_directions.md` | relecture |
-
-## 6. Décisions du propriétaire (2026-12-07)
+## 3. Décisions du propriétaire (2026-12-07)
 
 - Portée : **`BASE` seulement** pour les modèles. `SYSTEM` et `BOARD` sont créés par l'appel des modules et processors (global au nœud, ou propre à la carte), comme aujourd'hui.
 - Le modèle fixe six champs ; l'usage n'ajoute que la direction, dans un coupler.
@@ -102,17 +76,31 @@ Méthode : [ia-guidelines.md](ia-guidelines.md) §3.7. Un commit par intention, 
 - Le catalogue est `src/core/config/channels/` (Q1, validé).
 - Un coupler a son descripteur `<nom>.coupler`, avec la section `base` (Q2, validé) ; il ne choisit que des `BASE`, et le `BASE` d'un nœud est son `.mtype` plus les couplers instanciés (C5, C6).
 
-## 7. Questions ouvertes
+## 4. Validation (2026-12-07)
 
-- **Q4. Les channels critiques** (`FAILSAFE_*`, `RUNLEVEL`) : ils sont `SYSTEM`, donc hors catalogue ; la proposition « un `critical` ne peut pas être candidat » ne concerne donc plus ce chantier.
-- **Q5. Thème `sound`** à ajouter quand les modules son reviendront.
+| Contrôle | Résultat |
+|---|---|
+| pytest du builder | 1608 (43 tests du catalogue dans `test_catalogue.py`) |
+| Mutants du builder | 17 sur le catalogue (dont 1 équivalent), 4 sur C3 : tués |
+| Monkey de la génération | étendu au catalogue (noms inconnus, doubles, champs redéfinis, modèles invalides, direction oubliée, `BASE` hors catalogue), vert |
+| Compilations (`.pio/build_all.sh`, 10 envs) | 10/10 |
+| Suites Unity (COM4, écho sur COM5) | `test_combus_loopback` 103, `test_peer_link` 102, `test_remote_link` 3, `test_one_type` 4, `test_runlevel` 20, `test_remote_source` 34 : tous verts |
+| Banc à deux cartes (`bench.py --a COM4 --b COM5 A B C`) | 53/53 |
 
-## 8. Avancement (2026-12-07)
+À savoir : le port de la carte d'écho change avec la prise USB (COM5 ou COM6) ; un premier passage a échoué pour cette seule raison. Après le banc, remettre `bench_echo` sur l'écho.
 
-| Étape | État | Preuve |
-|---|---|---|
-| K0, K1 | fait | `catalogue.py`, `base:` du `.mtype` et du `.coupler`, règles C1 à C8 : `test_catalogue.py` (43 tests), 17 mutants dont 1 équivalent |
-| K2 | fait | le dumper (10 `BASE`) et les types d'essai passent au catalogue ; **les en-têtes générés de la Volvo, de la télécommande, du banc et des types d'essai sont identiques**, sauf la remorque d'essai (thème de `TEST_BRAKE_BUS`, ordre de deux identifiants) |
-| K3 | fait | C3 appliquée (4 mutants tués) ; monkey du catalogue (noms inconnus, doubles, champs redéfinis, modèles invalides, direction oubliée, `BASE` écrit hors catalogue) |
-| K4 | fait | `cb_syntax.md`, README du builder, README des familles de machines |
-| Validation | **interne faite** | pytest (1608), 10 compilations, mutants, monkey, 6 suites Unity sur COM4 (103, 102, 3, 4, 20, 34 tests) et banc à deux cartes (53/53) : verts le 2026-12-07. Reste la revue externe |
+## 5. Laissé de côté, et où c'est repris
+
+| Sujet | Où |
+|---|---|
+| `requireComBus` (un processor déclare les `BASE` dont il a besoin) et les paquets `.cbproc` | [WIP - ComBus processors](<../WIP - ComBus processors.md>) §2 |
+| Q4 : les channels critiques (`FAILSAFE_*`, `RUNLEVEL`) sont `SYSTEM`, donc hors catalogue ; rien à faire ici | clos |
+| Q5 : thème `sound` à ajouter quand les modules son reviendront | [WIP - Master](<../WIP - Master.md>) §4 |
+| Un modèle qui change casse tous ses usages (C10) : à écrire dans le journal du build | [WIP - Master](<../WIP - Master.md>) §4 |
+| Revue indépendante en batterie, sur le tag ([ia-guidelines](../ia-guidelines.md) §3.7) | [WIP - Master](<../WIP - Master.md>) §1 bis |
+
+## 6. Reprendre après ce chantier
+
+- Lire d'abord [WIP - Master](<../WIP - Master.md>) : le chantier suivant est la norme des processors (§2, ordre 2).
+- Les règles de travail : `CLAUDE.md`, puis [ia-guidelines.md](../ia-guidelines.md).
+- Les outils de validation sont dans `.pio/` (ignoré par git, propre à ce poste) : `build_all.sh`, `unity_all.sh`, `unity_one.sh`, `d5_all.sh` (ports à vérifier).
