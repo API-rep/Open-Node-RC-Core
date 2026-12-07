@@ -8,3 +8,16 @@
 couplers:
   socket: []
   plug: []
+
+# The BASE of the type: the models it picks in core/config/channels/ (one definition, written once).
+base:
+  - BRAKE_BUS
+  - DUMP_BUS
+  - GEAR_BUS
+  - HAZARDS
+  - INDICATOR_LEFT
+  - INDICATOR_RIGHT
+  - LIGHTS
+  - STEERING_BUS
+  - SUBGEAR_BUS
+  - THROTTLE_BUS

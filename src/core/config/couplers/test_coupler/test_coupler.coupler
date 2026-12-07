@@ -1,0 +1,17 @@
+# test_coupler.coupler — the link channels of the TEST coupler
+#
+# The models the coupler picks (core/config/channels/), with what travels, seen from the SOCKET,
+# the machine that carries (the plug gets the mirror view):
+# - TEST_BRAKE_BUS, TEST_LIGHTS: computed by the tractor, sent to the plug (uplink);
+# - TEST_TILT_ANGLE, TEST_AXLE_LOAD: received from the plug (the TEST tractor does not know
+#   TEST_AXLE_LOAD: injected, an absent function);
+# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge), and by all the boards of each node.
+# The local channels of the coupler (command, engaged switch...) stay complete definitions in
+# test_coupler.cb.
+
+base:
+  - { id: TEST_BRAKE_BUS, nodeDirection: uplink }
+  - { id: TEST_TILT_ANGLE, nodeDirection: downlink }
+  - { id: TEST_AXLE_LOAD, nodeDirection: downlink }
+  - { id: TEST_LIGHTS, nodeDirection: uplink }
+  - { id: TEST_COUPLED_FAIL, nodeDirection: both_or }

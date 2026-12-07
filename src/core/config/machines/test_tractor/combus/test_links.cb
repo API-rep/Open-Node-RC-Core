@@ -1,70 +1,18 @@
-# test_links.cb — BASE profile and input of the TEST tractor type
+# test_links.cb — the input of the TEST tractor type
 #
 # A fictitious machine type used only by the tests of the links between
 # nodes (pytest, and the Unity test env).  Never loaded by a real machine:
 # the machine type filter keeps only the active type (MACHINE_TYPE_TEST_TRACTOR).
 # Names are prefixed TEST_ so that they never clash with a real profile.
 #
-# The BASE of a type writes no direction: the whole BASE is broadcast from the
-# main board to the extensions, and the coupler says what goes to the trailer.
-# - TEST_BRAKE_BUS, TEST_LIGHTS: sent to the trailer (the coupler: uplink);
-# - TEST_THROTTLE_BUS: on no link;
-# - TEST_TILT_ANGLE, received from the trailer, is not here: the coupler brings
-#   it;
-# - TEST_COUPLED_FAIL: fault shared by the whole convoy (the coupler: both_or);
-# - TEST_BEACON: on no link (the trailer does not know it).  It comes before
-#   the digital channels of the link in the local order, so that the table of
-#   the link is not the identity.
-# - TEST_GEAR_BUS: on no link; its logical zero is at CbusNeutral
-#   (`zeroAt: neutral`): test of the application accessors.
+# The BASE of the type is not written here: it is picked in test_tractor.mtype, from the
+# catalogue (core/config/channels/test_models.cb), and the coupler says what goes to the
+# trailer.  This file holds what a type writes itself:
 # - TEST_COUPLER_BTN: the coupling button of the TEST coupler, an input of the
 #   machine type (BOARD, requires HAS_REMOTE: on the board that acquires the
 #   commands), sent by the remote, read by the chain of the coupler.
 
 channels:
-
-- id: TEST_BRAKE_BUS
-  infoName: "Test brake"
-  type: analog
-  scope: BASE
-  theme: core
-  value: CbusNeutral
-
-- id: TEST_THROTTLE_BUS
-  infoName: "Test throttle"
-  type: analog
-  scope: BASE
-  theme: core
-  value: CbusNeutral
-
-- id: TEST_GEAR_BUS
-  infoName: "Test gear"
-  type: analog
-  scope: BASE
-  theme: core
-  value: CbusNeutral
-  zeroAt: neutral
-
-- id: TEST_BEACON
-  infoName: "Test beacon"
-  type: digital
-  scope: BASE
-  theme: core
-  value: low
-
-- id: TEST_LIGHTS
-  infoName: "Test lights"
-  type: digital
-  scope: BASE
-  theme: light
-  value: low
-
-- id: TEST_COUPLED_FAIL
-  infoName: "Test convoy fault"
-  type: digital
-  scope: BASE
-  theme: failsafe
-  value: fault
 
 - id: TEST_COUPLER_BTN
   infoName: "Test coupler button"

@@ -3,3 +3,12 @@
 couplers:
   socket: [test_coupler, test_tool]
   plug: []
+
+# The BASE of the type: the models it picks in core/config/channels/ (one definition, written once).
+base:
+  - TEST_BEACON
+  - TEST_BRAKE_BUS
+  - TEST_COUPLED_FAIL
+  - TEST_GEAR_BUS
+  - TEST_LIGHTS
+  - TEST_THROTTLE_BUS
