@@ -106,3 +106,13 @@ Méthode : [ia-guidelines.md](ia-guidelines.md) §3.7. Un commit par intention, 
 
 - **Q4. Les channels critiques** (`FAILSAFE_*`, `RUNLEVEL`) : ils sont `SYSTEM`, donc hors catalogue ; la proposition « un `critical` ne peut pas être candidat » ne concerne donc plus ce chantier.
 - **Q5. Thème `sound`** à ajouter quand les modules son reviendront.
+
+## 8. Avancement (2026-12-07)
+
+| Étape | État | Preuve |
+|---|---|---|
+| K0, K1 | fait | `catalogue.py`, `base:` du `.mtype` et du `.coupler`, règles C1 à C8 : `test_catalogue.py` (43 tests), 17 mutants dont 1 équivalent |
+| K2 | fait | le dumper (10 `BASE`) et les types d'essai passent au catalogue ; **les en-têtes générés de la Volvo, de la télécommande, du banc et des types d'essai sont identiques**, sauf la remorque d'essai (thème de `TEST_BRAKE_BUS`, ordre de deux identifiants) |
+| K3 | fait | C3 appliquée (4 mutants tués) ; monkey du catalogue (noms inconnus, doubles, champs redéfinis, modèles invalides, direction oubliée, `BASE` écrit hors catalogue) |
+| K4 | fait | `cb_syntax.md`, README du builder, README des familles de machines |
+| Validation | **interne faite** | pytest (1608), 10 compilations, mutants, monkey, 6 suites Unity sur COM4 (103, 102, 3, 4, 20, 34 tests) et banc à deux cartes (53/53) : verts le 2026-12-07. Reste la revue externe |

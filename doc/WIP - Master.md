@@ -32,7 +32,7 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 |---|---|---|---|---|---|
 | ComBus link rework | effectué | interne + externe | branche supprimée (2026-12-06) | mergé dans `main` (`26f5940`, 2026-12-05) | interne : pytest 1146, 6 suites Unity, banc 53/53. Externe : revues Kimi 02 à 09, essais Volvo aux derniers flashs, tests externes effectués (propriétaire, 2026-12-06). Reste : un essai long à la prochaine démo RC, la Volvo à deux cartes (banc moteurs), le monkey long sur cartes (facultatif) |
 | ComBus directions | effectué | interne | tag `test/combus-directions-2026-12-06` (branche supprimée après merge) | mergé dans `main` (2026-12-06, `--no-ff`) | interne : pytest 1445, 26 mutants, monkey (3000 puis 6000 graines, vert), 10 compilations, 6 suites Unity, banc 53/53. **Reste** : revue indépendante en batterie, sur le tag ([ia-guidelines](ia-guidelines.md) §3.7), essai sur la Volvo (les MD5 changent : reflasher la machine et la télécommande ensemble) |
-| Norme des channels communs, bibliothèques | en cours | non | `common-channels-rework` | pas mergé | §2, ordre 1 ; règles à valider ([WIP Common channels](<WIP - Common channels.md>)) |
+| Norme des channels communs, bibliothèques | en cours | interne faite | `common-channels-rework` | pas mergé | §2, ordre 1 ([WIP Common channels](<WIP - Common channels.md>), §8) : code et doc faits, pytest, 10 compilations, mutants, monkey, suites Unity et banc à deux cartes verts (2026-12-07) ; **reste** : revue externe |
 | Norme des processors | à faire | non | — | — | §2, ordre 2 ; étage système, verrou `HALT` |
 | Chaîne de simulation | à faire | non | — | — | §2, ordre 3 |
 | Feux | à faire | non | — | — | §2, ordre 4 |

@@ -15,8 +15,8 @@ machines/
 ├── machine_type.h             ← Dispatcher: MACHINE_TYPE_* → <family>_config.h
 ├── combus_types.h             ← Entry point for core code needing the ComBus IDs
 ├── dumper_truck/              ← One machine family
-│   ├── dumper_truck.mtype     ← The couplers the family supports
-│   ├── combus/*.cb            ← ComBus channels of the family
+│   ├── dumper_truck.mtype     ← The couplers the family supports, and the BASE models it picks
+│   ├── combus/*.cb            ← Its other ComBus channels (inputs: BOARD)
 │   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM)
 │   ├── inputs/
 │   │   ├── input.cb           ← Inputs of the type (*_STICK, *_BTN: BOARD, HAS_REMOTE)
@@ -65,7 +65,7 @@ The ComBus channels of a family are declared in `.cb` files, not in C++. The **C
 
 For core code that only needs the ID enums, include `core/config/machines/combus_types.h` (it includes `<combus_ids.h>`).
 
-The `.cb` files of a family mostly use the `BASE` scope: the standard profile of the machine type, common to all its machines. Two exceptions: its inputs are `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only; the channels its processing chains produce (`processors/`) are `SYSTEM`, shared by the boards of the node. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
+The `BASE` of a family is the standard profile of the machine type, common to all its machines. It is **picked, not written**: each channel is a model of the catalogue `core/config/channels/`, and the family lists the ones it uses in the `base:` section of its `.mtype`. Its own `.cb` files hold the rest: its inputs are `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only; the channels its processing chains produce (`processors/`), `SYSTEM`, shared by the boards of the node. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
 
 ---
 
@@ -79,7 +79,7 @@ src/core/config/machines/<family_name>/
 
 ### Step 2 — Declare the ComBus Contract
 
-Write the family channels as `.cb` files under `<family_name>/combus/`, with `scope: BASE` (see `doc/configuration/cb_syntax.md`). The builder discovers every `.cb` file under `src/`; no registration is needed.
+Pick the `BASE` channels of the family in the `base:` section of `<family_name>/<family_name>.mtype`, from the catalogue `core/config/channels/` (a channel the catalogue lacks is a new model, written once there, see `doc/configuration/cb_syntax.md`). Its other channels (inputs, computed states) are `.cb` files of the family, which the builder discovers on its own.
 
 ### Step 3 — Create the Family Umbrella
 
