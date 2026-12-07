@@ -38,21 +38,16 @@ All these channels belong to the **`failsafe`** theme: the **failsafe group**. T
 
 A contributor states a **fact** ("the battery is failing", "a link between boards is down"), without any severity. The chain that reads it decides the severity.
 
+A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a chain: it stays neutral, and **pluggable** into the hard chain (a serious fault) or the soft one (a lighter one). It is read by **a single chain**, which re-arms it after reading (§4): to change its severity, move its line to the other chain.
+
 | Contributor | Fact | Written by | Flag | Chain today |
 |---|---|---|---|---|
 | `VBAT_FAIL` | the battery is below its threshold | the battery module | `HAS_VBAT_FAILSAFE` | hard |
-| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the link supervisor | `HAS_BOARD_LINK_FAILSAFE` | hard |
-| `NODE_LINK_FAIL` | no command source drives (none alive, or several), or a receiving link to another node is lost | the [source manager](../input/README.md) on a board with a source module, the link supervisor elsewhere | `HAS_NODE_LINK_FAILSAFE` | soft |
-
-`BOARD_LINK_FAIL` and `NODE_LINK_FAIL` are fed by the **scope** of the link: a link between boards counts as lost if it is silent, or never seen once its startup grace (`startupGraceMs`) is over; a link to another node counts as soon as it is not alive, never seen included. There is no per-link loss policy: the severity is decided by placing the contributor in a chain. The link of a command source (the remote) does not count in `combus_links_lost()`: its loss is the loss of a source, counted by the source manager ([command sources](../input/README.md)).
-
-| Contributor | Fact | Written by | Flag | Chain |
-|---|---|---|---|---|
-| the contributor of a coupler, named by it (`TRAILER_LINK_FAIL`) | hitched without a healthy link: pairing failed or in conflict, link lost, or refused at boot | the link supervisor | none of its own: declared by the machine | chosen by the machine |
+| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the [link supervisor](../combus/protocol/link/README.md#at-runtime-the-supervisor) | `HAS_BOARD_LINK_FAILSAFE` | hard |
+| `NODE_LINK_FAIL` | one of:<br>- no command source drives (none alive, or several)<br>- a receiving link to another node is lost | on a board with a source module: the [source manager](../input/README.md)<br>elsewhere: the link supervisor | `HAS_NODE_LINK_FAILSAFE` | soft |
+| Coupler:<br>`TRAILER_LINK_FAIL`<br>`..._LINK_FAIL` | hitched without a healthy link:<br>- pairing failed or in conflict<br>- link lost<br>- link refused at boot | the link supervisor | none of its own: declared by the machine | chosen by the machine |
 
 The contributor of a coupler is healthy while nothing is hitched and during pairing, and a coupled link never counts in `NODE_LINK_FAIL`. See [coupling](../combus/protocol/coupling/README.md#loss).
-
-A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a chain: it stays neutral, and **pluggable** into the hard chain (a serious fault) or the soft one (a lighter one). It is read by **a single chain**, which re-arms it after reading (§4): to change its severity, move its line to the other chain.
 
 ---
 
