@@ -56,7 +56,7 @@ channels:
   - id: TEST_CHANNEL
     infoName: "Test channel"
     type: analog
-    scope: BASE
+    scope: BOARD
     theme: core
     value: CbusNeutral
 """

@@ -105,10 +105,11 @@ def test_bug02_the_channels_of_every_file_reach_the_boards_of_a_node(tmp_path, e
 
 @pytest.mark.parametrize("ext", ALL_EXTENSIONS)
 def test_bug02_a_coupler_and_a_machine_type_read_every_file(tmp_path, ext):
-    _write(tmp_path / "core/config/couplers/cpl" / f"a{ext}", *_yaml("TEST_X"))
-    _write(tmp_path / "core/config/machines/kind" / f"a{ext}", *_yaml("TEST_Y"))
+    # a local channel of the coupler, an input of the type: the BASE is picked, never written in a .cb
+    _write(tmp_path / "core/config/couplers/cpl" / f"a{ext}", *_yaml("CPL_X", scope="BOARD"), "  requires: [HAS_COUPLER_SOCKET_CPL]")
+    _write(tmp_path / "core/config/machines/kind" / f"a{ext}", *_yaml("TEST_Y", scope="BOARD"), "  requires: [HAS_REMOTE]")
     assert [c.id for c in load_type_base_channels(tmp_path, "kind")] == ["TEST_Y"]
-    assert [c.id for c in load_coupler_channels(tmp_path, "cpl")] == ["TEST_X"]
+    assert [c.id for c in load_coupler_channels(tmp_path, "cpl")] == ["CPL_X"]
 
 
 # --- BUG03: a flag with a value ---

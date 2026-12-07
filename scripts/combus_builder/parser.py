@@ -189,7 +189,17 @@ def discover_config_files(
     # never by discovery.
     found = [p for p in found if not _is_coupler_path(p)]
 
+    # The catalogue of BASE channel models (core/config/channels/) is read apart too:
+    # only the models picked by the machine type enter the node (catalogue.py).
+    found = [p for p in found if not is_catalogue_path(p)]
+
     return found
+
+
+def is_catalogue_path(path: Path) -> bool:
+    """True iff `path` is under core/config/channels/ (the catalogue of BASE channel models)."""
+    parts = path.parts
+    return any(parts[i:i + 3] == ("core", "config", "channels") for i in range(len(parts) - 2))
 
 
 def _is_coupler_path(path: Path) -> bool:
@@ -361,6 +371,14 @@ def discover_and_parse(
     buildroot = resolve_buildroot(env, project_root)
     files = discover_config_files(buildroot, machine_type=machine_type)
     parsed = parse_all(files)
+    from .catalogue import check_no_local_base
+    check_no_local_base(parsed)
+    if machine_type is not None:
+        # The BASE of the type: the models its .mtype picks, read from the catalogue.
+        from .catalogue import picked_documents
+        from .links import load_machine_type_config
+        config = load_machine_type_config(buildroot, machine_type)
+        parsed = parsed + picked_documents(buildroot, [(name, {}) for name in config.base])
     return buildroot, files, parsed
 
 
