@@ -43,7 +43,7 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 | `scope` | yes | `BASE`, `SYSTEM` or `BOARD` (see below) |
 | `theme` | yes | one of `core`, `failsafe`, `vbat`, `light`, `input`, `sim`, `coupler`, `remote`, `source` |
 | `boardDirection` | yes, on a `SYSTEM` channel | which board produces it and which receive it (see below) |
-| `nodeDirection` | yes, on a channel of a coupler | what the coupler carries, seen from the socket (see below) |
+| `nodeDirection` | in the `.coupler`, for each model it picks | what the coupler carries, seen from the socket (see below) |
 | `value` | yes | the safe value (see below) |
 | `requires` | no | build flags without which the channel does not exist |
 | `zeroAt` | no | analog only: where the logical zero sits (see below) |
@@ -82,7 +82,7 @@ A choice redefines nothing of the model: the same name has the same type and saf
 A channel writes the direction that fits its `scope`, and no other:
 
 * a `SYSTEM` channel writes `boardDirection`: which way it travels between the boards of the node, seen from the board that declares it: `uplink`, `downlink`, `both`, `none`, `both_or` for an alarm every board may raise;
-* a channel of a **coupler** (`BASE`, in `core/config/couplers/<name>/`) writes `nodeDirection`, with the same words, seen from the **socket**, the machine that carries;
+* a channel of a **coupler** gets its `nodeDirection` where the coupler picks it, in its `.coupler`: the same words, seen from the **socket**, the machine that carries;
 * the `BASE` of a **machine type** writes no direction: the whole `BASE` is broadcast from the main board to the extension boards of the node, and what leaves the node goes through a coupler;
 * a `BOARD` channel writes none: it stays on its board.
 
@@ -138,4 +138,7 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 ## Going Further
 
 * [ComBus](../combus.md): what the ComBus is.
+* [Channel Directions](../../src/core/system/combus/channel_directions.md): choosing a direction.
+* [The catalogue](../../src/core/config/channels/): the `BASE` models, real `.cb` files to start from.
+* [Machine families](../../src/core/config/machines/README.md): the files of a machine type, its `.mtype`.
 * [ComBus Builder in depth](../../scripts/combus_builder/README.md): how the files are found and read, the diffusion between boards, the fingerprints, the generated files.

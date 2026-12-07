@@ -126,7 +126,7 @@ Paths set aside, and why:
 | The inputs as `BASE` channels | a `BASE` channel cannot depend on a flag: the inputs would be on every node of the type, in its contract, in every frame between boards |
 | The inputs as `SYSTEM` channels | a `SYSTEM` channel is shared with every board of the node, and a link between nodes cannot write it |
 | `BOARD` inputs written by a link whose table grants the right | an exception in the rules of the layers; the mapper of the module gives the same result without it |
-| Going through a coupler | the channels of a coupler belong to the machine type, and the pairing and the trigger mean nothing for a controller |
+| Going through a coupler | a coupler links two machines: its channels are what they exchange, and the pairing and the trigger mean nothing for a controller |
 
 ---
 

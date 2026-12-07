@@ -2,15 +2,6 @@
 
 A channel is written by one board and read by others. Its direction says which, seen from the board that declares it: does this board produce the value, receive it, or share it? The links then carry each channel only the way its direction allows.
 
-A channel writes the direction that fits its scope, and no other:
-
-| Channel | Field | Seen from | Says |
-|---|---|---|---|
-| `SYSTEM` | `boardDirection` | the board that declares it | which board produces it, between the boards of the node |
-| a channel of a coupler (`BASE`) | `nodeDirection` | the socket, the machine that carries | what the coupler carries between two nodes |
-| `BASE` of a machine type | none | | the whole `BASE` is broadcast in the node |
-| `BOARD` | none | | the channel never leaves its board |
-
 ## The Idea
 
 A direction works like the permissions of a shared file, seen from a link:
@@ -36,9 +27,15 @@ So a received frame can only change the channels that the other end is allowed t
 
 `uplink_or` and `downlink_or` are accepted too, but only `both_or` is merged. Every `*_or` direction is for a digital channel.
 
-## Inside the Node: `boardDirection`
+## Inside the Node
 
-A `SYSTEM` channel is declared once, on the board that produces it, with `boardDirection: uplink`. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
+Between the boards of a node, each scope travels its own way:
+
+- **`SYSTEM`**: declared once, on the board that produces it, with `boardDirection: uplink`. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
+- **`BASE`**: the profile of the machine writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The channels a coupler brings are broadcast the same way: the extensions take the couplers of the main board, so that every board of the node has the same contract. One exception: a `both_or` channel of a coupler stays shared by OR between all the boards.
+- **`BOARD`**: never leaves its board.
+
+The remote and the couplers belong to the main board: a build refuses `HAS_REMOTE`, `HAS_REMOTE_*` or `HAS_COUPLER_*` on any other board. A board alone is the main board of its node.
 
 A channel has a single producer. The builder checks that the directions declared by the boards are consistent:
 
@@ -46,23 +43,15 @@ A channel has a single producer. The builder checks that the directions declared
 - `both` cannot be mixed with `uplink` or `downlink` on the same channel;
 - a channel received but produced by nobody is a dead channel: the build warns.
 
-## The `BASE`: Broadcast From the Main Board
-
-The `BASE` of a machine type is the profile of the machine. It writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The remote and the couplers belong to the main board, so a build refuses `HAS_REMOTE`, `HAS_REMOTE_*` or `HAS_COUPLER_*` on any other board. A board alone is the main board of its node.
-
-One exception: a `both_or` channel of a coupler stays shared by OR between all the boards of the node, in both ways.
-
-The main board also broadcasts what a coupler brings. The extensions take the couplers of the main board when the node is generated: they have the same channels (the tilt of a bucket received from the plug, the brake sent to the trailer), so that every board of the node has the same contract. Only the main board has the link of the coupler, its local channels and its chain.
-
 ## Between Nodes: `nodeDirection`
 
-What leaves the node goes through a coupler. A coupler is shared by two machines, so its `.cb` is written once, from the socket side, the machine that carries, and the builder gives the plug side the opposite directions:
+What leaves the node goes through a coupler. A coupler is shared by two machines, so its `.coupler` is written once, from the socket side, the machine that carries, and the builder gives the plug side the opposite directions:
 
 - `uplink`: the machine computes the value and sends it to the plug (the brake of a trailer);
 - `downlink`: the machine receives it from the plug (the tilt of a bucket);
 - `both_or`: a fault shared by the whole convoy.
 
-Only the channels of the coupler travel on the link, through its table. The remote does not relay commands for a coupler: it sends the inputs of the machine, and the machine computes what it sends to the plug.
+Only the channels of the coupler travel on the link, through its table. The machine computes what it sends to the plug: the [remote](../../../remotes/README.md) only sends its inputs.
 
 ## Going Further
 
