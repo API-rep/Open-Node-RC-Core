@@ -1,0 +1,79 @@
+# test_models.cb — the BASE models of the TEST machine types and of the TEST coupler
+#
+# Used only by the tests (pytest, the Unity test envs, the two-board bench).  Names are
+# prefixed TEST_ so that they never clash with a real model.  The TEST tractor, the TEST
+# trailer and the TEST coupler pick the same TEST_BRAKE_BUS, TEST_LIGHTS and
+# TEST_COUPLED_FAIL: one definition, written once.
+
+channels:
+
+- id: TEST_BRAKE_BUS
+  infoName: "Test brake"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+
+- id: TEST_THROTTLE_BUS
+  infoName: "Test throttle"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+
+- id: TEST_GEAR_BUS
+  infoName: "Test gear"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+- id: TEST_BEACON
+  infoName: "Test beacon"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low
+
+- id: TEST_LIGHTS
+  infoName: "Test lights"
+  type: digital
+  scope: BASE
+  theme: light
+  value: low
+
+- id: TEST_COUPLED_FAIL
+  infoName: "Test convoy fault"
+  type: digital
+  scope: BASE
+  theme: failsafe
+  value: fault
+
+- id: TEST_TILT_ANGLE
+  infoName: "Test tilt angle"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+
+- id: TEST_AXLE_LOAD
+  infoName: "Test axle load"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+
+- id: TEST_LAMP
+  infoName: "Test lamp"
+  type: digital
+  scope: BASE
+  theme: light
+  value: low
+
+- id: TEST_FOG
+  infoName: "Test fog light"
+  type: digital
+  scope: BASE
+  theme: light
+  value: low

@@ -140,6 +140,8 @@ Suite du codage centré `zeroAt` (link rework S3-4 : champ `.cb`, drapeau `Analo
 
 ### 2.8 Norme des channels communs et bibliothèques de types (repris du link rework, 2026-11-11)
 
+**Les channels communs sont faits (2026-12-07)** : [archive Common channels](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE`, choix dans le `.mtype`). Ce paragraphe garde les paquets de processors et leurs bibliothèques.
+
 **À traiter tôt** (décision du propriétaire, 2026-11-11) : les chantiers suivants (simulation, feux, télécommande, transports) reposeront sur les noms posés ici.
 
 - **Bibliothèque de channels communs (« patterns »)** (principe retenu le 2026-10-25) : un channel commun à plusieurs nœuds est **défini une seule fois dans le cœur** (nom, type, valeur sûre, peut-être un sens canonique), réutilisable, prédéfini et sûr par nature ; chaque type de machine déclare seulement qu'il l'utilise et dans quel sens. La concordance entre deux profils (même type, même valeur, aujourd'hui vérifiée après coup par le builder) devient acquise par construction, et la valeur sûre ne se redéfinit pas localement. La télécommande en sera la grande utilisatrice. Reste à fixer : le dossier du cœur, la forme de la référence dans un `.cb`, la migration des profils existants.

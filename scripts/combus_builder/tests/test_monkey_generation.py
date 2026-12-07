@@ -15,7 +15,8 @@ error of its own, or generate files that keep the rules of the directions
   - nothing but a documented error comes out.
 
 Two families, by seed parity: synthetic channels (any shape, any mistake), and the real
-machine types of the repository on nodes of 1 to 4 boards.
+machine types of the repository on nodes of 1 to 4 boards.  Two more run on their own: the
+links of a coupler, and the catalogue of BASE models picked by a type and by couplers.
 
 COMBUS_MONKEY_SEEDS (default 120) and COMBUS_MONKEY_SEED0 (default 0) set the run.
 """
@@ -50,6 +51,7 @@ from scripts.combus_builder.links import (
     remote_commands,
 )
 from scripts.combus_builder.node_context import NodeContext
+from scripts.combus_builder.links import load_coupler_channels, load_machine_type_config
 from scripts.combus_builder.parser import discover_and_parse
 from scripts.combus_builder.tests._cpp_compiler import find_cpp_compiler
 
@@ -453,6 +455,132 @@ def _run_links(seed: int):
 @pytest.mark.parametrize("seed", SEEDS)
 def test_monkey_links(seed):
     _run_links(seed)
+
+
+# =============================================================================
+# Family 4: the catalogue of models, picked by a type and by couplers
+# =============================================================================
+
+def _write_tree(root: Path, rng: random.Random):
+    """A random catalogue, a type `t` that picks from it, couplers that pick from it; the mistakes written down."""
+    mistakes = []
+    src = root / "src"
+    (src / "core/config/channels").mkdir(parents=True)
+    models = {}
+    for i in range(rng.randint(2, 8)):
+        type_ = rng.choice(["analog", "digital"])
+        theme = rng.choice(["core", "light", "failsafe"])
+        models[f"M{i}"] = {"type": type_, "theme": theme,
+                           "value": rng.choice(["CbusNeutral", "CbusMinVal", 0, 7]) if type_ == "analog"
+                           else ("fault" if theme == "failsafe" else "low"),   # an alarm is `fault`
+                           "zero": rng.choice([None, "neutral"]) if type_ == "analog" else None}
+    for i, (mid, m) in enumerate(models.items()):
+        extra = "" if m["zero"] is None else "    zeroAt: neutral\n"
+        if rng.random() < 0.06:
+            extra += rng.choice(["    candidate: true\n", "    requires: [HAS_X]\n", "    nodeDirection: uplink\n", "    safeAtInit: true\n"])
+            mistakes.append("model with a field of the use")
+        text = ("channels:\n  - id: " + mid + "\n    infoName: x\n    type: " + m["type"] + "\n    scope: BASE\n    theme: "
+                + m["theme"] + "\n    value: " + str(m["value"]) + "\n" + extra)
+        if rng.random() < 0.04:                               # a model that is not a BASE channel
+            text = text.replace("scope: BASE", rng.choice(["scope: SYSTEM", "scope: BOARD"]))
+            mistakes.append("model not BASE")
+        (src / "core/config/channels" / f"m{i}.cb").write_text(text, encoding="utf-8")
+    if rng.random() < 0.05:                                   # the same id in two files
+        (src / "core/config/channels" / "dup.cb").write_text(
+            "channels:\n  - id: M0\n    infoName: x\n    type: " + models["M0"]["type"] + "\n    scope: BASE\n    theme: core\n    value: 0\n", encoding="utf-8")
+        mistakes.append("duplicate model")
+
+    def picks_for(names, directions):
+        entries = []
+        for n in names:
+            entry = {"id": n} if (directions or rng.random() < 0.3) else n
+            entries.append((n, entry))
+        return entries
+
+    names = rng.sample(sorted(models), rng.randint(1, len(models)))
+    entries = [(n, n) for n in names]
+    if rng.random() < 0.08: entries.append(("NOPE", "NOPE")); mistakes.append("unknown model")
+    if rng.random() < 0.08: entries.append((names[0], names[0])); mistakes.append("picked twice")
+    if rng.random() < 0.06: entries.append(("M0", {"id": "M0", "nodeDirection": "uplink"})); mistakes.append("parameter in a type")
+    if rng.random() < 0.06: entries.append((names[-1] + "x", {"id": names[-1], rng.choice(["type", "value", "zeroAt", "theme", "infoName"]): "x"})); mistakes.append("redefined field")
+    tdir = src / "core/config/machines/t"
+    tdir.mkdir(parents=True)
+    def yml(e):
+        return "  - " + (e if isinstance(e, str) else "{ " + ", ".join(f"{k}: {v}" for k, v in e.items()) + " }") + chr(10)
+    if rng.random() < 0.04:                                   # not a list
+        (tdir / "t.mtype").write_text("base: " + entries[0][0] + chr(10), encoding="utf-8")
+        mistakes.append("base is not a list")
+    else:
+        (tdir / "t.mtype").write_text("base:" + chr(10) + "".join(yml(e) for _n, e in entries), encoding="utf-8")
+    if rng.random() < 0.06:                                   # a BASE written outside the catalogue
+        (tdir / "local.cb").write_text("channels:\n  - id: LOCAL_X\n    infoName: x\n    type: analog\n    scope: BASE\n    theme: core\n    value: 0\n", encoding="utf-8")
+        mistakes.append("local BASE")
+    elif rng.random() < 0.06:                                 # a candidate stays local: allowed
+        (tdir / "local.cb").write_text("channels:\n  - id: LOCAL_X\n    infoName: x\n    type: analog\n    scope: BASE\n    theme: core\n    value: 0\n    candidate: true\n", encoding="utf-8")
+
+    couplers = {}
+    for c in range(rng.randint(0, 2)):
+        cname = f"c{c}"
+        cnames = rng.sample(sorted(models), rng.randint(1, len(models)))
+        lines = []
+        for n in cnames:
+            token = rng.choice(["uplink", "downlink", "both"]) if models[n]["type"] == "analog" else rng.choice(["uplink", "downlink", "both", "both_or"])
+            if rng.random() < 0.08:
+                lines.append("  - { id: " + n + " }" + chr(10)); mistakes.append("coupler without a direction")
+            else:
+                lines.append("  - { id: " + n + ", nodeDirection: " + token + " }" + chr(10))
+                couplers.setdefault(cname, {})[n] = token
+        cdir = src / "core/config/couplers" / cname
+        cdir.mkdir(parents=True)
+        (cdir / f"{cname}.coupler").write_text("base:" + chr(10) + "".join(lines), encoding="utf-8")
+        couplers.setdefault(cname, {})
+        if rng.random() < 0.05:
+            (cdir / f"{cname}.cb").write_text("channels:\n  - id: " + cname.upper() + "_X\n    infoName: x\n    type: analog\n    scope: BASE\n    theme: core\n    value: 0\n", encoding="utf-8")
+            mistakes.append("a coupler defines a BASE")
+    return models, [n for n, _e in entries if n in models], couplers, mistakes
+
+
+def _run_catalogue(seed: int, tmp: Path):
+    rng = random.Random(seed)
+    models, picked, couplers, mistakes = _write_tree(tmp, rng)
+    src = tmp / "src"
+    try:
+        _, _, parsed = discover_and_parse(project_root=tmp, machine_type="t")
+        chs = {c.id: c for c in canonize(parsed).canonical_definitions}
+        cfg = load_machine_type_config(src, "t")
+        loaded = {name: {c.id: c for c in load_coupler_channels(src, name)} for name in couplers}
+    except (ChannelError, LinkError) as e:
+        assert mistakes, f"seed {seed}: a valid tree was refused: {type(e).__name__}: {str(e)[:300]}"
+        return "refused"
+    assert not mistakes, f"seed {seed}: a mistake was accepted: {mistakes}"
+    base = {i for i, c in chs.items() if c.scope == "BASE" and i != "LOCAL_X_NEXT"}
+    assert base == set(picked), f"seed {seed}: the BASE of the type is not what it picks: {sorted(base)} / {sorted(picked)}"
+    assert set(cfg.base) == set(picked)
+    for cid in base:                                          # a choice redefines nothing of the model
+        m = models[cid]
+        assert (chs[cid].type, chs[cid].theme, chs[cid].zero_at_neutral) == (m["type"], m["theme"], m["zero"] == "neutral"), f"seed {seed}: {cid}"
+    for name, written in couplers.items():                    # the direction is the one written, nothing else is
+        assert set(i for i, c in loaded[name].items() if c.scope == "BASE") == set(written), f"seed {seed}: coupler {name}"
+        for cid, token in written.items():
+            want = {"uplink": ({"uplink"}, set()), "downlink": ({"downlink"}, set()), "both": ({"uplink", "downlink"}, set()),
+                    "both_or": (set(), {"uplink", "downlink"})}[token]
+            assert (set(loaded[name][cid].direction), set(loaded[name][cid].direction_or)) == want, f"seed {seed}: {name}.{cid}"
+            assert (loaded[name][cid].type, loaded[name][cid].theme) == (models[cid]["type"], models[cid]["theme"])
+    return "generated"
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_monkey_catalogue(seed):
+    with tempfile.TemporaryDirectory() as td:
+        _run_catalogue(seed, Path(td))
+
+
+def test_the_catalogue_monkey_reaches_both_outcomes():
+    seen = {"refused": 0, "generated": 0}
+    for seed in range(SEED0, SEED0 + 150):
+        with tempfile.TemporaryDirectory() as td:
+            seen[_run_catalogue(seed, Path(td))] += 1
+    assert seen["refused"] >= 15 and seen["generated"] >= 15, seen
 
 
 def test_the_monkey_reaches_both_outcomes():

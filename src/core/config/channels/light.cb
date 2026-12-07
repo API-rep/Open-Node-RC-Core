@@ -1,0 +1,41 @@
+# light.cb — driver light channels of the machines (BASE models)
+#
+# - LIGHTS: main lights toggle (head + tail).
+# - INDICATOR_LEFT / INDICATOR_RIGHT: turn signals.
+# - HAZARDS: hazard flashers (both indicators at once).
+#
+# Written by the input chain of the machine, read by the light module.
+
+channels:
+
+- id: LIGHTS
+  infoName: "Main lights toggle"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: INDICATOR_LEFT
+  infoName: "Left turn indicator"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: INDICATOR_RIGHT
+  infoName: "Right turn indicator"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: HAZARDS
+  infoName: "Hazard flashers"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+# -----------------------------------------------------------------------------
+# DIGITAL — motion-derived light states (SYSTEM, internal)
+# -----------------------------------------------------------------------------

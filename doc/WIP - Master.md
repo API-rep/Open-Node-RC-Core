@@ -11,6 +11,8 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
+**Aucun chantier ouvert.** Le chantier Common channels est clos et archivé : [archive du chantier](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE` dans `src/core/config/channels/`, choisis par les `.mtype` et les couplers). Mergé dans `main` le 2026-12-07, tag `test/common-channels-2026-12-07`. Le chantier suivant est la norme des processors (§2, ordre 2).
+
 **Le chantier ComBus directions est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus directions.md>) (`nodeDirection` dans les couplers, `boardDirection` sur les `SYSTEM`, le `BASE` diffusé de la carte mère vers les extensions). Branche `combus-directions-rework`, validation complète verte le 2026-12-06 ; reste le merge dans `main` (feu vert du propriétaire). Le chantier suivant, la norme des channels communs (§2, ordre 1), s'écrira directement dans ce format.
 
 **Le ComBus link rework est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus link rework.md>) (livré, revues 08 et 09 closes, limites acceptées, ce qui est repris ailleurs). Mergé dans `main` le 2026-12-05 (`26f5940`, poussé) : le chantier suivant part de `main`. Reste :
@@ -30,7 +32,7 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 |---|---|---|---|---|---|
 | ComBus link rework | effectué | interne + externe | branche supprimée (2026-12-06) | mergé dans `main` (`26f5940`, 2026-12-05) | interne : pytest 1146, 6 suites Unity, banc 53/53. Externe : revues Kimi 02 à 09, essais Volvo aux derniers flashs, tests externes effectués (propriétaire, 2026-12-06). Reste : un essai long à la prochaine démo RC, la Volvo à deux cartes (banc moteurs), le monkey long sur cartes (facultatif) |
 | ComBus directions | effectué | interne | tag `test/combus-directions-2026-12-06` (branche supprimée après merge) | mergé dans `main` (2026-12-06, `--no-ff`) | interne : pytest 1445, 26 mutants, monkey (3000 puis 6000 graines, vert), 10 compilations, 6 suites Unity, banc 53/53. **Reste** : revue indépendante en batterie, sur le tag ([ia-guidelines](ia-guidelines.md) §3.7), essai sur la Volvo (les MD5 changent : reflasher la machine et la télécommande ensemble) |
-| Norme des channels communs, bibliothèques | à faire | non | — | — | §2, ordre 1 ; s'écrit dans le format `nodeDirection` / `boardDirection` |
+| Norme des channels communs | effectué | interne | tag `test/common-channels-2026-12-07` (branche supprimée après merge) | mergé dans `main` (2026-12-07, `--no-ff`) | interne : pytest 1608, mutants, monkey, 10 compilations, 6 suites Unity, banc 53/53 ([archive](<archives/2026-12 - Common channels.md>)). **Reste** : revue indépendante en batterie, sur le tag |
 | Norme des processors | à faire | non | — | — | §2, ordre 2 ; étage système, verrou `HALT` |
 | Chaîne de simulation | à faire | non | — | — | §2, ordre 3 |
 | Feux | à faire | non | — | — | §2, ordre 4 |
@@ -84,6 +86,9 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
   - **Ce qui ne change pas** : `DEBUG_SYSTEM` reste le flag de compilation qui fait exister les logs dans le firmware ; la session ne décide que de leur affichage, à l'exécution.
   - **Quand** : après le merge du link rework, ou avec le chantier des transports (ESP-NOW change le chemin chaud des liens). Le module touché : `src/core/system/debug/logging/` (et le tableau de bord, qui partage le port série). Ensuite, mesurer `DEBUG_DASHBOARD` sur la Volvo et rejouer le levier 0.
 
+- **Common channels : ce qui reste** (fait le 2026-12-07, voir l'[archive](<archives/2026-12 - Common channels.md>)) :
+  - thème `sound` à ajouter au catalogue quand les modules son reviendront.
+  - un modèle qui change casse tous ses usages (MD5) : à écrire comme changement cassant dans le journal du build et la doc (règle C10).
 - **ComBus directions : ce qui reste** (fait le 2026-12-06, voir l'[archive](<archives/2026-12 - ComBus directions.md>)) :
   - un `boardDirection: downlink` sur un `BASE` (un producteur autre que la carte mère, désigné par `requires` : par exemple `DUMP_ANGLE` sous `HAS_DUMP_SENSOR`, sur la seule extension qui porte le capteur) n'existe pas : un `BASE` est refusé de `requires`. À reprendre au premier cas réel ;
   - **plus tard, à vérifier** : relier deux cartes mères par un coupler pour cumuler deux entrées télécommande (double commande), selon le type (remorque).

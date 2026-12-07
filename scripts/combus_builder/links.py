@@ -68,6 +68,7 @@ import yaml
 
 from .canon import canonize
 from .canon.channels import REMOTE_INPUT_FLAG, ChannelDefinition
+from .catalogue import MODEL_FIELDS, check_no_local_base, picked_documents
 from .parser import CONFIG_EXTENSIONS, parse_yaml_file
 
 SOCKET_FLAG_PREFIX = "HAS_COUPLER_SOCKET_"   # the side that carries (0 to n)
@@ -163,18 +164,25 @@ def node_category(defines) -> str:
     return category
 
 
-def _folder_channels(folder: Path) -> list[ChannelDefinition]:
-    """The channels of every configuration file of a folder, read apart from the discovery."""
+def _folder_channels(folder: Path, extra=()) -> list[ChannelDefinition]:
+    """The channels of every configuration file of a folder, read apart from the discovery.
+
+    `extra`: parsed documents added to the folder's own (the models a type or a coupler picks).
+    """
     files = sorted(p for p in folder.rglob("*") if p.suffix.lower() in CONFIG_EXTENSIONS)
-    return canonize([parse_yaml_file(p) for p in files]).canonical_definitions
+    own = [parse_yaml_file(p) for p in files]
+    check_no_local_base(own)                       # a BASE channel is a model: picked, never defined here
+    return canonize(own + list(extra)).canonical_definitions
 
 
 def load_type_base_channels(buildroot: Path, type_dir: str) -> list[ChannelDefinition]:
-    """Read the BASE channels and the inputs of a machine type apart (tests and diagnostics)."""
+    """Read the BASE channels (the models its .mtype picks) and the inputs of a machine type apart (tests and diagnostics)."""
     folder = Path(buildroot) / "core" / "config" / "machines" / type_dir
     if not folder.is_dir():
         raise LinkError(f"machine type {type_dir!r}: no profile folder {folder}")
-    return [ch for ch in _folder_channels(folder) if ch.scope == "BASE" or is_remote_input(ch)]
+    base = load_machine_type_config(buildroot, type_dir).base
+    picked = picked_documents(buildroot, [(name, {}) for name in base])
+    return [ch for ch in _folder_channels(folder, picked) if ch.scope == "BASE" or is_remote_input(ch)]
 
 
 def _side_flags(name: str) -> frozenset[str]:
@@ -196,7 +204,15 @@ def load_coupler_channels(buildroot: Path, name: str) -> list[ChannelDefinition]
     folder = Path(buildroot) / "core" / "config" / "couplers" / name
     if not folder.is_dir():
         raise LinkError(f"coupler {name!r}: no folder {folder}")
-    channels = _folder_channels(folder)
+    descriptor = folder / f"{name}.coupler"
+    picks = []
+    if descriptor.is_file():
+        data = yaml.safe_load(descriptor.read_text(encoding="utf-8")) or {}
+        unknown = set(data) - {"base"}
+        if unknown:
+            raise LinkError(f"{descriptor.name}: unknown field(s) {sorted(unknown)}")
+        picks = parse_picks(data.get("base"), descriptor, allowed=("nodeDirection",), required=("nodeDirection",))
+    channels = _folder_channels(folder, picked_documents(buildroot, picks))
     if not channels:
         raise LinkError(f"coupler {name!r}: no channel in {folder} (a passive coupler has at least its local channels)")
     prefix = name.upper() + "_"
@@ -320,9 +336,49 @@ def remote_channels(channels, machine_type: str) -> list[ChannelDefinition]:
 
 @dataclass(frozen=True)
 class MachineTypeConfig:
-    """The couplers a machine type supports (<type>.mtype), part of its contract."""
+    """The couplers a machine type supports and the BASE models it picks (<type>.mtype), its contract."""
     socket: tuple[str, ...] = ()
     plug: tuple[str, ...] = ()
+    base: tuple[str, ...] = ()      # the models of the catalogue the type picks (catalogue.py)
+
+
+def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required: tuple[str, ...] = ()):
+    """The `base` section of a .mtype or of a .coupler: [(model id, {parameters})].
+
+    An entry is a model name, or `{ id: NAME, <parameter>: ... }`.  `allowed` lists the
+    parameters of the use (a coupler's `nodeDirection`), `required` those that must be
+    written.  Refused (LinkError): a section that is not a list, an entry that is neither
+    a name nor a mapping with an `id`, a model picked twice, a parameter that is not
+    allowed here, one that is required and missing, and any field of the model itself
+    (a choice redefines nothing of it).
+    """
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        raise LinkError(f"{where.name}: `base` is a list of model names, got {type(entries).__name__}")
+    picks, seen = [], set()
+    for entry in entries:
+        if isinstance(entry, str):
+            name, params = entry, {}
+        elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            name = entry["id"]
+            params = {k: v for k, v in entry.items() if k != "id"}
+        else:
+            raise LinkError(f"{where.name}: `base` entry {entry!r} must be a model name, or `{{ id: NAME }}`")
+        if name in seen:
+            raise LinkError(f"{where.name}: `base`: model {name!r} picked twice")
+        seen.add(name)
+        for key in params:
+            if key in MODEL_FIELDS:
+                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is the model's, a choice redefines nothing of it")
+            if key not in allowed:
+                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is not accepted here "
+                                f"(allowed: {', '.join(allowed) or 'none'})")
+        for key in required:
+            if key not in params:
+                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is required")
+        picks.append((name, params))
+    return picks
 
 
 def load_machine_type_config(buildroot: Path, type_dir: str) -> MachineTypeConfig:
@@ -331,14 +387,15 @@ def load_machine_type_config(buildroot: Path, type_dir: str) -> MachineTypeConfi
     if not path.is_file():
         return MachineTypeConfig()
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    unknown = set(data) - {"couplers"}
+    unknown = set(data) - {"couplers", "base"}
     if unknown:
         raise LinkError(f"{path.name}: unknown field(s) {sorted(unknown)}")
     couplers = data.get("couplers") or {}
     unknown = set(couplers) - {SOCKET, PLUG}
     if unknown:
         raise LinkError(f"{path.name}: couplers: unknown side(s) {sorted(unknown)}")
-    return MachineTypeConfig(socket=tuple(couplers.get(SOCKET) or ()), plug=tuple(couplers.get(PLUG) or ()))
+    base = tuple(name for name, _params in parse_picks(data.get("base"), path))
+    return MachineTypeConfig(socket=tuple(couplers.get(SOCKET) or ()), plug=tuple(couplers.get(PLUG) or ()), base=base)
 
 
 def _plug_sourced(coupler_chs, name: str) -> list[ChannelDefinition]:

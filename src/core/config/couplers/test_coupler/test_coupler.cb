@@ -1,20 +1,12 @@
-# test_coupler.cb — the TEST coupler
+# test_coupler.cb — the local channels of the TEST coupler
 #
 # A fictitious coupler used only by the tests (pytest, and the Unity test
-# env), carried by the TEST tractor (socket) and the TEST trailer (plug).  A coupler is the norm of a link, like a standard plug: its
-# channels are the full contract of the link, whatever the machines carrying
-# it know.  A channel of the coupler unknown to a machine type is injected in
-# the ComBus of the node, at its safe value.
-#
-# A coupler is the only place of `nodeDirection`: what travels between two
-# nodes, seen from the SOCKET (the plug gets the mirror view).  The BASE of a
-# machine type writes none:
-# - TEST_BRAKE_BUS, TEST_LIGHTS: computed by the tractor, sent to the plug
-#   (uplink);
-# - TEST_TILT_ANGLE, TEST_AXLE_LOAD: received from the plug (the TEST
-#   tractor does not know TEST_AXLE_LOAD: injected, an absent function);
-# - TEST_COUPLED_FAIL: fault shared by the whole convoy (OR merge), and by all
-#   the boards of each node.
+# env), carried by the TEST tractor (socket) and the TEST trailer (plug).  A coupler is the norm
+# of a link, like a standard plug: its link channels are the full contract of the link, whatever
+# the machines carrying it know.  They are BASE models of the catalogue, picked in
+# test_coupler.coupler with their `nodeDirection`; a channel unknown to a machine type is injected in
+# the ComBus of the node, at its safe value.  This file holds what the coupler writes itself:
+# its local channels.
 #
 # Local channels: BOARD (or SYSTEM when the switch sits on another
 # board of the node), they require the flag of one side of the coupler
@@ -32,46 +24,6 @@
 #   guard ("you may couple"), present with HAS_TEST_COUPLER_ENGAGED_SW.
 
 channels:
-
-- id: TEST_BRAKE_BUS
-  infoName: "Test brake"
-  type: analog
-  scope: BASE
-  theme: core
-  nodeDirection: uplink
-  value: CbusNeutral
-
-- id: TEST_TILT_ANGLE
-  infoName: "Test tilt angle"
-  type: analog
-  scope: BASE
-  theme: core
-  nodeDirection: downlink
-  value: CbusNeutral
-
-- id: TEST_AXLE_LOAD
-  infoName: "Test axle load"
-  type: analog
-  scope: BASE
-  theme: core
-  nodeDirection: downlink
-  value: CbusNeutral
-
-- id: TEST_LIGHTS
-  infoName: "Test lights"
-  type: digital
-  scope: BASE
-  theme: light
-  nodeDirection: uplink
-  value: low
-
-- id: TEST_COUPLED_FAIL
-  infoName: "Test convoy fault"
-  type: digital
-  scope: BASE
-  theme: failsafe
-  nodeDirection: both_or
-  value: fault
 
 - id: TEST_COUPLER_CMD
   infoName: "Test coupler command"

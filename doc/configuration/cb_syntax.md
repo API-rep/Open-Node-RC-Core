@@ -52,9 +52,30 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 
 ### `scope`
 
-* `BASE`: the profile of the machine type, common to all its machines;
+* `BASE`: the profile of the machine type, common to all its machines. It is **a model of the catalogue**, never written in a machine's own `.cb` (see below);
 * `SYSTEM`: shared by the boards of the node;
 * `BOARD`: private to one board.
+
+### The Catalogue of `BASE` Models
+
+A `BASE` channel is written **once**, in the catalogue `src/core/config/channels/`, as a **model**: name, type, safe value, `zeroAt`, theme and label, and nothing else (no `requires`, no `candidate`, no direction: they belong to the use). The channels a machine type uses are **picked**, not redefined:
+
+```yaml
+# machines/dumper_truck/dumper_truck.mtype
+base:
+  - BRAKE_BUS
+  - THROTTLE_BUS
+```
+
+A coupler picks its models in `<name>/<name>.coupler`, with the direction it carries, seen from the socket:
+
+```yaml
+# couplers/test_coupler/test_coupler.coupler
+base:
+  - { id: TEST_BRAKE_BUS, nodeDirection: uplink }
+```
+
+A choice redefines nothing of the model: the same name has the same type and safe value everywhere, on the machine and on the coupler. A `.cb` written outside the catalogue cannot declare a `BASE` channel, except a channel on trial (`candidate: true`), which becomes a model once validated. The `BASE` of a node is the models its `.mtype` picks, plus those of the couplers the node declares.
 
 ### The Directions
 
@@ -102,6 +123,9 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | `` `theme` must be one of ... `` | use a theme of the list, or ask for a new one in the builder |
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |
 | `channel BASE 'X' declares requires=...` | remove `requires`, or move the channel to `SYSTEM` or `BOARD` |
+| `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
+| `` model 'X' is not in the catalogue `` | write the model in `core/config/channels/`, or fix the name in the `base:` section |
+| `` a choice redefines nothing of it `` | in `base:`, name the model only: its fields are the model's |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
 | `` `direction` is removed `` | write `boardDirection` (a `SYSTEM` channel) or `nodeDirection` (a channel of a coupler); a `BOARD` channel and the `BASE` of a machine type write none |
 | `` `downlink_pt` is removed `` | in a coupler, a value the machine computes and sends to the plug is `nodeDirection: uplink`; the `BASE` is broadcast in the node without any word |
