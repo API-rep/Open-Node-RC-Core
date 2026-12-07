@@ -23,7 +23,7 @@ So a received frame can only change the channels that the other end is allowed t
 | keeps it to itself | `none` |
 | shares an alarm that every board may raise | `both_or` |
 
-`both_or` is for an alarm that belongs to the whole node, such as the [failsafe](../failsafe/failsafe_module.md#shared-across-the-node): any board may raise it, and it stays raised as long as one board raises it.
+`both_or` is for an alarm that belongs to the whole node, such as the [failsafe](../failsafe/README.md#shared-across-the-node): any board may raise it, and it stays raised as long as one board raises it.
 
 `uplink_or` and `downlink_or` are accepted too, but only `both_or` is merged. Every `*_or` direction is for a digital channel.
 
@@ -32,7 +32,7 @@ So a received frame can only change the channels that the other end is allowed t
 Between the boards of a node, each scope travels its own way:
 
 - **`SYSTEM`**: declared once, on the board that produces it, with `boardDirection: uplink`. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
-- **`BASE`**: the profile of the machine writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The channels a coupler brings are broadcast the same way: the extensions take the couplers of the main board, so that every board of the node has the same contract. One exception: a `both_or` channel of a coupler stays shared by OR between all the boards.
+- **`BASE`**: the profile of the machine (its models are picked from the [catalogue](../../config/channels/README.md)) writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The channels a coupler brings are broadcast the same way: the extensions take the couplers of the main board, so that every board of the node has the same contract. One exception: a `both_or` channel of a coupler stays shared by OR between all the boards.
 - **`BOARD`**: never leaves its board.
 
 The remote and the couplers belong to the main board: a build refuses `HAS_REMOTE`, `HAS_REMOTE_*` or `HAS_COUPLER_*` on any other board. A board alone is the main board of its node.
@@ -58,5 +58,5 @@ Only the channels of the coupler travel on the link, through its table. The mach
 - [`.cb` syntax](../../../../doc/configuration/cb_syntax.md): writing a channel
 - [ComBus](README.md): the layers and their access rules
 - [ComBus transmission](protocol/README.md): where the channels are sent and received
-- [Failsafe module](../failsafe/failsafe_module.md): how a `both_or` alarm is merged across the node
+- [Failsafe module](../failsafe/README.md): how a `both_or` alarm is merged across the node
 - [ComBus Builder](../../../../scripts/combus_builder/README.md#direction-inside-the-node): how the directions are computed for each board

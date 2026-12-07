@@ -35,7 +35,3 @@ channels:
   theme: light
   scope: BASE
   value: low
-
-# -----------------------------------------------------------------------------
-# DIGITAL — motion-derived light states (SYSTEM, internal)
-# -----------------------------------------------------------------------------

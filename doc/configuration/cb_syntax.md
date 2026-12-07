@@ -139,6 +139,6 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 
 * [ComBus](../combus.md): what the ComBus is.
 * [Channel Directions](../../src/core/system/combus/channel_directions.md): choosing a direction.
-* [The catalogue](../../src/core/config/channels/): the `BASE` models, real `.cb` files to start from.
+* [The catalogue](../../src/core/config/channels/README.md): the `BASE` models, how they are picked, real `.cb` files to start from.
 * [Machine families](../../src/core/config/machines/README.md): the files of a machine type, its `.mtype`.
 * [ComBus Builder in depth](../../scripts/combus_builder/README.md): how the files are found and read, the diffusion between boards, the fingerprints, the generated files.
