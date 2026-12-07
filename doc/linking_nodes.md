@@ -8,7 +8,7 @@ This document explains how Open RC Node links [nodes](nodes.md) together, and wh
 
 ## Two Kinds of Links
 
-* **Inside a node**, the main board and its sub-boards share the channels of their node (the `SYSTEM` layer, which includes `BASE`). See [Inside a Node](nodes.md#inside-a-node).
+* **Inside a node**, the main board and its sub-boards share the channels of their node (the `SYSTEM` layer, and the `BASE` broadcast by the main board). See [Inside a Node](nodes.md#inside-a-node).
 * **Between nodes**, a remote and its machine, a truck and its trailer exchange only the channels of their link: the inputs of the machine, or the channels of a coupler.
 
 This document focuses on this second kind of link.

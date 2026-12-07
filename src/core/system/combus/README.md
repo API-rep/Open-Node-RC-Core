@@ -93,8 +93,8 @@ A layer adds channels; it never replaces a lower one.
 - **Purpose**: the profile of a machine type (truck, excavator, tractor...): the channels common to all its machines, and to all their boards.
 - **Example**: the commands the machine applies, computed from its inputs: `STEERING_BUS`, `THROTTLE_BUS`, `BRAKE_BUS`.
 - **Characteristics**:
-  - defined once per machine type (`core/config/machines/<type>/`), identical for all its machines;
-  - shared by the boards of a node;
+  - each channel written once, as a model of the [catalogue](../../config/channels/README.md), and picked by the machine type in its `.mtype`; identical for all its machines;
+  - broadcast from the main board to the other boards of the node;
   - never conditional: a `BASE` channel cannot depend on a build flag.
 
 ### SYSTEM (Intra-node)
@@ -139,7 +139,7 @@ Channels are not written by hand: each one is declared in a `.cb` file, and the 
 | `type` | `analog` (0 to 65535) or `digital` |
 | `scope` | its layer: `BASE`, `SYSTEM` or `BOARD` |
 | `theme` | its functional group (`core`, `failsafe`, `light`...) |
-| `boardDirection`, `nodeDirection` | which way it travels: `uplink`, `downlink`, `both`, `none`; `*_or` for a shared fault. `boardDirection` is for a `SYSTEM` channel, `nodeDirection` for a channel of a coupler, the `BASE` of a machine type writes none ([Channel Directions](channel_directions.md)) |
+| `boardDirection`, `nodeDirection` | which way it travels: `uplink`, `downlink`, `both`, `none`; `*_or` for a shared fault. `boardDirection` is for a `SYSTEM` channel, `nodeDirection` for a channel of a coupler, in its `.coupler`, the `BASE` of a machine type writes none ([Channel Directions](channel_directions.md)) |
 | `value` | its **safe value**: neutral for an analog channel, `false` for a digital one, `fault` for an alarm |
 | `requires` | the build flags without which the channel does not exist |
 | `zeroAt` | where the logical zero of an analog channel sits: at 0, or at neutral |
