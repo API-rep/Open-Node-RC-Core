@@ -10,6 +10,7 @@ A closed work site leaves a frozen archive in [archives/](archives/), in French:
 * [ComBus directions](<archives/2026-12 - ComBus directions.md>) — closed on 2026-12-06
 
 * [Master](<WIP - Master.md>) — entry point of the work sites
+* [Common channels](<WIP - Common channels.md>) — a catalogue of `BASE` channel models in the core, picked by the machine types (`.mtype`) and the couplers
 * [ComBus processors](<WIP - ComBus processors.md>) — the norm of the common channels and of the processors: processing flag per theme, packages, redefinition core → machine type → machine
 * [Simulation chain](<WIP - Simulation chain.md>) — putting the machine processing chain in order: type contract, default mapping, overwrite by the machine, safe at neutral
 * [Light rework](<WIP - Light rework.md>) — state of the light module and the rules decided for it
