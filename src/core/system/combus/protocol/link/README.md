@@ -98,7 +98,7 @@ A send-only link never counts: it knows nothing of the other end.
 - a row of the table without its description: from where and to where are unknown, both losses are raised;
 - through a coupler: its hitch is still watched; its contributor is healthy with nothing hitched, at fault once something is hitched, since no link can pair. Without its `CouplingDev`, nothing is known: the contributor keeps its boot value, a fault.
 
-When a link stops being alive, the channels it brought return to their safe value, through its table if it has one, the one declared in the `.cb`; what the node sends does not move. In the same cycle, the [failsafe](../../../failsafe/failsafe_module.md) reads the contributors and decides the severity.
+When a link stops being alive, the channels it brought return to their safe value, through its table if it has one, the one declared in the `.cb`; what the node sends does not move. In the same cycle, the [failsafe](../../../failsafe/README.md) reads the contributors and decides the severity.
 
 ## Going Further
 
@@ -106,4 +106,4 @@ When a link stops being alive, the channels it brought return to their safe valu
 - [Handshake](../handshake/README.md): how both ends agree on their channels
 - [Coupling and pairing](../coupling/README.md): the links that only exist once hitched
 - [The hardware](../../../hw/README.md): the ports and their adapters
-- [Failsafe module](../../../failsafe/failsafe_module.md): what happens when a link is lost
+- [Failsafe module](../../../failsafe/README.md): what happens when a link is lost

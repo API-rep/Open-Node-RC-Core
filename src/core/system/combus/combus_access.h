@@ -169,7 +169,7 @@ inline bool combus_both_or_local(const DigitalComBus& slot) {
  *
  * @details value = (this board's own term) OR @p remote.  Called once per cycle by
  *   combus_rx_update(), with the OR of the values received from the live links (see
- *   failsafe_module.md#shared-across-the-node, anti ping-pong).
+ *   failsafe/README.md#shared-across-the-node, anti ping-pong).
  *
  * @param bus     ComBus of the node.
  * @param ch      A both_or digital channel.

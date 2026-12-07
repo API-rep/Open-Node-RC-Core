@@ -42,7 +42,7 @@ src/core/system/light/light_interpreter.cpp:88:60: error: 'LOW_BEAM' is not a me
 
 ## 3. Défauts de fond
 
-1. **Warning de batterie basse permanent.** L'interpréteur lit `VBAT_FAIL` (`light_interpreter.cpp:55, 64`). C'est un contributeur du failsafe : la chaîne dure le remet à `true` après chaque lecture (preuve de vie, `src/core/system/failsafe/failsafe_module.md` §4), et les feux passent après elle. Les warnings clignoteraient donc en permanence.
+1. **Warning de batterie basse permanent.** L'interpréteur lit `VBAT_FAIL` (`light_interpreter.cpp:55, 64`). C'est un contributeur du failsafe : la chaîne dure le remet à `true` après chaque lecture (preuve de vie, `src/core/system/failsafe/README.md` §4), et les feux passent après elle. Les warnings clignoteraient donc en permanence.
 2. **Tout s'éteint en `HALT`.** `kRunLevelMask` a 7 cases (`RunLevel::COUNT`) mais 6 valeurs écrites (`dumper_truck_lights.h:91-98`) : la case `HALT` vaut 0, le *null-guard* éteint tout, warnings compris.
 3. **Lecture hors du tableau.** `light_interpreter.cpp:59-61` indexe `mod.runLevelMask[rl]` sans borne haute : une valeur de `RUNLEVEL` ≥ `COUNT` lit hors du tableau. Une valeur négative (32767 converti en `int8_t` donne -1) prend la case `IDLE`.
 4. **`hazardsWhile5thWheelOpen`** est marqué TBD (`light_state.h:239`).

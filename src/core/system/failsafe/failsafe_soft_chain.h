@@ -6,7 +6,7 @@
  *   cb_or_fn per contributor, each under its own HAS_*_FAILSAFE flag.  Its faults are
  *   light, today losses of command: the local remote no longer answers, or a link to
  *   another node is down.  The reaction, IDLE on the rising edge, is in the runlevel
- *   chain of the machine.  See failsafe_soft.md.
+ *   chain of the machine.  See README.md.
  *
  *   Without HAS_FAILSAFE, failsafe_soft_update() is a no-op and
  *   kFailsafeSoftChainCount is 0; kFailsafeSoftChain is not defined, so nothing may

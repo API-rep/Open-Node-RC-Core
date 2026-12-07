@@ -149,7 +149,7 @@ void combus_tx_init( uint8_t        linkIdx,
  *
  * @details A both_or channel carries the own value of this board OR what the OTHER links
  *   received, never what this link sent: otherwise two boards would keep each other's
- *   `true` alive (anti ping-pong, see failsafe_module.md#shared-across-the-node).  The other channels are sent as they
+ *   `true` alive (anti ping-pong, see failsafe/README.md#shared-across-the-node).  The other channels are sent as they
  *   are.  On a link between nodes, positions go through the table of the link.
  *
  *   The values live in a static buffer, consumed by the frame sent just after.

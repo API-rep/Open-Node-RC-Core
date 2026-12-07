@@ -1268,7 +1268,7 @@ static void test_denied_write_is_counted(void) {
 // rxTargetBus) receives frames built from peerBus, as a remote board would send
 // them. FAILSAFE is a both_or channel: value = this board's value OR the live
 // links, a frame never overwrites it, and what is sent on a link never echoes
-// what that link sent (see src/core/system/failsafe/failsafe_module.md#shared-across-the-node).
+// what that link sent (see src/core/system/failsafe/README.md#shared-across-the-node).
 // =============================================================================
 
 static AnalogComBus  peerAnalog[kNAnalog];

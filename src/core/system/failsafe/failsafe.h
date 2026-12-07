@@ -11,7 +11,7 @@
  *
  *   The module only publishes these two channels.  The reaction belongs to the
  *   machine: its runlevel chain turns them into a run level, and main.cpp stops the
- *   drivers in HALT.  See failsafe_module.md.
+ *   drivers in HALT.  See README.md.
  *
  *   The module needs HAS_FAILSAFE, which declares FAILSAFE_HARD.
  *****************************************************************************/

@@ -17,7 +17,7 @@
 # - boardDirection both_or: a fault of any board wins.
 # - value: fault (true) until the chain first writes it.
 # - The contributors are declared next to the module that writes them (for
-#   example src/core/system/vbat/vbat_fail.cb); see failsafe_module.md.
+#   example src/core/system/vbat/vbat_fail.cb); see README.md.
 
 channels:
   - id: FAILSAFE_HARD
