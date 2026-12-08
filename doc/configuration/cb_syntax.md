@@ -58,7 +58,7 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 
 ### The Catalogue of `BASE` Models
 
-A `BASE` channel is written **once**, in the catalogue `src/core/config/channels/`, as a **model**: name, type, safe value, `zeroAt`, theme and label, and nothing else (no `requires`, no `candidate`, no direction: they belong to the use). The channels a machine type uses are **picked**, not redefined:
+A `BASE` channel is written **once**, in the catalogue `src/core/config/combus/channels/`, as a **model**: name, type, safe value, `zeroAt`, theme and label, and nothing else (no `requires`, no `candidate`, no direction: they belong to the use). The channels a machine type uses are **picked**, not redefined:
 
 ```yaml
 # machines/dumper_truck/dumper_truck.mtype
@@ -123,8 +123,8 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | `` `theme` must be one of ... `` | use a theme of the list, or ask for a new one in the builder |
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |
 | `channel BASE 'X' declares requires=...` | remove `requires`, or move the channel to `SYSTEM` or `BOARD` |
-| `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
-| `` model 'X' is not in the catalogue `` | write the model in `core/config/channels/`, or fix the name in the `base:` section |
+| `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/combus/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
+| `` model 'X' is not in the catalogue `` | write the model in `core/config/combus/channels/`, or fix the name in the `base:` section |
 | `` a choice redefines nothing of it `` | in `base:`, name the model only: its fields are the model's |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
 | `` `direction` is removed `` | write `boardDirection` (a `SYSTEM` channel) or `nodeDirection` (a channel of a coupler); a `BOARD` channel and the `BASE` of a machine type write none |
@@ -139,6 +139,6 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 
 * [ComBus](../combus.md): what the ComBus is.
 * [Channel Directions](../../src/core/system/combus/channel_directions.md): choosing a direction.
-* [The catalogue](../../src/core/config/channels/README.md): the `BASE` models, how they are picked, real `.cb` files to start from.
+* [The catalogue](../../src/core/config/combus/channels/README.md): the `BASE` models, how they are picked, real `.cb` files to start from.
 * [Machine families](../../src/core/config/machines/README.md): the files of a machine type, its `.mtype`.
 * [ComBus Builder in depth](../../scripts/combus_builder/README.md): how the files are found and read, the diffusion between boards, the fingerprints, the generated files.

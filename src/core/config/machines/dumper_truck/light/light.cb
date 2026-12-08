@@ -1,7 +1,7 @@
 # light.cb — motion-derived light states (SYSTEM)
 #
 # The driver light channels (LIGHTS, INDICATOR_LEFT, INDICATOR_RIGHT, HAZARDS) are BASE models of
-# the catalogue (core/config/channels/light.cb), picked in dumper_truck.mtype.
+# the catalogue (core/config/combus/channels/light.cb), picked in dumper_truck.mtype.
 #
 # SYSTEM channels (motion-derived light states):
 # - BRAKING: ESC braking state (1=braking, 0=not braking).

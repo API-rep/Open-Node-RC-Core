@@ -41,7 +41,7 @@ The same approach is being extended to the rest of the configuration: the proces
 What it brings:
 
 * **Adding a module is simple.** A new function (lights, a winch, a sensor) comes with its own folder: its code, its `.cb`, and later its chains. Drop it into the project, and its channels appear where they are needed. A user can write an extra module without touching the core.
-* **A machine is assembled, not rewritten.** Enable a module, and its channels come with it; leave it out, and they disappear. The channels common to a machine type are written once, in a [catalogue](../src/core/config/channels/README.md), and picked by the types and couplers that use them.
+* **A machine is assembled, not rewritten.** Enable a module, and its channels come with it; leave it out, and they disappear. The channels common to a machine type are written once, in a [catalogue](../src/core/config/combus/channels/README.md), and picked by the types and couplers that use them.
 * **Mistakes show up early.** A name used twice, a channel with no safe value, two boards claiming the same channel: the build refuses it and says why. And before two firmwares exchange anything, they check that they share the same channels.
 
 ---

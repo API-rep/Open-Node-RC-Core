@@ -11,7 +11,7 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Aucun chantier ouvert.** Le chantier Common channels est clos et archivé : [archive du chantier](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE` dans `src/core/config/channels/`, choisis par les `.mtype` et les couplers). Mergé dans `main` le 2026-12-07, tag `test/common-channels-2026-12-07`. Le chantier suivant est la norme des processors (§2, ordre 2).
+**Aucun chantier ouvert.** Le chantier Common channels est clos et archivé : [archive du chantier](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE` dans `src/core/config/combus/channels/`, choisis par les `.mtype` et les couplers). Mergé dans `main` le 2026-12-07, tag `test/common-channels-2026-12-07`. Le chantier suivant est la norme des processors (§2, ordre 2).
 
 **Le chantier ComBus directions est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus directions.md>) (`nodeDirection` dans les couplers, `boardDirection` sur les `SYSTEM`, le `BASE` diffusé de la carte mère vers les extensions). Branche `combus-directions-rework`, validation complète verte le 2026-12-06 ; reste le merge dans `main` (feu vert du propriétaire). Le chantier suivant, la norme des channels communs (§2, ordre 1), s'écrira directement dans ce format.
 

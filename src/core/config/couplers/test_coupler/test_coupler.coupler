@@ -1,6 +1,6 @@
 # test_coupler.coupler — the link channels of the TEST coupler
 #
-# The models the coupler picks (core/config/channels/), with what travels, seen from the SOCKET,
+# The models the coupler picks (core/config/combus/channels/), with what travels, seen from the SOCKET,
 # the machine that carries (the plug gets the mirror view):
 # - TEST_BRAKE_BUS, TEST_LIGHTS: computed by the tractor, sent to the plug (uplink);
 # - TEST_TILT_ANGLE, TEST_AXLE_LOAD: received from the plug (the TEST tractor does not know

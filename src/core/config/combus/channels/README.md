@@ -42,8 +42,8 @@ A `BASE` channel written anywhere else is refused, unless it is marked `candidat
 
 ## Going Further
 
-- [`.cb` syntax](../../../../doc/configuration/cb_syntax.md): the fields of a channel, the errors of the builder
-- [Machine families](../machines/README.md): the `.mtype` that picks, and the steps to create a family
-- [Linking nodes](../../../../doc/linking_nodes.md): the couplers and what travels through them
-- [Channel Directions](../../system/combus/channel_directions.md): the `nodeDirection` of a coupler
-- [ComBus Builder](../../../../scripts/combus_builder/README.md): how the catalogue is read
+- [`.cb` syntax](../../../../../doc/configuration/cb_syntax.md): the fields of a channel, the errors of the builder
+- [Machine families](../../machines/README.md): the `.mtype` that picks, and the steps to create a family
+- [Linking nodes](../../../../../doc/linking_nodes.md): the couplers and what travels through them
+- [Channel Directions](../../../system/combus/channel_directions.md): the `nodeDirection` of a coupler
+- [ComBus Builder](../../../../../scripts/combus_builder/README.md): how the catalogue is read

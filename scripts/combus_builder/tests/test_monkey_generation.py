@@ -465,7 +465,7 @@ def _write_tree(root: Path, rng: random.Random):
     """A random catalogue, a type `t` that picks from it, couplers that pick from it; the mistakes written down."""
     mistakes = []
     src = root / "src"
-    (src / "core/config/channels").mkdir(parents=True)
+    (src / "core/config/combus/channels").mkdir(parents=True)
     models = {}
     for i in range(rng.randint(2, 8)):
         type_ = rng.choice(["analog", "digital"])
@@ -484,9 +484,9 @@ def _write_tree(root: Path, rng: random.Random):
         if rng.random() < 0.04:                               # a model that is not a BASE channel
             text = text.replace("scope: BASE", rng.choice(["scope: SYSTEM", "scope: BOARD"]))
             mistakes.append("model not BASE")
-        (src / "core/config/channels" / f"m{i}.cb").write_text(text, encoding="utf-8")
+        (src / "core/config/combus/channels" / f"m{i}.cb").write_text(text, encoding="utf-8")
     if rng.random() < 0.05:                                   # the same id in two files
-        (src / "core/config/channels" / "dup.cb").write_text(
+        (src / "core/config/combus/channels" / "dup.cb").write_text(
             "channels:\n  - id: M0\n    infoName: x\n    type: " + models["M0"]["type"] + "\n    scope: BASE\n    theme: core\n    value: 0\n", encoding="utf-8")
         mistakes.append("duplicate model")
 

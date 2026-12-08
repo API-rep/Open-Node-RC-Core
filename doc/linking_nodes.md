@@ -48,7 +48,7 @@ A **tool**, such as a bucket, has no node: there is nobody to talk to. Detecting
 
 The machine type declares the couplers it supports, at build time. A machine can only fit a coupler its type supports.
 
-The channels of a coupler are not written in it: it **picks** them from the [catalogue of `BASE` channels](../src/core/config/channels/README.md), with the direction each one travels. The machine type picks from the same catalogue, so a channel shared by a truck and its trailer has one definition.
+The channels of a coupler are not written in it: it **picks** them from the [catalogue of `BASE` channels](../src/core/config/combus/channels/README.md), with the direction each one travels. The machine type picks from the same catalogue, so a channel shared by a truck and its trailer has one definition.
 
 ### The Star
 

@@ -189,7 +189,7 @@ def discover_config_files(
     # never by discovery.
     found = [p for p in found if not _is_coupler_path(p)]
 
-    # The catalogue of BASE channel models (core/config/channels/) is read apart too:
+    # The catalogue of BASE channel models (core/config/combus/channels/) is read apart too:
     # only the models picked by the machine type enter the node (catalogue.py).
     found = [p for p in found if not is_catalogue_path(p)]
 
@@ -197,9 +197,9 @@ def discover_config_files(
 
 
 def is_catalogue_path(path: Path) -> bool:
-    """True iff `path` is under core/config/channels/ (the catalogue of BASE channel models)."""
+    """True iff `path` is under core/config/combus/channels/ (the catalogue of BASE channel models)."""
     parts = path.parts
-    return any(parts[i:i + 3] == ("core", "config", "channels") for i in range(len(parts) - 2))
+    return any(parts[i:i + 4] == ("core", "config", "combus", "channels") for i in range(len(parts) - 3))
 
 
 def _is_coupler_path(path: Path) -> bool:

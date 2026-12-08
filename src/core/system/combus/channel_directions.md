@@ -32,7 +32,7 @@ So a received frame can only change the channels that the other end is allowed t
 Between the boards of a node, each scope travels its own way:
 
 - **`SYSTEM`**: declared once, on the board that produces it, with `boardDirection: uplink`. The builder gives the other boards of the node the mirror direction: an `uplink` becomes a `downlink` there.
-- **`BASE`**: the profile of the machine (its models are picked from the [catalogue](../../config/channels/README.md)) writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The channels a coupler brings are broadcast the same way: the extensions take the couplers of the main board, so that every board of the node has the same contract. One exception: a `both_or` channel of a coupler stays shared by OR between all the boards.
+- **`BASE`**: the profile of the machine (its models are picked from the [catalogue](../../config/combus/channels/README.md)) writes no direction. The **main board** (`IS_MAINBOARD`) produces it, and the extension boards receive it: a frame between the boards never overwrites what the main board produces. The channels a coupler brings are broadcast the same way: the extensions take the couplers of the main board, so that every board of the node has the same contract. One exception: a `both_or` channel of a coupler stays shared by OR between all the boards.
 - **`BOARD`**: never leaves its board.
 
 The remote and the couplers belong to the main board: a build refuses `HAS_REMOTE`, `HAS_REMOTE_*` or `HAS_COUPLER_*` on any other board. A board alone is the main board of its node.

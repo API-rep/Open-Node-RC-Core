@@ -2,7 +2,7 @@
 
 Rules validated by the owner (doc/WIP - Common channels.md, 2026-12-07):
   C1  a model is the complete definition of a BASE channel, in the catalogue
-      (core/config/channels/), read apart: only the models picked enter a node;
+      (core/config/combus/channels/), read apart: only the models picked enter a node;
   C2  the catalogue holds validated BASE only: no candidate, no requires, no direction,
       no other scope; an id once;
   C3  a BASE channel is a model of the catalogue, or a local candidate (`candidate: true`);
@@ -49,8 +49,8 @@ def _tree(tmp_path, models, mtype="", couplers=None, cb=None):
     """A source tree: the catalogue (file name -> text), a type `t` with its .mtype, couplers {name: {file: text}}."""
     src = tmp_path / "src"
     for name, text in models.items():
-        (src / "core/config/channels").mkdir(parents=True, exist_ok=True)
-        (src / "core/config/channels" / name).write_text(text, encoding="utf-8")
+        (src / "core/config/combus/channels").mkdir(parents=True, exist_ok=True)
+        (src / "core/config/combus/channels" / name).write_text(text, encoding="utf-8")
     tdir = src / "core/config/machines/t"
     tdir.mkdir(parents=True, exist_ok=True)
     (tdir / "t.mtype").write_text(mtype, encoding="utf-8")
@@ -85,7 +85,7 @@ def test_the_picked_model_keeps_its_catalogue_file_as_its_source(tmp_path):
     root = _tree(tmp_path, MODELS, mtype="base:\n  - BRAKE_BUS\n")
     _, _, parsed = discover_and_parse(project_root=root, machine_type="t")
     (path,) = [p for p, _t, doc in parsed if _ids([(p, _t, doc)]) == ["BRAKE_BUS"]]
-    assert path.parts[-4:-1] == ("config", "channels") or "channels" in path.parts
+    assert path.parts[-5:-1] == ("core", "config", "combus", "channels")
 
 
 def test_without_a_machine_type_no_model_enters(tmp_path):
