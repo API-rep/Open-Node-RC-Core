@@ -249,14 +249,14 @@ def test_read_all_env_names_missing_file(hook, tmp_path):
     assert hook._read_all_env_names(tmp_path) == []
 
 
-def test_discover_cb_sources_finds_cb_and_cbproc_sorted(hook, tmp_path):
+def test_discover_cb_sources_finds_cb_and_cbchain_sorted(hook, tmp_path):
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "z.cb").write_text("channels: []", encoding="utf-8")
-    (tmp_path / "a.cbproc").write_text("channels: []", encoding="utf-8")
+    (tmp_path / "a.cbchain").write_text("channels: []", encoding="utf-8")
     (tmp_path / "ignored.yaml").write_text("x: 1", encoding="utf-8")
     got = hook._discover_cb_sources(tmp_path)
     assert got == sorted(got)
-    assert [Path(p).name for p in got] == ["a.cbproc", "z.cb"]
+    assert [Path(p).name for p in got] == ["a.cbchain", "z.cb"]
 
 
 def test_discover_builder_sources_lists_the_builder_code(hook, tmp_path):

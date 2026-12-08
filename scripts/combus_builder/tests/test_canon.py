@@ -103,7 +103,7 @@ def _board_dir(direction: str, **fields) -> dict:
 
 def test_extract_sections_basic(tmp_path):
     p1 = tmp_path / "a.cb"
-    p2 = tmp_path / "b.cbproc"
+    p2 = tmp_path / "b.cbchain"
     parsed = [
         _parsed(p1, {"channels": [_ch("FOO")]}),
         _parsed(p2, {"channels": [_ch("BAR")]}),
@@ -116,7 +116,7 @@ def test_extract_sections_basic(tmp_path):
 
 def test_extract_sections_skips_documents_without_channels(tmp_path):
     p1 = tmp_path / "a.cb"
-    p2 = tmp_path / "b.cbproc"
+    p2 = tmp_path / "b.cbchain"
     parsed = [
         _parsed(p1, {"channels": [_ch("FOO")]}),
         _parsed(p2, {"chains": [{"name": "x"}]}),
@@ -147,14 +147,14 @@ def test_extract_sections_channels_must_be_list(tmp_path):
 
 def test_extract_sections_extension_agnostic(tmp_path):
     p_cb = tmp_path / "a.cb"
-    p_cbproc = tmp_path / "b.cbproc"
+    p_cbchain = tmp_path / "b.cbchain"
     parsed = [
         _parsed(p_cb, {"channels": [_ch("FOO")]}, type_label="channel_def"),
-        _parsed(p_cbproc, {"channels": [_ch("BAR")]}, type_label="chain_def"),
+        _parsed(p_cbchain, {"channels": [_ch("BAR")]}, type_label="chain_def"),
     ]
     sections = extract_channels_sections(parsed)
     assert len(sections) == 2
-    assert {s[0] for s in sections} == {p_cb, p_cbproc}
+    assert {s[0] for s in sections} == {p_cb, p_cbchain}
 
 
 # =============================================================================
@@ -1475,7 +1475,7 @@ def test_package_file_channels_and_chains(tmp_path):
 
 
 def test_package_file_only_chains_ignored(tmp_path):
-    p = tmp_path / "package.cbproc"
+    p = tmp_path / "package.cbchain"
     parsed = [_parsed(p, {
         "chains": [{"name": "failsafe", "processors": ["reset_failsafe"]}],
     })]

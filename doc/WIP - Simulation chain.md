@@ -40,7 +40,7 @@ Exemple, `GEAR_BUS` (un même contrat, trois variantes) :
 | Une seule chaîne écrit chaque sortie `BASE` sur un nœud (le défaut **ou** son remplacement) | 2026-10-27 | ce WIP (le builder pourra le vérifier, comme `check_single_source()`) |
 | `GEAR_BUS` reste `BASE` (sortie du contrat du type), en `zeroAt: neutral` (point mort = 0 logique, marche arrière = −1) | 2026-10-27 | ce WIP |
 | Le builder des chaînes vérifiera que chaque channel utilisé par une chaîne (entrée, sortie, entrée d'un processor) existe sur le nœud, avec un message explicite (ex. la chaîne d'un coupleur qui lit `<COUPLEUR>_BTN` sur une machine qui ne le déclare pas) ; d'ici là, une chaîne C++ échoue à la compilation (ID inconnu) | 2026-11-01 | link rework 3.4e |
-| Les chaînes déclarées (`.cbproc`) auront un champ `requires`, identique à celui des `.cb` ; d'ici là, une chaîne C++ se garde par un `#if` (forme temporaire, ex. la chaîne d'un coupleur gardée par `HAS_COUPLER_SOCKET_<NOM>`, link rework 3.4e) | 2026-10-31 | link rework 3.4e |
+| Les chaînes déclarées (`.cbchain`) auront un champ `requires`, identique à celui des `.cb` ; d'ici là, une chaîne C++ se garde par un `#if` (forme temporaire, ex. la chaîne d'un coupleur gardée par `HAS_COUPLER_SOCKET_<NOM>`, link rework 3.4e) | 2026-10-31 | link rework 3.4e |
 
 ---
 
@@ -113,7 +113,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 5. Questions ouvertes
 
-1. **Où vit le branchement par défaut** : un `.cbproc` (ou équivalent) du type de machine dans `core/config/machines/<type>/`, généré par le builder ? Format : `doc/WIP - ComBus processors.md` §4.
+1. **Où vit le branchement par défaut** : un `.cbchain` (ou équivalent) du type de machine dans `core/config/machines/<type>/`, généré par le builder ? Format : `doc/WIP - ComBus processors.md` §4.
 2. **Comment la machine déclare un remplacement** (par nom de sortie ?) et comment le builder vérifie « une seule chaîne par sortie ».
 3. **La télécommande n'envoie que les entrées** (§3) : confirmé le 2026-11-24 (§3.1) ; les entrées sont des channels `BOARD` de la carte d'acquisition, écrits par le module de chaque source.
 4. **Pipeline signé** (`int32_t`) : relire les processors qui supposent 0..65535 (bornes, `CbusMaxVal`, `CbAnalog` signe/grandeur sur 16 bits) ; chiffrer la RAM (estimé ~120 octets pour la Volvo).

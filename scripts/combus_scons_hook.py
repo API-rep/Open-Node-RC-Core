@@ -14,7 +14,7 @@ Pipeline (deferred SCons task):
      hook-registration time.
 
 The SCons task is invalidated when:
-  - any of the `*.cb` / `*.cbproc` source files change, AND/OR
+  - any of the `*.cb` / `*.cbchain` source files change, AND/OR
   - any of the configuration values listed in `varlist` (CPPDEFINES,
     CPPPATH, LIBDEPS, buildroot) change.
 
@@ -323,14 +323,14 @@ def _check_staging_complete(staging_dir: Path, expected: list[str]) -> None:
 # =============================================================================
 
 def _discover_cb_sources(buildroot: Path) -> list[str]:
-    """Return the list of `*.cb` / `*.cbproc` / `*.mtype` source files (strings).
+    """Return the list of `*.cb` / `*.cbchain` / `*.mtype` source files (strings).
 
     Used both:
     - as the `source` list of the SCons Command (for incremental build),
     - and as the input of the action (for invalidation awareness).
     """
     sources: list[str] = []
-    for ext in ("*.cb", "*.cbproc", "*.mtype"):
+    for ext in ("*.cb", "*.cbchain", "*.cbproc", "*.mtype"):   # *.cbproc: refused by the parser, but it must trigger the build
         for p in buildroot.rglob(ext):
             sources.append(str(p))
     return sorted(sources)
@@ -1102,7 +1102,7 @@ def _register_deferred_task(env) -> None:
         # the situation is genuinely broken.
         pass
 
-    # --- Build the source list (.cb / .cbproc) -----------------------------
+    # --- Build the source list (.cb / .cbchain) -----------------------------
     # Best-effort: if the project tree isn't yet visible (PIO rare cases),
     # fall back to an empty source list — the artefacts will simply be
     # regenerated whenever any SCons-managed dependency changes.

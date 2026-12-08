@@ -19,7 +19,7 @@ Out of scope (the next modules):
   - MD5 computation.
   - Full field validation.
   - Processor lookup.
-  - .cbproc wiring.
+  - .cbchain wiring.
 
 Buildroot strategy:
   Prefer the value already resolved by PlatformIO / SCons when available
@@ -73,7 +73,7 @@ except ImportError:  # pragma: no cover
 
 CONFIG_EXTENSIONS: set[str] = {
     ".cb",
-    ".cbproc",
+    ".cbchain",
 }
 
 # Recognized extension -> type label (used only for diagnostic/routing).
@@ -81,7 +81,14 @@ CONFIG_EXTENSIONS: set[str] = {
 # YAML schema beyond routing to the right parser entry point.
 EXTENSION_TYPE: dict[str, str] = {
     ".cb": "channel_def",
-    ".cbproc": "chain_def",
+    ".cbchain": "chain_def",
+}
+
+# The old name of a chain package.  The extension will mean a named step (a
+# processor and its configuration) later: an old file is refused, never read
+# under the new meaning (WIP ComBus processors, section 5.2).
+RENAMED_EXTENSIONS: dict[str, str] = {
+    ".cbproc": ".cbchain",
 }
 
 # Explicitly excluded top-level directories (in addition to .pio/).
@@ -171,6 +178,12 @@ def discover_config_files(
 
         for name in filenames:
             ext = os.path.splitext(name)[1].lower()
+            if ext in RENAMED_EXTENSIONS:
+                raise ParseError(
+                    Path(dirpath) / name,
+                    f"the extension `{ext}` is renamed `{RENAMED_EXTENSIONS[ext]}` "
+                    f"(the package of a processing chain): rename the file",
+                )
             if ext in CONFIG_EXTENSIONS:
                 found.append(Path(dirpath) / name)
 
