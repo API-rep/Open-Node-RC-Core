@@ -231,3 +231,94 @@ Les deux flags sont posés sur la carte mère de la Volvo et du nœud d'essai. L
 - **Le verrou `HALT` dans l'étage système** (§2.10) : un processeur avec un état `{ latched }`, mais il doit voir `HALT` avant qu'on puisse l'écraser. Le `HALT` écrit par le `default` de `main.cpp` arrive dans `RUNLEVEL` au cycle suivant ; placé après les chaînes de la machine, le verrou arrive trop tard (sur un front de `KEY_ACTIVE`, `runlevel` a déjà écrit `STARTING` par-dessus). Deux pistes : le processeur a deux points d'appel (il observe en tête de boucle, il impose après les chaînes) ; ou l'automate de `main.cpp` garde le verrou avec son `lastRunLevel`, vérifié avant le `switch` (sinon `STARTING` réveille les moteurs un cycle).
 - Fichier mort à nettoyer : `volvo_A60H_bruder/combus/processors/runlevel/runlevel_procs.h` n'est inclus nulle part (remplacé par `input/runlevel_config.h`).
 - Les autres boutons bruts de `inputs/input.cb` (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) : commandes qu'une télécommande pourra envoyer, donc `BASE downlink` comme `KEY_BTN` ? Les sticks bruts restent `SYSTEM` (périphérique local, avant conditionnement). **Tranché le 2026-11-24** ([sources de commandes](../src/core/system/input/README.md)) : tous les boutons et sticks, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris, deviennent les entrées `BOARD` du type, sous `requires: [HAS_REMOTE]`, sur la carte d'acquisition.
+
+
+## 5. Prototype de la configuration des processors (2026-12-08, branche `processors-rework`)
+
+Intention validée par le propriétaire : **la struct C++ reste la source de vérité, le YAML ne porte que des valeurs.** Pas de lexique YAML contre variable C : la clé YAML est le nom du champ. Un hybride, avec une échappatoire en C++ pour ce qui ne rentre pas.
+
+Le prototype (jetable, hors du dépôt) lit un header annoté et un `.cbproc`, et génère ce que `key_runlevel_config.h` de la Volvo écrit aujourd'hui à la main.
+
+**1. Le processor déclare sa fiche, dans son header** (deux annotations seulement) :
+
+```cpp
+/// @cbproc cb_btn_push_fn  cfg=CbBtnCfg  state=CbBtnState
+
+struct CbBtnCfg {
+    uint16_t     bound;    ///< Target or boundary value.   @range 0..65535
+    uint16_t     holdMs;   ///< Hold threshold (ms).        @range 0..60000
+    CbBtnTrigger trigger = CbBtnTrigger::ON_PRESS;
+};
+```
+
+**2. Le paquet `.cbproc` dit l'assemblage et les valeurs** :
+
+```yaml
+chain: key_runlevel
+requires: [HAS_INPUT_PROC, HAS_IGNIT_KEY]
+in:  KEY_BTN
+out: KEY_ACTIVE
+procs:
+  - name: key_on
+    fn: cb_btn_push_fn
+    cfg: { bound: 1, holdMs: 0 }
+  - name: key_off
+    fn: cb_btn_push_fn
+    cfg: { bound: 0, holdMs: 3000, trigger: ON_PRESS }
+```
+
+**3. Le builder génère** les `constexpr CbBtnCfg k_key_on_cfg { .bound = 1u, .holdMs = 0u, };`, les `static CbBtnState g_key_on_state {};` et le tableau `CbProc kKeyRunlevelProcs[]`, comme aujourd'hui à la main.
+
+**Refus vérifiés** : `holdMs: 90000` (hors `@range`, message avec la borne), `holdms` (champ inconnu, nom du champ voulu), `trigger: ON_HOLD` (absent de l'enum, valeurs permises listées).
+
+**Ce que le prototype ne couvre pas encore** : `std::optional<RunLevel>` (`null` = pas d'écriture) et un champ sans valeur par défaut comme `claim` de `CbRunlevelCfg` ; l'état partagé entre deux procs ; les `cfg` imbriquées. Une struct qui sort du sous-ensemble reste en C++ (`cfg: cpp:<symbole>`).
+
+**Faisabilité des autres points du chantier** (à instruire) :
+
+| Point | Lecture |
+|---|---|
+| Catalogue des processors | même idée que le catalogue `BASE` : un registre des `@cbproc` du cœur, choisis par nom dans les paquets. Réutilise le principe (lecture à part, nom inconnu refusé) |
+| Dépendances (`requireComBus`) | les `in:` et `out:` du paquet et les channels que les procs lisent sont vérifiables contre le catalogue `BASE` et les `.cb`. **Trou** : un processor qui lit un channel en interne (par exemple `FAILSAFE_HARD` dans la chaîne du runlevel) ne le montre pas dans sa config : il faudra le déclarer dans la fiche (`reads=`, `writes=`) |
+| Étages et sans état (§2.9) | `stage:` dans le paquet, et un `stateless` dans la fiche du processor : le builder refuse un état dans une chaîne `source`. Faisable |
+| Redéfinition cœur → type → machine (§2.3) | même ordre de résolution que la découverte ; « remplacer en entier » est simple à vérifier. Le journal du build dit quel niveau a gagné |
+| Un seul producteur par channel | déjà garanti par `requires: [HAS_<THEME>_PROC]` ; le paquet le porte |
+
+### 5.1 Décisions de rangement (2026-12-08, propriétaire)
+
+- Ce qui **décrit le code** (la fiche : `@cbproc`, `@range`, `reads=`, `writes=`, `stateless`) vit avec le code, dans `src/core/system/combus/processors/<thème>/`. Ce qui **nomme ou choisit une valeur** (configs nommées, procs nommés, chaînes) vit dans la config.
+- `src/core/config/combus/` est le **miroir** de `src/core/system/combus/`. Les catalogues y sont côte à côte : `channels/` (déplacé de `src/core/config/channels/` le 2026-12-08), `processors/` (mêmes sous-dossiers de thème que `system`), `chains/` (au même niveau que `processors/`).
+- Les sortes de contenu se distinguent par l'extension : `<proc>.cfgs` (configs nommées d'un processor), `<thème>.procs` (procs nommés), `.cbproc` (chaîne), dans le dossier du thème ou dans `chains/`.
+
+### 5.2 Formats et règles décidés (2026-12-08, propriétaire)
+
+**Extensions** (singulier, comme `.cb` et `.mtype` ; le pluriel est dans le fichier : `configs:`, `steps:`, `channels:`) :
+
+| Extension | Contenu |
+|---|---|
+| `.cbcfg` | configs nommées d'**une struct** de config (`cb_btn.cbcfg` : `key_on`, `key_off`), sans channel, sans fonction, sans état |
+| `.cbproc` | un processor et sa config, réutilisable (une étape nommée, `halt_hold`) ; sans câblage de channel |
+| `.cbchain` | une chaîne complète : étage, `requires`, entrée, sortie, étapes ; les channels que la chaîne crée, s'il y en a |
+
+Ordre du renommage : d'abord l'actuel `.cbproc` (le paquet) devient `.cbchain` (code, tests, doc vivante ; les archives restent figées), puis `.cbproc` reçoit son nouveau sens. Entre les deux, le builder refuse `.cbproc` avec un message qui renvoie vers `.cbchain`. Aucun fichier `.cbproc` n'existe encore dans le dépôt.
+
+**Règles des chaînes** :
+1. Un `requires` au niveau de la chaîne conditionne la chaîne **et** ses channels ; une condition plus étroite sur un channel seul est refusée (channel sans producteur).
+2. **Une chaîne de machine** (dans `config/combus/chains/`, niveau cœur, type ou machine) **écrit des `BASE` du catalogue et ne crée aucun channel.** Un `.cbchain` placé dans le dossier d'un **module** peut déclarer ses channels **privés** (`BOARD`), sous le `requires` de sa chaîne ; ses résultats partagés sont des `BASE` promus par le module (voir l'hypothèse du link virtuel). La séparation est l'emplacement.
+3. Un channel qu'une chaîne crée n'est déclaré que dans cette chaîne ; pas d'`include:` de `.cb` ; deux chaînes qui produisent le même channel : refusé.
+4. `in:`, `out:` et les channels lus par les étapes sont des références vérifiées (existent, type concordant). Remplacer une chaîne la remplace en entier, channels compris ; le builder refuse si un lecteur perd sa source.
+5. Une chaîne qui écrit un `BASE` tourne sur la carte mère.
+
+**Routage de couches** (remplace le `cb_bypass` posé au début de chaque chaîne de simulation, par exemple `dump_config.h:54` et `gear_config.h:79`) :
+- une chaîne a une ou plusieurs couches, **toutes compilées** ; le choix se fait **à l'exécution**, par un channel numérique sélecteur (`DIRECT_DRIVE`) ;
+- l'ordre déclaré est la priorité : la première couche dont le sélecteur est vrai s'exécute, la dernière est le défaut ; même entrée et même sortie pour toutes ; un seul sélecteur par couche ; pas d'état partagé entre couches ;
+- au changement de couche, les états de la couche qui devient active sont remis à zéro, et ce qui cesse d'être produit retombe à sa valeur sûre (règle du gestionnaire, la même que pour la perte d'un link) ;
+- le builder génère l'aiguillage et vérifie : une couche par défaut, un sélecteur qui existe.
+
+**États de mode** : `DIRECT_DRIVE` et `CRUISE_ACTIVE` deviennent des modèles `BASE` du catalogue (comme `GEAR_BUS` et `SUBGEAR_BUS`). **`KEY_ACTIVE`** devient privé à un module clé + runlevel (état du processeur, §2.10) ; à vérifier à l'audit : aucun autre lecteur que la chaîne du runlevel (la télécommande, le tableau de bord). **`ESC_SPEED_BUS` et `ESC_RPM_BUS`** passent à un module moteur (moteur, boîte et rapports, régime), avec des leviers facultatifs d'entrée et de sortie ; un levier non branché ne crée pas son channel. Gros morceau : chaîne de simulation (ordre 3).
+
+**Hypothèse ouverte, précisée le 2026-12-08 : un module est un link virtuel.** Les modules de source locale (PS4) le sont déjà : leurs propres channels `BOARD` (thème `source`, sous le flag du module), un mappeur (la table d'un link), vivant ou non selon l'âge du dernier échantillon, valeur sûre par le gestionnaire, **ni poignée de main, ni MD5, ni transport** ([sources de commandes](../src/core/system/input/README.md)). Le README écarte déjà le port virtuel à vraies trames (un détour) et note que le retour d'une manette serait des channels de sortie avec leur propre mappeur.
+- **Réutilisé** : le contrat de channels avec une direction vue du module, les entrées facultatives sous `requires`, la valeur sûre à la perte (la même règle pour un link, une couche quittée, un module coupé), le mappeur, les contrôles (un seul producteur, types, noms).
+- **Pas réutilisé** : poignée de main, MD5, transport (même firmware, appel synchrone).
+- **Promotion en `BASE` par le module** (propriétaire, 2026-12-08) : le module choisit ses sorties dans le catalogue, comme un coupler (`uplink` : il produit ; `downlink` : il reçoit). Le `BASE` d'un nœud devient : **le `.mtype` + les couplers instanciés + les modules actifs**, fusionnés par nom (extension de C6, à écrire dans le builder quand le chantier s'ouvre). `ESC_SPEED_BUS` et `ESC_RPM_BUS` entreraient au catalogue, produits par le module moteur ; un module son sur une extension lit le régime par la diffusion du `BASE`. Un module ne crée que des channels `BOARD` privés ; ses résultats partagés sont des `BASE` promus. **Le sens impose le placement** : un `BASE` est produit sur la carte mère, donc le module qui le produit aussi.
+- **Limite** : un producteur de `BASE` hors carte mère (capteur sur l'extension, `boardDirection: downlink`) reste ouvert (WIP Master §4) ; cette idée ne le règle pas.
+- À tester sur le module moteur (chaîne de simulation, ordre 3) ; le PS4 est déjà conforme. Aucun nom pour le contrat commun (link, source, module moteur, module son) : à décider.
