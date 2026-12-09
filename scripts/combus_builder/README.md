@@ -66,6 +66,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 | `generator.py` | View of the remote, injection of the couplers, resolution of `requires`, selection of the three views, ID assignment, C++ rendering. |
 | `md5.py` | MD5 fingerprint of each view and the related headers. |
 | `links.py` | Links between nodes: couplers, link with the remote, `combus_peer_links.h` (§6). |
+| `proc_sheet.py` | The sheet of a processor: its configuration structure, read from its C++ header (`@cbproc`, `@range`), and the writing of a configuration from YAML values. Not yet part of the generation. |
 | `coherence.py` | Checks that the `BuildContext` matches `pio run -t idedata` (integration test). |
 
 Outside the package: `scripts/combus_scons_hook.py`, `scripts/combus_builder.py`, `scripts/combus_builder_dump_ctx.py`, `scripts/combus_test_add_generated_source.py`.
@@ -261,6 +262,7 @@ Files of `scripts/combus_builder/tests/`:
 | `test_node_category.py` | node category (`IS_MACHINE`, `IS_REMOTE`) and sides of the couplers |
 | `test_directions.py` | `nodeDirection`, `boardDirection`, the main board, the flow of a link from its coupler |
 | `test_catalogue.py` | the catalogue of `BASE` models, the picks of a type and of a coupler |
+| `test_proc_sheet.py` | the sheet of a processor: fields read from the header, values checked, the initialiser written; tried on the real processors |
 | `test_monkey_generation.py` | random nodes, couplers and catalogues: the rules hold or the builder refuses (`COMBUS_MONKEY_SEEDS`, `COMBUS_MONKEY_SEED0`) |
 | `test_generator.py` | views, IDs, C++ rendering, compilation |
 | `test_md5.py` | fingerprints, `ONE_WAY` canonisation |
