@@ -20,7 +20,7 @@
  *   cfg = &CbDirCfg, state = nullptr.
  */
 struct CbDirCfg {
-    uint16_t neutral = CbusNeutral;  ///< Standing threshold (default = CbusNeutral = 32767).
+	uint16_t neutral = CbusNeutral;  ///< Standing threshold (default = CbusNeutral = 32767).
 };
 
 // EOF cb_dir_struct.h

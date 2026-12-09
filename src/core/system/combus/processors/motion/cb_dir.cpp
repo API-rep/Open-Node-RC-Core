@@ -15,14 +15,14 @@
 /** @brief Direction detector — see cb_dir.h for full contract. */
 void cb_dir_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const CbDirCfg* cfg = static_cast<const CbDirCfg*>(proc->cfg);
+	const CbDirCfg* cfg = static_cast<const CbDirCfg*>(proc->cfg);
 
-    const int8_t ds = (value > cfg->neutral) ? DriveState::kDriveFwd
-                    : (value < cfg->neutral) ? DriveState::kDriveRev
-                    :                          DriveState::kStanding;
+	const int8_t ds = (value > cfg->neutral) ? DriveState::kDriveFwd
+	                : (value < cfg->neutral) ? DriveState::kDriveRev
+	                :                          DriveState::kStanding;
 
-    proc->outValue = DriveStateBus::encode(ds);  // runner commits to proc->outCh
-    (void)value;  // observer — does not modify value
+	proc->outValue = DriveStateBus::encode(ds);  // runner commits to proc->outCh
+	(void)value;  // observer — does not modify value
 }
 
 // EOF cb_dir.cpp

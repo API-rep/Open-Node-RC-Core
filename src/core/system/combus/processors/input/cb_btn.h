@@ -54,8 +54,8 @@
  *   - ON_RELEASE : fires on button release. Gated by holdMs if holdMs > 0.
  */
 enum class CbBtnTrigger : uint8_t {
-    ON_PRESS   = 0,  ///< Default — fires on rising edge (holdMs==0) or while held >= holdMs.
-    ON_RELEASE = 1,  ///< Fires on falling edge, only if held >= holdMs (or any release if holdMs==0).
+	ON_PRESS   = 0,  ///< Default — fires on rising edge (holdMs==0) or while held >= holdMs.
+	ON_RELEASE = 1,  ///< Fires on falling edge, only if held >= holdMs (or any release if holdMs==0).
 };
 
 /**
@@ -67,9 +67,9 @@ enum class CbBtnTrigger : uint8_t {
  *   - `trigger` : ON_PRESS or ON_RELEASE (zero-init = ON_PRESS).
  */
 struct CbBtnCfg {
-    uint16_t      bound;    ///< Target or boundary value — semantics depend on processor type.
-    uint16_t      holdMs;   ///< Hold duration threshold (ms). 0 = no hold required.
-    CbBtnTrigger  trigger;  ///< Trigger mode (zero-init = ON_PRESS).
+	uint16_t      bound;    ///< Target or boundary value — semantics depend on processor type.
+	uint16_t      holdMs;   ///< Hold duration threshold (ms). 0 = no hold required.
+	CbBtnTrigger  trigger;  ///< Trigger mode (zero-init = ON_PRESS).
 };
 
 /**
@@ -79,9 +79,9 @@ struct CbBtnCfg {
  *   Zero-initialise (`{}`) — all fields start at 0/false, which is the correct initial state.
  */
 struct CbBtnState {
-    bool      prevPressed;  ///< Previous frame button state — edge detection.
-    uint32_t  pressMs;      ///< Rising-edge timestamp — hold duration measurement.
-    bool      fired;        ///< Repeat guard — set on fire, cleared on release (ON_PRESS trigger only).
+	bool      prevPressed;  ///< Previous frame button state — edge detection.
+	uint32_t  pressMs;      ///< Rising-edge timestamp — hold duration measurement.
+	bool      fired;        ///< Repeat guard — set on fire, cleared on release (ON_PRESS trigger only).
 };
 
 

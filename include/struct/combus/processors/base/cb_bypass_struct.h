@@ -28,7 +28,7 @@
  *     - `cfg = &{ .forceValue = 1u }` : claim + force value=1 (GEAR direct-drive).
  */
 struct CbBypassCfg {
-    std::optional<uint16_t> forceValue;  ///< If set, value is overwritten on claim (nullopt = passthrough).
+	std::optional<uint16_t> forceValue;  ///< If set, value is overwritten on claim (nullopt = passthrough).
 };
 
 

@@ -18,14 +18,14 @@
 /** @brief OR-guard processor — see cb_or.h for full contract. */
 void cb_or_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    // --- 1. Latch the top-level value if the sub-combus reports fault -----
-    if (proc->inValue != 0u) {
-        value = 1u;
-    }
+	// --- 1. Latch the top-level value if the sub-combus reports fault -----
+	if (proc->inValue != 0u) {
+		value = 1u;
+	}
 
-    // --- 2. Always reset the sub-combus to fault (consume + guard) ---------
-    // The runner will commit proc->outValue to proc->outCh after this fn.
-    proc->outValue = 1u;
+	// --- 2. Always reset the sub-combus to fault (consume + guard) ---------
+	// The runner will commit proc->outValue to proc->outCh after this fn.
+	proc->outValue = 1u;
 }
 
 // EOF cb_or.cpp

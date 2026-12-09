@@ -32,11 +32,11 @@
  *   `maxRpm` of the profile equals the last gear's `upShift` by convention.
  */
 struct GearStepCfg {
-    int16_t  upShift;           ///< RPM threshold to upshift from this gear (= maxRpm for last gear).
-    int16_t  downShift;         ///< RPM threshold to downshift to this gear (coasting).
-    int16_t  downShiftBraking;  ///< RPM threshold to downshift to this gear (braking — higher → earlier).
-    uint16_t rampTime;          ///< Inertia ramp duration (ms) — written to CbRampCfg::rampTimeMs via dynCfg.
-    uint16_t gearRatio;         ///< Gear ratio in ‰ — gear_ratio_fn scales: value × gearRatio / 1000.
+	int16_t  upShift;           ///< RPM threshold to upshift from this gear (= maxRpm for last gear).
+	int16_t  downShift;         ///< RPM threshold to downshift to this gear (coasting).
+	int16_t  downShiftBraking;  ///< RPM threshold to downshift to this gear (braking — higher → earlier).
+	uint16_t rampTime;          ///< Inertia ramp duration (ms) — written to CbRampCfg::rampTimeMs via dynCfg.
+	uint16_t gearRatio;         ///< Gear ratio in ‰ — gear_ratio_fn scales: value × gearRatio / 1000.
 };
 
 /**
@@ -50,8 +50,8 @@ struct GearStepCfg {
  *   in `cb_cruise.h` (motion proc layer, independent of the gear module).
  */
 struct SubGearStepCfg {
-    uint16_t rampTime;    ///< Inertia ramp duration (ms) for this sub-gear.
-    uint8_t  maxSpeedPct; ///< Wheel speed ceiling as % of full-range max speed (0–100).
+	uint16_t rampTime;    ///< Inertia ramp duration (ms) for this sub-gear.
+	uint8_t  maxSpeedPct; ///< Wheel speed ceiling as % of full-range max speed (0–100).
 };
 
 /**
@@ -67,14 +67,14 @@ struct SubGearStepCfg {
  *   via vehicle aliases (`*_motion.h`).
  */
 struct GearShiftProfile {
-    uint8_t               gearCount;    ///< Number of active gears (= std::size(gear[])).
-    const GearStepCfg*    gear;         ///< Per-gear config — array[gearCount].
-    uint16_t              shiftGuardMs; ///< Minimum interval between consecutive single-step shifts (ms); 0 = disabled.
+	uint8_t               gearCount;    ///< Number of active gears (= std::size(gear[])).
+	const GearStepCfg*    gear;         ///< Per-gear config — array[gearCount].
+	uint16_t              shiftGuardMs; ///< Minimum interval between consecutive single-step shifts (ms); 0 = disabled.
 
-    uint8_t               subGearCount; ///< Number of sub-gears in gear 1 (0 = sub-gear disabled).
-    const SubGearStepCfg* subGear;      ///< Per-sub-gear config — array[subGearCount]; nullptr when subGearCount == 0.
+	uint8_t               subGearCount; ///< Number of sub-gears in gear 1 (0 = sub-gear disabled).
+	const SubGearStepCfg* subGear;      ///< Per-sub-gear config — array[subGearCount]; nullptr when subGearCount == 0.
 
-    uint16_t upshiftDampMs    = 1000u;     ///< Duration of ramp freeze on upshift (ms). 0 = disabled.
+	uint16_t upshiftDampMs    = 1000u;     ///< Duration of ramp freeze on upshift (ms). 0 = disabled.
 };
 
 
@@ -90,14 +90,14 @@ struct GearShiftProfile {
  *   (shared — `gear_ratio_inv_fn` reads `gear` read-only).
  */
 struct GearFsmState {
-    int8_t   gear;         ///< Current virtual gear (1–N).
-    int16_t  prevRpm;      ///< RPM seen last cycle — trend detection (rising = accel, falling = decel).
-    uint32_t lastShiftMs;  ///< Timestamp of last shift — anti-hunting guard.
+	int8_t   gear;         ///< Current virtual gear (1–N).
+	int16_t  prevRpm;      ///< RPM seen last cycle — trend detection (rising = accel, falling = decel).
+	uint32_t lastShiftMs;  ///< Timestamp of last shift — anti-hunting guard.
 
-    int8_t   subGear;        ///< Active sub-gear index (1..subGearCount). 0 = sub-gear mode inactive.
-    bool     prevSubGearSet; ///< Previous state of SUBGEAR_SET — rising-edge detection.
-    bool     prevSubGearUp;  ///< Previous state of SUBGEAR_UP  — rising-edge detection.
-    bool     prevSubGearDn;  ///< Previous state of SUBGEAR_DOWN — rising-edge detection.
+	int8_t   subGear;        ///< Active sub-gear index (1..subGearCount). 0 = sub-gear mode inactive.
+	bool     prevSubGearSet; ///< Previous state of SUBGEAR_SET — rising-edge detection.
+	bool     prevSubGearUp;  ///< Previous state of SUBGEAR_UP  — rising-edge detection.
+	bool     prevSubGearDn;  ///< Previous state of SUBGEAR_DOWN — rising-edge detection.
 };
 
 
@@ -113,12 +113,12 @@ struct GearFsmState {
  *   Both procs share the same instance (inserted consecutively in the GEAR chain).
  */
 struct GearDampState {
-    uint8_t  prevGear    = 0u;   ///< Gear seen last cycle — upshift detection.
-    bool     dampActive  = false; ///< True while the damping window is open.
-    uint16_t lastRpm     = 0u;   ///< engine_rpm seen last cycle — stored by gear_upshift_rpm_fade_fn each cycle;
-                                 ///<   read by gear_upshift_damp_fn as rpmAtShift on upshift.
-    uint16_t rpmAtShift  = 0u;   ///< engine_rpm at upshift cycle — interpolation start value.
-    uint32_t dampStartMs = 0u;   ///< millis() at start of damp window — interpolation time reference.
+	uint8_t  prevGear    = 0u;   ///< Gear seen last cycle — upshift detection.
+	bool     dampActive  = false; ///< True while the damping window is open.
+	uint16_t lastRpm     = 0u;   ///< engine_rpm seen last cycle — stored by gear_upshift_rpm_fade_fn each cycle;
+								 ///<   read by gear_upshift_damp_fn as rpmAtShift on upshift.
+	uint16_t rpmAtShift  = 0u;   ///< engine_rpm at upshift cycle — interpolation start value.
+	uint32_t dampStartMs = 0u;   ///< millis() at start of damp window — interpolation time reference.
 };
 
 
@@ -137,7 +137,7 @@ struct GearDampState {
  *   `gear_upshift_damp_fn`.
  */
 struct GearProcCfg {
-    const GearShiftProfile* profile; ///< Shift threshold profile — pointer via vehicle alias.
+	const GearShiftProfile* profile; ///< Shift threshold profile — pointer via vehicle alias.
 };
 
 // EOF gear_struct.h

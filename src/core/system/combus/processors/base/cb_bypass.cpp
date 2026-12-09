@@ -17,17 +17,17 @@
 /** @brief Conditional bypass gate — see cb_bypass.h for full contract. */
 void cb_bypass_fn(CbProc* proc, uint16_t& value, bool& claimed)
 {
-    // inCh = condition channel (digital). Runner pre-reads into inValue.
-    if (proc->inValue != 0u) {
-        // Optional force value — overwrite on claim.
-        if (proc->cfg != nullptr) {
-            const CbBypassCfg* cfg = static_cast<const CbBypassCfg*>(proc->cfg);
-            if (cfg->forceValue.has_value()) {
-                value = cfg->forceValue.value();
-            }
-        }
-        claimed = true;
-    }
+	// inCh = condition channel (digital). Runner pre-reads into inValue.
+	if (proc->inValue != 0u) {
+		// Optional force value — overwrite on claim.
+		if (proc->cfg != nullptr) {
+			const CbBypassCfg* cfg = static_cast<const CbBypassCfg*>(proc->cfg);
+			if (cfg->forceValue.has_value()) {
+				value = cfg->forceValue.value();
+			}
+		}
+		claimed = true;
+	}
 }
 
 // EOF cb_bypass.cpp

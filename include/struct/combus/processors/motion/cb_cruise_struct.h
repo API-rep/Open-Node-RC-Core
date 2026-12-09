@@ -38,12 +38,12 @@
  *   pointers to mutable objects.
  */
 struct CbCruiseCfg {
-    bool              holdSpeed;  ///< false = normal (floor + deactivate on brake);
-                                  ///<   true  = holdSpeed (adaptive watermark, auto via inCh).
-    const CbRampCfg*  dynRampCfg; ///< Linked ramp — read extBrakeSteps for braking detection;
-                                  ///<   nullptr = no brake detect.
-    CbRampState*      rampState;  ///< Linked ramp state — sync currentPos on deactivation;
-                                  ///<   nullptr = skip sync.
+	bool              holdSpeed;  ///< false = normal (floor + deactivate on brake);
+								  ///<   true  = holdSpeed (adaptive watermark, auto via inCh).
+	const CbRampCfg*  dynRampCfg; ///< Linked ramp — read extBrakeSteps for braking detection;
+								  ///<   nullptr = no brake detect.
+	CbRampState*      rampState;  ///< Linked ramp state — sync currentPos on deactivation;
+								  ///<   nullptr = skip sync.
 };
 
 
@@ -55,13 +55,13 @@ struct CbCruiseCfg {
  * @brief Runtime state for `cb_cruise_fn`.
  */
 struct CbCruiseState {
-    bool     active;    ///< Activation flag (normal mode only).
-                        ///<   Set/cleared externally. In holdSpeed mode, driven by inCh.
-    uint16_t heldValue; ///< Held throttle value in bipolar domain [0..CbusMaxVal].
-                        ///<   Set on rising `active` edge, updated in holdSpeed mode.
-    bool     wasActive; ///< Previous active state — rising-edge detection.
-    bool     updateReq; ///< Pending "update cruise speed": heldValue ← current on next cycle.
-                        ///<   Write externally (button map) or by internal logic.
+	bool     active;    ///< Activation flag (normal mode only).
+						///<   Set/cleared externally. In holdSpeed mode, driven by inCh.
+	uint16_t heldValue; ///< Held throttle value in bipolar domain [0..CbusMaxVal].
+						///<   Set on rising `active` edge, updated in holdSpeed mode.
+	bool     wasActive; ///< Previous active state — rising-edge detection.
+	bool     updateReq; ///< Pending "update cruise speed": heldValue ← current on next cycle.
+						///<   Write externally (button map) or by internal logic.
 };
 
 // EOF cb_cruise_struct.h

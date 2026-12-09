@@ -18,12 +18,12 @@ using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
 /** @brief Read a channel variant from the bus into a uint16_t. */
 static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
 {
-    if (!ch.has_value()) return 0u;
-    if (std::holds_alternative<AnalogComBusID>(*ch)) {
-        return bus.analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))].value;
-    }
-    const uint8_t idx = static_cast<uint8_t>(std::get<DigitalComBusID>(*ch));
-    return bus.digitalBus[idx].value ? 1u : 0u;
+	if (!ch.has_value()) return 0u;
+	if (std::holds_alternative<AnalogComBusID>(*ch)) {
+		return bus.analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))].value;
+	}
+	const uint8_t idx = static_cast<uint8_t>(std::get<DigitalComBusID>(*ch));
+	return bus.digitalBus[idx].value ? 1u : 0u;
 }
 
 /** @brief Write a uint16_t value to a channel variant on the bus.
@@ -36,14 +36,14 @@ static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
  */
 static void cbWrite(ComBus& bus, const ChanOpt& ch, uint16_t value)
 {
-    if (!ch.has_value()) return;
-    if (std::holds_alternative<AnalogComBusID>(*ch)) {
-          // Raw, no offset of the logical zero.
-          // TODO(Simulation chain): whether the processors work on the logical value.
-        combus_set_raw_analog(bus, std::get<AnalogComBusID>(*ch), value);
-    } else {
-        combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);
-    }
+	if (!ch.has_value()) return;
+	if (std::holds_alternative<AnalogComBusID>(*ch)) {
+		  // Raw, no offset of the logical zero.
+		  // TODO(Simulation chain): whether the processors work on the logical value.
+		combus_set_raw_analog(bus, std::get<AnalogComBusID>(*ch), value);
+	} else {
+		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);
+	}
 }
 
 
@@ -59,7 +59,7 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, uint16_t value)
  */
 void proc_chain_init(CbChain* /*channels*/, uint8_t /*count*/)
 {
-    // Stages self-init on first update call (zero-state detection).
+	// Stages self-init on first update call (zero-state detection).
 }
 
 
@@ -80,30 +80,30 @@ void proc_chain_init(CbChain* /*channels*/, uint8_t /*count*/)
  */
 void proc_chain_step(CbChain& ch, ComBus& bus)
 {
-    // --- 1. Seed pipeline from chain.inCh ------------------------------------
-    uint16_t value   = cbRead(bus, ch.inCh);
-    bool     claimed = false;
+	// --- 1. Seed pipeline from chain.inCh ------------------------------------
+	uint16_t value   = cbRead(bus, ch.inCh);
+	bool     claimed = false;
 
-    // --- 2. Process chain ----------------------------------------------------
-    for (uint8_t p = 0; p < ch.procCount; ++p) {
-        CbProc& proc = ch.procs[p];
-        if (proc.fn == nullptr) continue;
+	// --- 2. Process chain ----------------------------------------------------
+	for (uint8_t p = 0; p < ch.procCount; ++p) {
+		CbProc& proc = ch.procs[p];
+		if (proc.fn == nullptr) continue;
 
-        //  a. Inject secondary input from proc.inCh.
-        proc.inValue = cbRead(bus, proc.inCh);
+		//  a. Inject secondary input from proc.inCh.
+		proc.inValue = cbRead(bus, proc.inCh);
 
-        //  b. Skip when claimed.
-        if (claimed) continue;
+		//  b. Skip when claimed.
+		if (claimed) continue;
 
-        //  c. Call proc fn (no bus access inside fn).
-        proc.fn(&proc, value, claimed);
+		//  c. Call proc fn (no bus access inside fn).
+		proc.fn(&proc, value, claimed);
 
-        //  d. Commit proc side-output.
-        cbWrite(bus, proc.outCh, proc.outValue);
-    }
+		//  d. Commit proc side-output.
+		cbWrite(bus, proc.outCh, proc.outValue);
+	}
 
-    // --- 3. Commit final pipeline value to chain.outCh -----------------------
-    cbWrite(bus, ch.outCh, value);
+	// --- 3. Commit final pipeline value to chain.outCh -----------------------
+	cbWrite(bus, ch.outCh, value);
 }
 
 
@@ -116,9 +116,9 @@ void proc_chain_step(CbChain& ch, ComBus& bus)
  */
 void proc_chain_update(CbChain* channels, uint8_t count, ComBus& bus)
 {
-    for (uint8_t p = 0; p < count; ++p) {
-        proc_chain_step(channels[p], bus);
-    }
+	for (uint8_t p = 0; p < count; ++p) {
+		proc_chain_step(channels[p], bus);
+	}
 }
 
 // EOF proc_chain.cpp

@@ -46,20 +46,20 @@
  *   the "l2" proc shares `CbBrakeState` only (no cfg needed).
  */
 struct CbBrakeCfg {
-    uint16_t    maxBrake;          ///< Maximum merged brake force [0..CbusNeutral].
-                                   ///<   CbusNeutral = full stop at maximum opposing deflection.
-    uint16_t    reverseHoldMs;     ///< Duration (ms) maxBrake is held after reverse-brake disengages. 0 = no hold.
-    CbRampCfg*  dynRampCfg;        ///< Mutable ramp dynCfg — extBrakeSteps updated each cycle.  nullptr = disabled.
-    uint16_t    maxBrakeStep;      ///< extBrakeSteps ceiling: value written at full brake force (0..CbusNeutral).
-    uint8_t     brakeScalePct;        ///< Brake-input contribution scale (0..100 %).
-                                   ///<   100 = full deflection reaches maxBrake.
-                                   ///<    50 = full deflection reaches maxBrake / 2.
-    uint8_t     revBrakeScalePct;  ///< Reverse-brake magnitude multiplier (100 = 1×, 150 = 1.5×).
-                                   ///<   Applied before final clamp to maxBrake.
-    uint16_t    revBrakeDeadBand = 0u; ///< Minimum revBrake force required to arm revBraking state.
-                                   ///<   Prevents false hold triggers from stick noise or brief
-                                   ///<   neutral crossings when the user simply returns to neutral.
-                                   ///<   Typical: pctToCbus(5).  0 = any deflection arms (original behaviour).
+	uint16_t    maxBrake;          ///< Maximum merged brake force [0..CbusNeutral].
+								   ///<   CbusNeutral = full stop at maximum opposing deflection.
+	uint16_t    reverseHoldMs;     ///< Duration (ms) maxBrake is held after reverse-brake disengages. 0 = no hold.
+	CbRampCfg*  dynRampCfg;        ///< Mutable ramp dynCfg — extBrakeSteps updated each cycle.  nullptr = disabled.
+	uint16_t    maxBrakeStep;      ///< extBrakeSteps ceiling: value written at full brake force (0..CbusNeutral).
+	uint8_t     brakeScalePct;        ///< Brake-input contribution scale (0..100 %).
+								   ///<   100 = full deflection reaches maxBrake.
+								   ///<    50 = full deflection reaches maxBrake / 2.
+	uint8_t     revBrakeScalePct;  ///< Reverse-brake magnitude multiplier (100 = 1×, 150 = 1.5×).
+								   ///<   Applied before final clamp to maxBrake.
+	uint16_t    revBrakeDeadBand = 0u; ///< Minimum revBrake force required to arm revBraking state.
+								   ///<   Prevents false hold triggers from stick noise or brief
+								   ///<   neutral crossings when the user simply returns to neutral.
+								   ///<   Typical: pctToCbus(5).  0 = any deflection arms (original behaviour).
 };
 
 // =============================================================================
@@ -74,10 +74,10 @@ struct CbBrakeCfg {
  *   cb_rev_brake_fn reads brakeVal (scaled by brakeScalePct) and writes holdActive / holdStartMs / revBraking.
  */
 struct CbBrakeState {
-    uint16_t brakeVal    = 0u;     ///< Normalized brake-input cached by cb_brake_fn (0..CbusNeutral).
-    uint32_t holdStartMs = 0u;     ///< millis() when the post-brake hold started (meaningful while holdActive).
-    bool     holdActive  = false;  ///< True while the post-brake hold window is open.
-    bool     revBraking  = false;  ///< True while reverse-brake is actively engaged.
+	uint16_t brakeVal    = 0u;     ///< Normalized brake-input cached by cb_brake_fn (0..CbusNeutral).
+	uint32_t holdStartMs = 0u;     ///< millis() when the post-brake hold started (meaningful while holdActive).
+	bool     holdActive  = false;  ///< True while the post-brake hold window is open.
+	bool     revBraking  = false;  ///< True while reverse-brake is actively engaged.
 };
 
 // EOF cb_brake_struct.h

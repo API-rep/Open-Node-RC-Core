@@ -21,34 +21,34 @@
 
 void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const GearProcCfg* cfg   = static_cast<const GearProcCfg*>(proc->cfg);
-    GearFsmState*      state = static_cast<GearFsmState*>(proc->state);
+	const GearProcCfg* cfg   = static_cast<const GearProcCfg*>(proc->cfg);
+	GearFsmState*      state = static_cast<GearFsmState*>(proc->state);
 
-    // --- Self-init on first call (gear == 0 = zero-initialised state) -------
-    if (state->gear == 0) {
-        gear_fsm_init(state);
-    }
+	// --- Self-init on first call (gear == 0 = zero-initialised state) -------
+	if (state->gear == 0) {
+		gear_fsm_init(state);
+	}
 
-    // --- RPM magnitude from ESC_RPM_BUS + DRIVE_STATE_BUS gate -------------------
-    //     inCh = DRIVE_STATE_BUS (analog). Runner pre-reads into inValue.
-    const int8_t ds = DriveStateBus::decode(proc->inValue);
+	// --- RPM magnitude from ESC_RPM_BUS + DRIVE_STATE_BUS gate -------------------
+	//     inCh = DRIVE_STATE_BUS (analog). Runner pre-reads into inValue.
+	const int8_t ds = DriveStateBus::decode(proc->inValue);
 
-    // --- Run gear FSM / resolve gear output ----------------------------------
-    int8_t gear;
-    if (ds == DriveState::kStanding) {
-        // At rest: output neutral gear (0). FSM internal state preserved for
-        // smooth resume (state->gear stays at 1 — last engaged gear).
-        gear = 0;
-    } else {
-        // Active drive or reverse: pass RPM to FSM.
-        // ds > 0 (forward/braking-fwd): actual engine_rpm after gear_ratio_inv_fn.
-        // ds < 0 (reverse/braking-rev): rpm = 0 ? FSM stays at gear 1.
-        const int16_t rpm = (ds > 0) ? static_cast<int16_t>(value) : int16_t(0);
-        gear = gear_fsm_update(state, *cfg->profile, rpm);
-    }
+	// --- Run gear FSM / resolve gear output ----------------------------------
+	int8_t gear;
+	if (ds == DriveState::kStanding) {
+		// At rest: output neutral gear (0). FSM internal state preserved for
+		// smooth resume (state->gear stays at 1 — last engaged gear).
+		gear = 0;
+	} else {
+		// Active drive or reverse: pass RPM to FSM.
+		// ds > 0 (forward/braking-fwd): actual engine_rpm after gear_ratio_inv_fn.
+		// ds < 0 (reverse/braking-rev): rpm = 0 ? FSM stays at gear 1.
+		const int16_t rpm = (ds > 0) ? static_cast<int16_t>(value) : int16_t(0);
+		gear = gear_fsm_update(state, *cfg->profile, rpm);
+	}
 
-    // --- Output — gear integer becomes the channel value ---------------------
-    value = static_cast<uint16_t>(gear);
+	// --- Output — gear integer becomes the channel value ---------------------
+	value = static_cast<uint16_t>(gear);
 }
 
 
@@ -75,39 +75,39 @@ void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
  */
 void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
-    const GearFsmState*     state   = static_cast<const GearFsmState*>(proc->state);
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
+	const GearFsmState*     state   = static_cast<const GearFsmState*>(proc->state);
 
-    // state->gear is from the previous tick (written by gear_fsm_fn last cycle).
-    // Gear 0 = FSM not yet initialised — passthrough.
-    if (state->gear <= 0) {
-        proc->outValue = value;
-        return;
-    }
+	// state->gear is from the previous tick (written by gear_fsm_fn last cycle).
+	// Gear 0 = FSM not yet initialised — passthrough.
+	if (state->gear <= 0) {
+		proc->outValue = value;
+		return;
+	}
 
-    const uint8_t gearIdx = static_cast<uint8_t>(
-        constrain(static_cast<int>(state->gear) - 1, 0, static_cast<int>(profile->gearCount) - 1));
-    const uint16_t ratio = profile->gear[gearIdx].gearRatio;
+	const uint8_t gearIdx = static_cast<uint8_t>(
+	    constrain(static_cast<int>(state->gear) - 1, 0, static_cast<int>(profile->gearCount) - 1));
+	const uint16_t ratio = profile->gear[gearIdx].gearRatio;
 
-    if (ratio == 0u) {
-        proc->outValue = value;
-        return;
-    }
+	if (ratio == 0u) {
+		proc->outValue = value;
+		return;
+	}
 
-    // engine_rpm = wheel_speed × 1000 / gearRatio.
-    // At upshift: gear changes next tick ? engine_rpm drops automatically (ratio increases).
-    const uint32_t engineRpm = static_cast<uint32_t>(value) * 1000u
-                             / static_cast<uint32_t>(ratio);
-    const uint16_t result    = engineRpm > 0xFFFFu
-                               ? uint16_t(0xFFFFu)
-                               : static_cast<uint16_t>(engineRpm);
+	// engine_rpm = wheel_speed × 1000 / gearRatio.
+	// At upshift: gear changes next tick ? engine_rpm drops automatically (ratio increases).
+	const uint32_t engineRpm = static_cast<uint32_t>(value) * 1000u
+	                         / static_cast<uint32_t>(ratio);
+	const uint16_t result    = engineRpm > 0xFFFFu
+	                           ? uint16_t(0xFFFFu)
+	                           : static_cast<uint16_t>(engineRpm);
 
-    // Commit engine_rpm to outCh (ESC_RPM_BUS) — where the RPM is published.
-    proc->outValue = result;
+	// Commit engine_rpm to outCh (ESC_RPM_BUS) — where the RPM is published.
+	proc->outValue = result;
 
-    // Pass engine_rpm downstream so gear_fsm_fn compares against engine-RPM thresholds.
-    value = result;
+	// Pass engine_rpm downstream so gear_fsm_fn compares against engine-RPM thresholds.
+	value = result;
 }
 
 
@@ -118,23 +118,23 @@ void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 /** @brief Scale RPM magnitude by gearRatio[gear] / 1000 -- stays in RPM domain. */
 void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
-    const uint8_t           nGears  = profile->gearCount;
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
+	const uint8_t           nGears  = profile->gearCount;
 
-    // inCh = GEAR (analog).
-    const int8_t rawGear = static_cast<int8_t>(proc->inValue);
+	// inCh = GEAR (analog).
+	const int8_t rawGear = static_cast<int8_t>(proc->inValue);
 
-    if (rawGear == 0) return;  // GEAR=0 sentinel — passthrough.
+	if (rawGear == 0) return;  // GEAR=0 sentinel — passthrough.
 
-    const uint8_t gearIdx = static_cast<uint8_t>(
-        constrain(static_cast<int>(rawGear) - 1, 0, static_cast<int>(nGears) - 1));
+	const uint8_t gearIdx = static_cast<uint8_t>(
+	    constrain(static_cast<int>(rawGear) - 1, 0, static_cast<int>(nGears) - 1));
 
-    // value x gearRatio/1000 -- stays in RPM domain for gear_dir_fn.
-    const uint32_t scaled = static_cast<uint32_t>(value)
-                          * static_cast<uint32_t>(profile->gear[gearIdx].gearRatio)
-                          / 1000u;
-    value = scaled > 0xFFFFu ? uint16_t(0xFFFFu) : static_cast<uint16_t>(scaled);
+	// value x gearRatio/1000 -- stays in RPM domain for gear_dir_fn.
+	const uint32_t scaled = static_cast<uint32_t>(value)
+	                      * static_cast<uint32_t>(profile->gear[gearIdx].gearRatio)
+	                      / 1000u;
+	value = scaled > 0xFFFFu ? uint16_t(0xFFFFu) : static_cast<uint16_t>(scaled);
 }
 
 
@@ -145,30 +145,30 @@ void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 /** @brief Cap RPM magnitude to maxSpeedPct when sub-gear is active. */
 void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    // inCh = SUBGEAR_BUS (0 = inactive, 1..N = sub-gear index).
-    const uint8_t subIdx = static_cast<uint8_t>(proc->inValue);
-    if (subIdx == 0u) return;  // Normal mode — passthrough.
+	// inCh = SUBGEAR_BUS (0 = inactive, 1..N = sub-gear index).
+	const uint8_t subIdx = static_cast<uint8_t>(proc->inValue);
+	if (subIdx == 0u) return;  // Normal mode — passthrough.
 
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
 
-    if (profile->subGear == nullptr || profile->subGearCount == 0u) {
-        value = 0u;
-        return;
-    }
+	if (profile->subGear == nullptr || profile->subGearCount == 0u) {
+		value = 0u;
+		return;
+	}
 
-    // maxAbsRpm = top gear upShift — same denominator as gear_dir_fn.
-    const uint16_t maxAbsRpm = profile->gear[profile->gearCount - 1u].upShift;
+	// maxAbsRpm = top gear upShift — same denominator as gear_dir_fn.
+	const uint16_t maxAbsRpm = profile->gear[profile->gearCount - 1u].upShift;
 
-    // Clamp sub-gear index (1-based → 0-based).
-    const uint8_t gi = static_cast<uint8_t>(
-        constrain(static_cast<int>(subIdx) - 1, 0, static_cast<int>(profile->subGearCount) - 1));
+	// Clamp sub-gear index (1-based → 0-based).
+	const uint8_t gi = static_cast<uint8_t>(
+	    constrain(static_cast<int>(subIdx) - 1, 0, static_cast<int>(profile->subGearCount) - 1));
 
-    // cappedRpm = maxAbsRpm × maxSpeedPct / 100 — cap in RPM domain.
-    const uint32_t cappedRpm = static_cast<uint32_t>(maxAbsRpm)
-                             * static_cast<uint32_t>(profile->subGear[gi].maxSpeedPct) / 100u;
-    if (value > static_cast<uint16_t>(cappedRpm))
-        value = static_cast<uint16_t>(cappedRpm);
+	// cappedRpm = maxAbsRpm × maxSpeedPct / 100 — cap in RPM domain.
+	const uint32_t cappedRpm = static_cast<uint32_t>(maxAbsRpm)
+	                         * static_cast<uint32_t>(profile->subGear[gi].maxSpeedPct) / 100u;
+	if (value > static_cast<uint16_t>(cappedRpm))
+		value = static_cast<uint16_t>(cappedRpm);
 }
 
 
@@ -179,33 +179,33 @@ void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 /** @brief Scale RPM magnitude to ComBus half range and apply direction. */
 void gear_dir_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
-    const uint8_t           nGears  = profile->gearCount;
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
+	const uint8_t           nGears  = profile->gearCount;
 
-    // maxAbsRpm — denominator for the ComBus half scale.
-    const uint16_t maxAbsRpm = profile->gear[nGears - 1u].upShift;
+	// maxAbsRpm — denominator for the ComBus half scale.
+	const uint16_t maxAbsRpm = profile->gear[nGears - 1u].upShift;
 
-    // inCh = DRIVE_STATE_BUS (analog).
-    const int8_t ds = DriveStateBus::decode(proc->inValue);
+	// inCh = DRIVE_STATE_BUS (analog).
+	const int8_t ds = DriveStateBus::decode(proc->inValue);
 
-    if (maxAbsRpm == 0u || value == 0u) { value = CbusNeutral; return; }
+	if (maxAbsRpm == 0u || value == 0u) { value = CbusNeutral; return; }
 
-    const uint32_t half = static_cast<uint32_t>(value)
-                        * static_cast<uint32_t>(CbusNeutral)
-                        / static_cast<uint32_t>(maxAbsRpm);
+	const uint32_t half = static_cast<uint32_t>(value)
+	                    * static_cast<uint32_t>(CbusNeutral)
+	                    / static_cast<uint32_t>(maxAbsRpm);
 
-    if (ds > 0) {
-        value = static_cast<uint16_t>(constrain(
-                    static_cast<int32_t>(CbusNeutral) + static_cast<int32_t>(half),
-                    0, static_cast<int32_t>(CbusMaxVal)));
-    } else if (ds < 0) {
-        value = static_cast<uint16_t>(constrain(
-                    static_cast<int32_t>(CbusNeutral) - static_cast<int32_t>(half),
-                    0, static_cast<int32_t>(CbusMaxVal)));
-    } else {
-        value = CbusNeutral;
-    }
+	if (ds > 0) {
+		value = static_cast<uint16_t>(constrain(
+		            static_cast<int32_t>(CbusNeutral) + static_cast<int32_t>(half),
+		            0, static_cast<int32_t>(CbusMaxVal)));
+	} else if (ds < 0) {
+		value = static_cast<uint16_t>(constrain(
+		            static_cast<int32_t>(CbusNeutral) - static_cast<int32_t>(half),
+		            0, static_cast<int32_t>(CbusMaxVal)));
+	} else {
+		value = CbusNeutral;
+	}
 }
 
 
@@ -215,26 +215,26 @@ void gear_dir_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 
 void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    if (proc->dynCfg == nullptr) return;  // No ramp linked — passthrough.
+	if (proc->dynCfg == nullptr) return;  // No ramp linked — passthrough.
 
-    const GearProcCfg* cfg = static_cast<const GearProcCfg*>(proc->cfg);
-    CbRampCfg*        dyn = static_cast<CbRampCfg*>(proc->dynCfg);
+	const GearProcCfg* cfg = static_cast<const GearProcCfg*>(proc->cfg);
+	CbRampCfg*        dyn = static_cast<CbRampCfg*>(proc->dynCfg);
 
-    // --- Resolve gear from value (= gear after claim cascade) ---------------
-    const int8_t gear = static_cast<int8_t>(value);
+	// --- Resolve gear from value (= gear after claim cascade) ---------------
+	const int8_t gear = static_cast<int8_t>(value);
 
-    // --- Look up ramp time for this gear ------------------------------------
-    const uint8_t gi = static_cast<uint8_t>(
-        constrain(static_cast<int>(gear) - 1,
-                  0, static_cast<int>(cfg->profile->gearCount) - 1));
-    const uint16_t newRampTime = cfg->profile->gear[gi].rampTime;
+	// --- Look up ramp time for this gear ------------------------------------
+	const uint8_t gi = static_cast<uint8_t>(
+	    constrain(static_cast<int>(gear) - 1,
+	              0, static_cast<int>(cfg->profile->gearCount) - 1));
+	const uint16_t newRampTime = cfg->profile->gear[gi].rampTime;
 
-    // --- Write dynCfg only on change -----------------------------------------
-    if (dyn->rampTimeMs != newRampTime) {
-        dyn->rampTimeMs = newRampTime;
-        dyn->resetRamp  = true;
-    }
-    // value (= gear) passed through unchanged.
+	// --- Write dynCfg only on change -----------------------------------------
+	if (dyn->rampTimeMs != newRampTime) {
+		dyn->rampTimeMs = newRampTime;
+		dyn->resetRamp  = true;
+	}
+	// value (= gear) passed through unchanged.
 }
 
 // =============================================================================
@@ -268,41 +268,41 @@ void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
  */
 void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    if (proc->dynCfg == nullptr) return;  // No ramp linked — passthrough.
+	if (proc->dynCfg == nullptr) return;  // No ramp linked — passthrough.
 
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
-    GearDampState*          state   = static_cast<GearDampState*>(proc->state);
-    CbRampCfg*              ramp    = static_cast<CbRampCfg*>(proc->dynCfg);
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
+	GearDampState*          state   = static_cast<GearDampState*>(proc->state);
+	CbRampCfg*              ramp    = static_cast<CbRampCfg*>(proc->dynCfg);
 
-    // In GEAR chain: read current gear from pipeline value (= gear after claim cascade).
-    const uint8_t  curGear = static_cast<uint8_t>(value);
-    const uint32_t now     = cb_now_ms();
+	// In GEAR chain: read current gear from pipeline value (= gear after claim cascade).
+	const uint8_t  curGear = static_cast<uint8_t>(value);
+	const uint32_t now     = cb_now_ms();
 
-    // Upshift detected (prevGear > 0 guards against first-init 0?1 pseudo-shift).
-    if (curGear > state->prevGear && state->prevGear > 0u) {
-        state->rpmAtShift  = state->lastRpm;   // snapshot from gear_upshift_rpm_fade_fn (prev cycle)
-        state->dampStartMs = now;
-        state->dampActive  = true;
-    }
+	// Upshift detected (prevGear > 0 guards against first-init 0?1 pseudo-shift).
+	if (curGear > state->prevGear && state->prevGear > 0u) {
+		state->rpmAtShift  = state->lastRpm;   // snapshot from gear_upshift_rpm_fade_fn (prev cycle)
+		state->dampStartMs = now;
+		state->dampActive  = true;
+	}
 
-    // Block acceleration only: INT16_MIN drives effective accel step to max(1, 1).
-    // extBrakeSteps is untouched — braking (L2) remains fully functional.
-    //  The window is a flag and a start: an elapsed time, never a deadline, so that it
-    //  holds across the wrap of millis() and a time of 0 is a valid hour.
-    if (state->dampActive) {
-        if ((now - state->dampStartMs) >= static_cast<uint32_t>(profile->upshiftDampMs)) {
-            state->dampActive   = false;
-            ramp->extAccelSteps = 0;         // restore normal acceleration
-        } else {
-            ramp->extAccelSteps = INT16_MIN; // freeze accel; braking direction free
-        }
-    }
+	// Block acceleration only: INT16_MIN drives effective accel step to max(1, 1).
+	// extBrakeSteps is untouched — braking (L2) remains fully functional.
+	//  The window is a flag and a start: an elapsed time, never a deadline, so that it
+	//  holds across the wrap of millis() and a time of 0 is a valid hour.
+	if (state->dampActive) {
+		if ((now - state->dampStartMs) >= static_cast<uint32_t>(profile->upshiftDampMs)) {
+			state->dampActive   = false;
+			ramp->extAccelSteps = 0;         // restore normal acceleration
+		} else {
+			ramp->extAccelSteps = INT16_MIN; // freeze accel; braking direction free
+		}
+	}
 
-    state->prevGear = curGear;
+	state->prevGear = curGear;
 
-    // Shifting signal in outValue (no outCh since GEAR_SHIFTING was removed).
-    proc->outValue = state->dampActive ? 1u : 0u;
+	// Shifting signal in outValue (no outCh since GEAR_SHIFTING was removed).
+	proc->outValue = state->dampActive ? 1u : 0u;
 }
 
 
@@ -338,32 +338,32 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
  */
 void gear_upshift_rpm_fade_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 {
-    const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
-    const GearShiftProfile* profile = cfg->profile;
-    GearDampState*          state   = static_cast<GearDampState*>(proc->state);
+	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
+	const GearShiftProfile* profile = cfg->profile;
+	GearDampState*          state   = static_cast<GearDampState*>(proc->state);
 
-    // Record natural RPM every cycle — used as rpmAtShift snapshot by gear_upshift_damp_fn.
-    state->lastRpm = static_cast<uint16_t>(value);
+	// Record natural RPM every cycle — used as rpmAtShift snapshot by gear_upshift_damp_fn.
+	state->lastRpm = static_cast<uint16_t>(value);
 
-    // Interpolate while a damp window is active.
-    if (state->dampActive && profile->upshiftDampMs > 0u) {
-        const uint32_t elapsed  = cb_now_ms() - state->dampStartMs;
-        const uint32_t duration = static_cast<uint32_t>(profile->upshiftDampMs);
+	// Interpolate while a damp window is active.
+	if (state->dampActive && profile->upshiftDampMs > 0u) {
+		const uint32_t elapsed  = cb_now_ms() - state->dampStartMs;
+		const uint32_t duration = static_cast<uint32_t>(profile->upshiftDampMs);
 
-        if (elapsed < duration) {
-            const int32_t delta  = static_cast<int32_t>(value)
-                                 - static_cast<int32_t>(state->rpmAtShift);
-            const int32_t interp = static_cast<int32_t>(state->rpmAtShift)
-                                 + delta * static_cast<int32_t>(elapsed)
-                                 / static_cast<int32_t>(duration);
-            proc->outValue = static_cast<uint16_t>(constrain(interp, 0,
-                                                              static_cast<int32_t>(CbusMaxVal)));
-            return;
-        }
-    }
+		if (elapsed < duration) {
+			const int32_t delta  = static_cast<int32_t>(value)
+			                     - static_cast<int32_t>(state->rpmAtShift);
+			const int32_t interp = static_cast<int32_t>(state->rpmAtShift)
+			                     + delta * static_cast<int32_t>(elapsed)
+			                     / static_cast<int32_t>(duration);
+			proc->outValue = static_cast<uint16_t>(constrain(interp, 0,
+			                                                  static_cast<int32_t>(CbusMaxVal)));
+			return;
+		}
+	}
 
-    // Outside damp window: mirror gear-inv-ratio's natural RPM output.
-    proc->outValue = value;
+	// Outside damp window: mirror gear-inv-ratio's natural RPM output.
+	proc->outValue = value;
 }
 
 // EOF cb_gear.cpp

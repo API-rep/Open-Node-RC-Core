@@ -20,7 +20,7 @@
  *   cfg = &CbCenterCfg, state = nullptr.
  */
 struct CbCenterCfg {
-    uint16_t neutral = CbusNeutral;  ///< Center reference (default = CbusNeutral = 32767).
+	uint16_t neutral = CbusNeutral;  ///< Center reference (default = CbusNeutral = 32767).
 };
 
 // EOF cb_center_struct.h
