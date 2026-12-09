@@ -189,5 +189,6 @@ Machine Behavior
 - [ComBus overview](../../../../doc/combus.md): the introduction, the reading path and the index of the ComBus documents
 - [Linking nodes](../../../../doc/linking_nodes.md): how nodes are linked, and what keeps those links safe
 - [ComBus transmission](protocol/README.md): how the ComBus travels between boards and nodes
+- [Processors: the rules](processors/README.md): what a processor reads, writes and keeps; adding one
 - [Accessors](combus_access.h): reading and writing channels, logical and raw values
 - [.cb syntax](../../../../doc/configuration/cb_syntax.md): declaring channels
