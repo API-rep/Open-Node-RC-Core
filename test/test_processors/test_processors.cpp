@@ -13,7 +13,7 @@
  *   (49.7 days) included.
  *
  *   Two parts: the processors with no link to another one, then the processors
- *   of the traction (ramp, brake, cruise), which write in each other's configuration.
+ *   of the traction (ramp, brake, cruise, and the gearbox module), which write in each other's configuration.
  *
  *   No jumper needed.  Run: pio test -e test_processors
  *****************************************************************************/
@@ -32,11 +32,14 @@
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_scale.h>
+#include <core/system/combus/processors/modules/gear/cb_gear.h>
+#include <core/system/combus/processors/modules/gear/gear_fsm.h>
 #include <core/system/combus/processors/motion/cb_brake.h>
 #include <core/system/combus/processors/motion/cb_cruise.h>
 #include <core/system/combus/processors/motion/cb_dir.h>
 #include <core/system/combus/processors/motion/cb_ramp.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
+#include <struct/simulation_struct.h>        // DriveStateBus, DriveState
 
 
 // =============================================================================
@@ -834,7 +837,316 @@ void test_cruise_update_request_latches_the_current_value(void)
 
 
 // =============================================================================
-// 9. RUNNER
+// 9. GEAR MODULE
+// =============================================================================
+
+	/// A three-speed gearbox: shift thresholds, ramp times, ratios; two sub-gears; a 500 ms damp on upshift.
+static const GearStepCfg kGears[3] = {
+	{ .upShift = 1000, .downShift = 0,    .downShiftBraking = 0,    .rampTime = 100u, .gearRatio = 3000u },
+	{ .upShift = 2000, .downShift = 800,  .downShiftBraking = 900,  .rampTime = 60u,  .gearRatio = 2000u },
+	{ .upShift = 3000, .downShift = 1700, .downShiftBraking = 1800, .rampTime = 20u,  .gearRatio = 1000u },
+};
+
+static const SubGearStepCfg kSubGears[2] = {
+	{ .rampTime = 200u, .maxSpeedPct = 30u },
+	{ .rampTime = 150u, .maxSpeedPct = 60u },
+};
+
+static const GearShiftProfile kProfile = {
+	.gearCount = 3u, .gear = kGears, .shiftGuardMs = 100u, .subGearCount = 2u, .subGear = kSubGears, .upshiftDampMs = 500u,
+};
+
+static const GearStepCfg kZeroRatioGears[1] = {
+	{ .upShift = 1000, .downShift = 0, .downShiftBraking = 0, .rampTime = 100u, .gearRatio = 0u },
+};
+
+static const GearShiftProfile kZeroRatioProfile = {
+	.gearCount = 1u, .gear = kZeroRatioGears, .shiftGuardMs = 0u, .subGearCount = 0u, .subGear = nullptr, .upshiftDampMs = 500u,
+};
+
+static const GearShiftProfile kNoSubGearProfile = {
+	.gearCount = 3u, .gear = kGears, .shiftGuardMs = 100u, .subGearCount = 0u, .subGear = nullptr, .upshiftDampMs = 500u,
+};
+
+static const GearProcCfg kGearCfg       { .profile = &kProfile };
+static const GearProcCfg kZeroRatioCfg  { .profile = &kZeroRatioProfile };
+static const GearProcCfg kNoSubGearCfg  { .profile = &kNoSubGearProfile };
+
+static const uint16_t kStanding = DriveStateBus::encode(DriveState::kStanding);
+static const uint16_t kForward  = DriveStateBus::encode(DriveState::kDriveFwd);
+static const uint16_t kReverse  = DriveStateBus::encode(DriveState::kDriveRev);
+
+
+void test_gear_fsm_primitive_starts_in_gear_one_and_stays_there_at_standstill(void)
+{
+	GearFsmState st {};
+
+	gear_fsm_init(&st);
+	s_now = 1000u;
+	TEST_ASSERT_EQUAL_INT8(1, st.gear);
+	TEST_ASSERT_EQUAL_INT8(1, gear_fsm_update(&st, kProfile, 0));
+	TEST_ASSERT_EQUAL_INT8(1, gear_fsm_update(&st, kProfile, -50));
+}
+
+
+void test_gear_fsm_primitive_upshifts_with_rising_rpm_and_respects_the_guard(void)
+{
+	GearFsmState st {};
+
+	gear_fsm_init(&st);
+	s_now = 1000u;
+	TEST_ASSERT_EQUAL_INT8(2, gear_fsm_update(&st, kProfile, 1100));   // above 1000, rising
+	s_now = 1050u;
+	TEST_ASSERT_EQUAL_INT8(2, gear_fsm_update(&st, kProfile, 2100));   // above 2000 but 50 ms after a shift
+	s_now = 1200u;
+	TEST_ASSERT_EQUAL_INT8(3, gear_fsm_update(&st, kProfile, 2100));   // guard over
+	s_now = 1400u;
+	TEST_ASSERT_EQUAL_INT8(3, gear_fsm_update(&st, kProfile, 9000));   // top gear: no more
+}
+
+
+void test_gear_fsm_primitive_does_not_upshift_on_falling_rpm(void)
+{
+	GearFsmState st {};
+
+	gear_fsm_init(&st);
+	st.prevRpm = 1500;
+	s_now      = 1000u;
+	TEST_ASSERT_EQUAL_INT8(1, gear_fsm_update(&st, kProfile, 1100));   // above 1000 but falling
+}
+
+
+void test_gear_fsm_primitive_downshifts_by_the_coasting_or_the_braking_threshold(void)
+{
+	GearFsmState coast {};
+	GearFsmState brake {};
+
+	gear_fsm_init(&coast);
+	gear_fsm_init(&brake);
+	coast.gear = 3;   coast.prevRpm = 1500;   // rising slightly: coasting thresholds
+	brake.gear = 3;   brake.prevRpm = 2500;   // falling: braking thresholds
+	s_now = 1000u;
+	TEST_ASSERT_EQUAL_INT8(2, gear_fsm_update(&coast, kProfile, 1600));   // below 1700 (gear 3 coasting)
+	TEST_ASSERT_EQUAL_INT8(2, gear_fsm_update(&brake, kProfile, 1600));   // below 1800 (gear 3 braking), not 900
+}
+
+
+void test_gear_fsm_primitive_downshifts_several_gears_in_one_call(void)
+{
+	GearFsmState st {};
+
+	gear_fsm_init(&st);
+	st.gear    = 3;
+	st.prevRpm = 2500;
+	s_now      = 1000u;
+	TEST_ASSERT_EQUAL_INT8(1, gear_fsm_update(&st, kProfile, 100));
+}
+
+
+void test_gear_fsm_proc_gives_neutral_at_standstill_and_the_gear_otherwise(void)
+{
+	GearFsmState st {};
+	CbProc       p { .fn = gear_fsm_fn, .cfg = &kGearCfg, .state = &st };
+
+	expect(call(p, 1000u, kStanding, 1500u), 0u, false, 0u);   // standing: gear 0, the FSM keeps gear 1
+	TEST_ASSERT_EQUAL_INT8(1, st.gear);
+	expect(call(p, 1100u, kForward, 1500u), 2u, false, 0u);    // forward, 1500 rpm: upshift
+	expect(call(p, 1200u, kReverse, 5000u), 1u, false, 0u);    // reverse: rpm 0, gear 1
+}
+
+
+void test_gear_ratio_inv_turns_wheel_speed_into_engine_rpm(void)
+{
+	GearFsmState st {};
+	CbProc       p { .fn = gear_ratio_inv_fn, .cfg = &kGearCfg, .state = &st };
+
+	expect(call(p, 0u, 0u, 1000u), 1000u, false, 1000u);   // gear 0: not started, passthrough
+	st.gear = 2;
+	expect(call(p, 0u, 0u, 1000u), 500u, false, 500u);     // 1000 x 1000 / 2000
+}
+
+
+void test_gear_ratio_inv_passes_through_a_zero_ratio(void)
+{
+	GearFsmState st {};
+	CbProc       p { .fn = gear_ratio_inv_fn, .cfg = &kZeroRatioCfg, .state = &st };
+
+	st.gear = 1;
+	expect(call(p, 0u, 0u, 1000u), 1000u, false, 1000u);
+}
+
+
+void test_gear_ratio_scales_by_the_ratio_of_the_gear(void)
+{
+	CbProc p { .fn = gear_ratio_fn, .cfg = &kGearCfg };
+
+	expect(call(p, 0u, 0u, 1000u),  1000u,   false, 0u);   // gear 0: passthrough
+	expect(call(p, 0u, 2u, 1000u),  2000u,   false, 0u);   // 1000 x 2000 / 1000
+	expect(call(p, 0u, 1u, 40000u), 0xFFFFu, false, 0u);   // 120000: clamped
+	expect(call(p, 0u, 9u, 1000u),  1000u,   false, 0u);   // a gear out of range: the top one
+}
+
+
+void test_gear_subgear_cap_limits_the_speed_of_the_active_sub_gear(void)
+{
+	CbProc p { .fn = gear_subgear_cap_fn, .cfg = &kGearCfg };
+
+	expect(call(p, 0u, 0u, 2000u), 2000u, false, 0u);   // no sub-gear: passthrough
+	expect(call(p, 0u, 1u, 2000u), 900u,  false, 0u);   // 3000 x 30 %
+	expect(call(p, 0u, 1u, 500u),  500u,  false, 0u);
+	expect(call(p, 0u, 2u, 2000u), 1800u, false, 0u);   // 3000 x 60 %
+	expect(call(p, 0u, 9u, 2000u), 1800u, false, 0u);   // out of range: the last sub-gear
+}
+
+
+void test_gear_subgear_cap_without_sub_gears_stops_the_wheels(void)
+{
+	CbProc p { .fn = gear_subgear_cap_fn, .cfg = &kNoSubGearCfg };
+
+	expect(call(p, 0u, 1u, 2000u), 0u, false, 0u);
+}
+
+
+void test_gear_dir_applies_the_direction_on_the_bipolar_scale(void)
+{
+	CbProc p { .fn = gear_dir_fn, .cfg = &kGearCfg };
+
+	expect(call(p, 0u, kForward,  0u),    32767u, false, 0u);   // no speed: neutral
+	expect(call(p, 0u, kForward,  1500u), 49150u, false, 0u);   // half of the top rpm
+	expect(call(p, 0u, kReverse,  1500u), 16384u, false, 0u);
+	expect(call(p, 0u, kStanding, 1500u), 32767u, false, 0u);
+	expect(call(p, 0u, kForward,  3000u), 65534u, false, 0u);   // the top rpm
+}
+
+
+void test_gear_dyn_ramp_gives_the_ramp_the_time_of_the_gear(void)
+{
+	CbRampCfg dyn = rampCfg();
+	CbProc    p   { .fn = gear_dyn_ramp_fn, .cfg = &kGearCfg, .dynCfg = &dyn };
+
+	expect(call(p, 0u, 0u, 2u), 2u, false, 0u);
+	TEST_ASSERT_EQUAL_UINT16(60u, dyn.rampTimeMs);
+	TEST_ASSERT_TRUE(dyn.resetRamp);
+
+	dyn.resetRamp = false;
+	expect(call(p, 0u, 0u, 2u), 2u, false, 0u);   // same gear: nothing written
+	TEST_ASSERT_FALSE(dyn.resetRamp);
+
+	expect(call(p, 0u, 0u, 0u), 0u, false, 0u);   // gear 0 takes the time of gear 1
+	TEST_ASSERT_EQUAL_UINT16(100u, dyn.rampTimeMs);
+}
+
+
+void test_gear_dyn_ramp_without_a_linked_ramp_passes_through(void)
+{
+	CbProc p { .fn = gear_dyn_ramp_fn, .cfg = &kGearCfg, .dynCfg = nullptr };
+
+	expect(call(p, 0u, 0u, 2u), 2u, false, 0u);
+}
+
+
+void test_gear_upshift_damp_freezes_the_acceleration_for_the_damp_time(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        p { .fn = gear_upshift_damp_fn, .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+
+	expect(call(p, 1000u, 0u, 1u), 1u, false, 0u);          // first gear seen: no shift
+	TEST_ASSERT_EQUAL_INT16(0, ramp.extAccelSteps);
+	expect(call(p, 1010u, 0u, 2u), 2u, false, 1u);          // upshift: the window opens
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+	expect(call(p, 1509u, 0u, 2u), 2u, false, 1u);          // 499 ms: still frozen
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+	expect(call(p, 1510u, 0u, 2u), 2u, false, 0u);          // 500 ms: over
+	TEST_ASSERT_EQUAL_INT16(0, ramp.extAccelSteps);
+}
+
+
+void test_gear_upshift_damp_ignores_a_downshift(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        p { .fn = gear_upshift_damp_fn, .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+
+	call(p, 1000u, 0u, 3u);
+	expect(call(p, 1010u, 0u, 2u), 2u, false, 0u);
+	TEST_ASSERT_EQUAL_INT16(0, ramp.extAccelSteps);
+}
+
+
+void test_gear_upshift_damp_window_that_straddles_the_wrap_of_millis_stays_open(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        p { .fn = gear_upshift_damp_fn, .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+
+	call(p, 0xFFFFFE00u, 0u, 1u);
+	expect(call(p, 0xFFFFFF00u, 0u, 2u), 2u, false, 1u);    // upshift 256 ms before 0
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+	expect(call(p, 200u, 0u, 2u), 2u, false, 1u);           // 456 ms later: still frozen
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+	expect(call(p, 244u, 0u, 2u), 2u, false, 0u);           // 500 ms later: over
+	TEST_ASSERT_EQUAL_INT16(0, ramp.extAccelSteps);
+}
+
+
+void test_gear_upshift_damp_window_that_ends_exactly_on_zero_stays_open(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        p { .fn = gear_upshift_damp_fn, .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+
+	call(p, 0xFFFFFE00u, 0u, 1u);
+	expect(call(p, 0xFFFFFE0Cu, 0u, 2u), 2u, false, 1u);    // 500 ms before 0 exactly
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+	expect(call(p, 0xFFFFFE10u, 0u, 2u), 2u, false, 1u);    // 4 ms later: still frozen
+	TEST_ASSERT_EQUAL_INT16(INT16_MIN, ramp.extAccelSteps);
+}
+
+
+void test_gear_upshift_rpm_fade_interpolates_during_the_window(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        damp { .fn = gear_upshift_damp_fn,     .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+	CbProc        fade { .fn = gear_upshift_rpm_fade_fn, .cfg = &kGearCfg, .state = &st };
+
+	call(damp, 1000u, 0u, 1u);
+	call(fade, 1000u, 0u, 777u);                            // the natural rpm just before the shift
+	call(damp, 1010u, 0u, 2u);                              // upshift: the window opens, rpmAtShift = 777
+
+	expect(call(fade, 1260u, 0u, 1277u), 1277u, false, 1027u);   // 250 / 500: 777 + 500 x 250 / 500
+	TEST_ASSERT_EQUAL_UINT16(1277u, st.lastRpm);
+	expect(call(fade, 1510u, 0u, 1277u), 1277u, false, 1277u);   // elapsed 500: the natural rpm
+}
+
+
+void test_gear_upshift_rpm_fade_outside_a_window_gives_the_natural_rpm(void)
+{
+	GearDampState st {};
+	CbProc        fade { .fn = gear_upshift_rpm_fade_fn, .cfg = &kGearCfg, .state = &st };
+
+	expect(call(fade, 1000u, 0u, 1500u), 1500u, false, 1500u);
+}
+
+
+void test_gear_upshift_rpm_fade_across_the_wrap_of_millis(void)
+{
+	CbRampCfg     ramp = rampCfg();
+	GearDampState st {};
+	CbProc        damp { .fn = gear_upshift_damp_fn,     .cfg = &kGearCfg, .dynCfg = &ramp, .state = &st };
+	CbProc        fade { .fn = gear_upshift_rpm_fade_fn, .cfg = &kGearCfg, .state = &st };
+
+	call(damp, 0xFFFFFE00u, 0u, 1u);
+	call(fade, 0xFFFFFE00u, 0u, 777u);
+	call(damp, 0xFFFFFF00u, 0u, 2u);                        // upshift 256 ms before 0
+
+	expect(call(fade, 100u, 0u, 1277u), 1277u, false, 1133u);   // 356 / 500: 777 + 500 x 356 / 500
+}
+
+
+// =============================================================================
+// 10. RUNNER
 // =============================================================================
 
 void setup()
@@ -899,6 +1211,28 @@ void setup()
 	RUN_TEST(test_cruise_hold_speed_syncs_the_ramp_when_its_input_falls);
 	RUN_TEST(test_cruise_helpers_copy_the_channels_into_the_state);
 	RUN_TEST(test_cruise_update_request_latches_the_current_value);
+
+	RUN_TEST(test_gear_fsm_primitive_starts_in_gear_one_and_stays_there_at_standstill);
+	RUN_TEST(test_gear_fsm_primitive_upshifts_with_rising_rpm_and_respects_the_guard);
+	RUN_TEST(test_gear_fsm_primitive_does_not_upshift_on_falling_rpm);
+	RUN_TEST(test_gear_fsm_primitive_downshifts_by_the_coasting_or_the_braking_threshold);
+	RUN_TEST(test_gear_fsm_primitive_downshifts_several_gears_in_one_call);
+	RUN_TEST(test_gear_fsm_proc_gives_neutral_at_standstill_and_the_gear_otherwise);
+	RUN_TEST(test_gear_ratio_inv_turns_wheel_speed_into_engine_rpm);
+	RUN_TEST(test_gear_ratio_inv_passes_through_a_zero_ratio);
+	RUN_TEST(test_gear_ratio_scales_by_the_ratio_of_the_gear);
+	RUN_TEST(test_gear_subgear_cap_limits_the_speed_of_the_active_sub_gear);
+	RUN_TEST(test_gear_subgear_cap_without_sub_gears_stops_the_wheels);
+	RUN_TEST(test_gear_dir_applies_the_direction_on_the_bipolar_scale);
+	RUN_TEST(test_gear_dyn_ramp_gives_the_ramp_the_time_of_the_gear);
+	RUN_TEST(test_gear_dyn_ramp_without_a_linked_ramp_passes_through);
+	RUN_TEST(test_gear_upshift_damp_freezes_the_acceleration_for_the_damp_time);
+	RUN_TEST(test_gear_upshift_damp_ignores_a_downshift);
+	RUN_TEST(test_gear_upshift_damp_window_that_straddles_the_wrap_of_millis_stays_open);
+	RUN_TEST(test_gear_upshift_damp_window_that_ends_exactly_on_zero_stays_open);
+	RUN_TEST(test_gear_upshift_rpm_fade_interpolates_during_the_window);
+	RUN_TEST(test_gear_upshift_rpm_fade_outside_a_window_gives_the_natural_rpm);
+	RUN_TEST(test_gear_upshift_rpm_fade_across_the_wrap_of_millis);
 
 	UNITY_END();
 }
