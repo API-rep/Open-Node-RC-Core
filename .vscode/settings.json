@@ -12,5 +12,21 @@
   "inlineFold.maskChar": "⊟ log",
   "inlineFold.maskColor": "#606060",
   "inlineFold.supportedLanguages": ["cpp", "c"],
-  "inlineFold.unfoldedOpacity": 0.7
+  "inlineFold.unfoldedOpacity": 0.7,
+
+  // ============================================================
+  // Indentation of the C/C++ code: tabs (doc/developement/conventions/layout.md),
+  // displayed 2 columns wide.  Not detected from the file: a file still indented
+  // with spaces must not make the editor type spaces.
+  // ============================================================
+  "[c]": {
+    "editor.insertSpaces": false,
+    "editor.tabSize": 2,
+    "editor.detectIndentation": false
+  },
+  "[cpp]": {
+    "editor.insertSpaces": false,
+    "editor.tabSize": 2,
+    "editor.detectIndentation": false
+  }
 }
