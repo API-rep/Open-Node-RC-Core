@@ -322,3 +322,101 @@ Ordre du renommage : d'abord l'actuel `.cbproc` (le paquet) devient `.cbchain` (
 - **Promotion en `BASE` par le module** (propriétaire, 2026-12-08) : le module choisit ses sorties dans le catalogue, comme un coupler (`uplink` : il produit ; `downlink` : il reçoit). Le `BASE` d'un nœud devient : **le `.mtype` + les couplers instanciés + les modules actifs**, fusionnés par nom (extension de C6, à écrire dans le builder quand le chantier s'ouvre). `ESC_SPEED_BUS` et `ESC_RPM_BUS` entreraient au catalogue, produits par le module moteur ; un module son sur une extension lit le régime par la diffusion du `BASE`. Un module ne crée que des channels `BOARD` privés ; ses résultats partagés sont des `BASE` promus. **Le sens impose le placement** : un `BASE` est produit sur la carte mère, donc le module qui le produit aussi.
 - **Limite** : un producteur de `BASE` hors carte mère (capteur sur l'extension, `boardDirection: downlink`) reste ouvert (WIP Master §4) ; cette idée ne le règle pas.
 - À tester sur le module moteur (chaîne de simulation, ordre 3) ; le PS4 est déjà conforme. Aucun nom pour le contrat commun (link, source, module moteur, module son) : à décider.
+
+### 5.3 Inventaire des structs de config et règles du lecteur (2026-12-08, étape 2)
+
+Inventaire des 11 structs de config des processors (aucune écrite hors de `processors/` et de `include/struct/combus/processors/`, ce dernier dossier étant déprécié : les structures iront en tête du header du processeur) :
+
+| Struct | Champs | Cas |
+|---|---|---|
+| `CbBtnCfg` | `uint16_t` ×2, enum | simple |
+| `CbDelayCfg` | `uint16_t`, `bool` | simple |
+| `CbCenterCfg`, `CbDirCfg` | `uint16_t neutral = CbusNeutral` | défaut par constante |
+| `CbScaleCfg` | `uint16_t` ×3, dont `outMin = 0` | défaut |
+| `CbRunlevelCfg` | `optional<RunLevel>` ×3, `bool claim` | `optional`, enum d'un autre header, champ sans défaut |
+| `CbRunlevelHoldCfg` | `RunLevel hold` | enum d'un autre header |
+| `CbBypassCfg` | `optional<uint16_t>` | `optional` |
+| `CbRampCfg` | `uint16_t`, `int16_t`, `bool` | **champs écrits à l'exécution** (`extAccelSteps`, `extBrakeSteps`, `resetRamp` : « written each cycle by a preceding proc ») |
+| `CbBrakeCfg` | `uint8_t`, `uint16_t`, **`CbRampCfg*`** | **pointeur vers la config d'un autre processor** |
+| `CbCruiseCfg` | `bool`, **`const CbRampCfg*`**, **`CbRampState*`** | **pointeurs** vers la config et l'état d'un autre processor |
+
+**Règles proposées pour le lecteur** :
+1. **Types permis dans le YAML** : entiers (`uint8_t`, `uint16_t`, `uint32_t`, `int8_t`, `int16_t`, `int32_t`), `bool`, une enum (par son nom de valeur, lue dans le header qui la définit), `std::optional<T>` de ceux-là (`null` = vide). Tout autre type est refusé, avec le nom du champ.
+2. **Un défaut est opaque** : un champ qui a un défaut (`= CbusNeutral`, `= std::nullopt`, `= 0u`) et que le YAML n'écrit pas n'est pas émis ; c'est le défaut du C++ qui joue. Le lecteur n'évalue jamais une expression C++. Un champ sans défaut doit être écrit.
+3. **`@runtime`** : un champ qu'un autre processor écrit pendant l'exécution se marque `@runtime` dans le commentaire de son champ. Le YAML ne peut pas l'écrire (refusé) ; la config générée n'est pas `constexpr` quand sa struct a un champ `@runtime`. C'est un défaut de conception à terme (un état dans une config), noté pour le chantier de la chaîne de simulation, pas à régler ici.
+4. **Un pointeur vers un autre processor s'écrit par référence** : `dynRampCfg: { ref: traction_ramp, cfg }` ou `{ ref: traction_ramp, state }`. Le builder vérifie que l'étape visée existe **dans la même chaîne**, qu'elle porte bien une `CbRampCfg` (ou un `CbRampState`), et génère `&k_traction_ramp_cfg`. Un pointeur vers autre chose est refusé (`cpp:`).
+5. **Enum d'un autre header** : la fiche (`@cbproc`) liste les headers à lire ; une valeur inconnue est refusée avec les valeurs permises.
+6. **`@range`** : seulement sur les entiers ; la borne par défaut est celle du type. Une borne hors du type est refusée à la lecture du header.
+7. **Une struct qui sort de ces règles** reste en C++ et s'appelle par `cfg: cpp:<symbole>`.
+
+Preuves prévues : un test par règle, qui échoue d'abord ; le lecteur essayé sur les 11 structs réelles du dépôt (aucune ne doit être lue de travers) ; mutants.
+
+### 5.4 Audit des processors et décisions à prendre (2026-12-09, lecture seule)
+
+**Décision du propriétaire (2026-12-09)** : avant de figer les formats, une passe d'uniformisation des processors, puis des règles publiées. Plan en cinq étapes validé : (1) audit ; (2) règles publiées dans le README des processors (en anglais) ; (3) filet de caractérisation sur la carte ; (4) uniformisation, processor par processor, filet identique ; (5) lecteur de fiches et formats YAML.
+
+**Config pure et « lived config »** (propriétaire) : la config est `constexpr` (flash, issue du YAML). On garde un pointeur **optionnel vers LA MÊME config, en RAM**, pour les configs modifiables à la volée. Aujourd'hui `CbProc::dynCfg` mélange **deux usages** :
+- (a) un remplacement de sa propre config par une copie RAM (`combus_proc_struct.h:85-91`) : c'est la « lived config » voulue ;
+- (b) un **lien vers la config d'un autre processor** : `cb_gear` reçoit `dynCfg = CbRampCfg*` (la rampe de traction) et y écrit (`cb_gear.cpp:220`, `:275`) ; `CbBrakeCfg::dynRampCfg` et `CbCruiseCfg::dynRampCfg` pointent aussi sur elle. Ce second usage est la cause de la confusion.
+
+**Audit : écarts relevés**
+
+| # | Écart | Où |
+|---|---|---|
+| 1 | Des processors écrivent dans la config d'un autre (`extBrakeSteps`, `extAccelSteps`, `resetRamp`, `rampTimeMs`) : un état dans une config, par pointeur, sans déclaration | `cb_brake.cpp:119`, `cb_gear.cpp:234`, `:293`, `cb_ramp.cpp:56`, `:135` |
+| 2 | Un processor lit l'effet d'un autre : l'ordre de la chaîne porte un sens caché | `cb_cruise.cpp:76` (« must come after brake », `cb_cruise.h:31`) |
+| 3 | Un pointeur sur l'**état** d'un autre processor (`CbRampState*`) : un `state` n'appartient plus à une seule ligne de chaîne (§2.10) | `cb_cruise_struct.h:45`, `cb_cruise.cpp:34` |
+| 4 | **Passage de `millis()` à zéro : cassé** (une comparaison `now < échéance`, et `0` utilisé comme marqueur « pas de fenêtre ») | `cb_brake.cpp:97` (`holdBrake`), `cb_gear.cpp:284-296` (`dampEndMs`) |
+| 5 | Passage de `millis()` à zéro : **correct** (soustraction non signée) | `cb_btn.cpp:42`, `cb_delay.cpp:36`, `cb_ramp.cpp:65`, `:143`, `gear_fsm.cpp:38`, `cb_gear.cpp:347` |
+| 6 | 7 structs de config dans `include/struct/combus/processors/` (dossier déprécié), 4 dans le header du processor | `cb_bypass`, `cb_center`, `cb_scale`, `cb_brake`, `cb_cruise`, `cb_dir`, `cb_ramp` (+ leurs `State`) |
+| 7 | Un seul canal secondaire d'entrée (`inCh` / `inValue`) et un de sortie (`outCh`) par processor : c'est ce qui pousse aux liaisons par pointeur | `combus_proc_struct.h:97-116` |
+| 8 | Aucun test des processors de simulation (`cb_ramp`, `cb_brake`, `cb_gear`, `cb_cruise`, `cb_scale`, `cb_center`) | `test/` : seuls `test_runlevel` et `test_remote_source` |
+| 9 | Nommage : `cb_<nom>_fn` partout, sauf `cb_in_fn` / `cb_out_fn` (`cb_io`), `cb_sym_ramp_fn` / `cb_uni_ramp_fn` | à régler avec les fiches |
+
+**Les processors se classent en deux familles** (c'est l'enseignement de l'audit) :
+- **indépendants** (aucun lien à un autre) : `cb_bypass`, `cb_io`, `cb_reset`, `cb_runlevel*`, `cb_btn`, `cb_delay`, `cb_or`, `cb_abs`, `cb_center`, `cb_scale`, `cb_dir` ;
+- **couplés** (écrivent ou lisent l'effet d'un autre) : `cb_brake`, `cb_ramp`, `cb_cruise`, `cb_gear` (et `gear_fsm`) : tout le groupe de la **traction**.
+
+**Point 2 : les liens entre processors. Trois voies**
+
+| Voie | Principe | Pour | Contre |
+|---|---|---|---|
+| **A. Pas de lien dans une chaîne ; les processors couplés forment un module** | une chaîne n'a que des étapes indépendantes. Les étapes qui doivent partager un état vivent dans **un seul module** (une unité C++ avec son état commun) dont le contrat est ses channels | simple, cohérent avec le module moteur déjà décidé (`ESC_*`, boîte, rapports) ; aucune priorité à inventer | la traction devient un gros module à écrire ; ce n'est pas une simple réorganisation |
+| **B. Signaux de chaîne** | un signal nommé et typé, **privé à la chaîne**, déclaré dans la fiche (`provides` / `uses`), stocké par le builder ; vérifié au build | liens explicites, vérifiables, ordre vérifié (le lecteur après le producteur) | un nouveau concept ; quatre processors à refaire |
+| **C. Référence à l'état d'un autre** (`ref: {...}`) | le lien est déclaré dans le YAML et vérifié | peu de code à toucher | le couplage reste ; viole la règle « un `state` par ligne » |
+
+**Priorisation : pas nécessaire si la règle suivante est tenue.** Dans le code actuel chaque donnée partagée n'a **qu'un seul écrivain** (`extBrakeSteps` par `cb_brake`, `extAccelSteps` et `resetRamp` par `cb_gear`). Règle proposée : **un signal n'a qu'un producteur** (comme un channel `SYSTEM uplink`) ; le builder refuse le second. Une priorité entre écrivains ne sert que s'il y en a plusieurs, ce qu'on interdit.
+
+**Recommandation** : A pour le groupe de la traction (il devient le module moteur, avec ses channels `BASE` promus), B seulement si un cas couplé reste hors module après la passe, jamais C. La chaîne de simulation (ordre 3) s'écrit alors sur cette base.
+
+**Point 3 : « lived config »**. Proposition : `cfg` (flash, `constexpr`) et un pointeur optionnel `live` vers une copie RAM **de la même struct**, initialisée depuis `cfg` au démarrage, qui remplace `dynCfg` ; le processor lit `live` si non nul, sinon `cfg`. **Seul un éditeur** (console, tableau de bord, télécommande) ou le module propriétaire peut l'écrire ; **aucun autre processor de la chaîne**. Le lien vers la config d'un autre processor (usage (b)) disparaît de `CbProc`.
+
+**À trancher** : la voie A, B ou C ; la règle « un signal, un producteur » ; le nom et les droits d'écriture de `live`.
+
+### 5.5 Décisions du 2026-12-09 et règles proposées
+
+**Décidé (propriétaire)** :
+1. **`dynCfg` garde son nom.** Rôle recadré : la copie RAM modifiable **de la même config** (« lived config »), jamais le lien vers la config d'un autre processor. La config reste `constexpr` ; `cfg` en flash, `dynCfg` optionnel en RAM.
+2. **La traction est un module** : `cb_brake`, `cb_ramp`, `cb_cruise`, `cb_gear` et `gear_fsm`. Y entrent des `BASE` comme entrées, en sortent les `BASE` qu'il génère ; **rien n'est exposé dans la chaîne**. Ses liens internes sont privés (une unité C++, un état commun).
+3. **Un seul producteur par donnée partagée** ; pas de priorisation des processors. On essaie sans.
+4. **Tous les écarts de §5.4 sont à corriger dans la passe d'uniformisation**, avec le filet de caractérisation (étape 3) en place avant.
+
+**Le défaut `millis()` de `cb_brake`, précisé** (`cb_brake.cpp:85-97`, `CbBrakeState::holdUntilMs`) :
+- `holdUntilMs = now + reverseHoldMs` (une échéance absolue), puis `holdBrake = (now < holdUntilMs) ? maxBrake : 0`.
+- **Cas 1, l'échéance enjambe le zéro** : le hold démarre à `2^32 − 100` ms, l'échéance vaut `300` ; `now < 300` est faux, donc **aucun maintien** pendant 100 ms ; après le passage, `now` vaut `0..300` et le **frein est tenu à fond** pendant 300 ms alors qu'on ne le demande pas.
+- **Cas 2, l'échéance périmée** : `holdUntilMs` n'est jamais remis à zéro. Un maintien a eu lieu tard dans le cycle (valeur proche de `2^32`) ; il expire normalement ; **au passage de `millis()` à zéro**, `now` est petit et `now < holdUntilMs` redevient vrai : **frein à fond jusqu'à ce que `now` rattrape l'échéance, soit jusqu'à 49,7 jours**. Il suffit d'un seul maintien dans les dernières secondes avant le passage pour déclencher ce cas.
+- **`cb_gear.cpp:284-296` a la même structure** (`dampEndMs`, avec en plus `0` comme marqueur « pas de fenêtre ») : l'accélération se gèle.
+- La différence signée `(int32_t)(échéance - now) > 0` règle le cas 1, mais **pas le cas 2** au-delà de 24,8 jours après l'expiration. Il faut donc aussi un **drapeau d'activité** remis à faux à l'expiration.
+
+**Règles proposées (« voir plus loin »), à valider avant de les publier** :
+- **T1. Le temps est injecté par le runner.** Aucun processor n'appelle `millis()` ; le runner le lit **une fois par tour** et l'écrit dans `CbProc` (comme il écrit `inValue`). Une seule heure par tour pour toute la chaîne, et les tests peuvent **simuler le passage à zéro** sans attendre 49,7 jours.
+- **T2. Une fenêtre de temps = un drapeau d'activité et un départ**, comparés par `now - start < durée` (soustraction non signée). On ne stocke jamais d'échéance absolue, et `0` n'est jamais un marqueur. Le drapeau est remis à faux à l'expiration.
+- **P1. Un processor est une étape pure** : il lit `inValue`, sa `cfg` (ou `dynCfg`), son `state`, l'heure injectée ; il n'écrit que `value`, `claimed`, `outValue` et son propre `state`. Tout le reste est un module.
+- **P2. `Cfg` et `State` en tête du header du processor** ; plus rien dans `include/struct/combus/processors/` (dossier déprécié).
+- **P3. Un `State` à zéro est un état initial valide**, et un test le vérifie pour chaque processor.
+- **P4. Chaque processor a sa fiche (`@cbproc`) et son test de caractérisation**, sans quoi il n'entre pas dans le catalogue.
+- **P5. Le pipeline calcule en `int32_t` et borne à la sortie** (§2.7), sans débordement non signé caché (`cb_center` et `cb_abs`, déjà notés).
+
+**À valider** : T1 (changer `CbProc` pour injecter l'heure) et T2, qui conditionnent la correction du défaut ; P1 à P5 en bloc ou une par une.
+
+**Tranché (propriétaire, 2026-12-09)** : **T1-léger** et **T2** retenues. Un processor n'appelle plus `millis()` : il appelle `cb_now_ms()` (`processors/cb_time.h`, en-tête seul), qui vaut `millis()` en production et qu'un test remplace par `cb_time_set_source()` pour jouer n'importe quelle heure, le passage à zéro compris. **Fait** (sans changement de comportement) : le crochet et les 6 processors qui lisaient `millis()` (`cb_btn`, `cb_delay`, `cb_ramp`, `cb_brake`, `cb_gear`, `gear_fsm`) ; 10 compilations, `test_runlevel` 20/20. Le défaut de `cb_brake` et de `cb_gear` reste **à corriger**, après le filet de caractérisation (étape 3), qui doit d'abord le faire échouer.
