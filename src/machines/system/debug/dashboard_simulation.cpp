@@ -11,7 +11,7 @@
 #include <machines/config/config.h>                          // Combus definitions
 #include <core/system/combus/processors/motion/cb_ramp.h>    // CbRampCfg, CbRampState
 #include <core/system/combus/processors/base/cb_bypass.h>    // CbBypassCfg
-#include <struct/combus/processors/modules/gear_struct.h>    // GearProcCfg, GearFsmState
+#include <core/system/combus/processors/modules/gear/gear_struct.h>    // GearProcCfg, GearFsmState
 #include <core/system/combus/combus_res.h>                   // CbusNeutral (RPM computation)
 
 #include <Arduino.h>

@@ -21,7 +21,7 @@ Example: `modules/gear/`
 gear/
   ├─ gear_fsm.h / .cpp        — Pure FSM primitives (RPM → gear), no ComBus dependency
   ├─ cb_gear.h / .cpp         — 4 CbProc wrappers (sim_gear_fn, sim_apply_ratio_fn…)
-  └─ (structs in include/struct/combus/processors/modules/gear_struct.h)
+  └─ (structs in src/core/system/combus/processors/modules/gear/gear_struct.h)
 ```
 
 **Separation rule:**

@@ -9,8 +9,8 @@
  *   Active area (sections 1+, below the separator) — CbChain pipeline.
  *   Already validated: `CbProc/CbChain` (sim.cpp ✅, section 3),
  *   `DriveState` (✅, section 2).
- *   `CbBypassCfg` → moved to `include/struct/combus/processors/base/cb_bypass_struct.h`.
- *   `CbRampCfg/State` → moved to `include/struct/combus/processors/motion/cb_ramp_struct.h`.
+ *   `CbBypassCfg` → moved to `src/core/system/combus/processors/base/cb_bypass.h`.
+ *   `CbRampCfg/State` → moved to `src/core/system/combus/processors/motion/cb_ramp.h`.
  *   `GearProcCfg` (gear_fsm_fn ✅, gear module in processors/modules/gear/).
  *
  *   **Adding a new CbProcFn:**
@@ -27,7 +27,7 @@
 #include <core/system/combus/combus_defs.h>              // AnalogComBusID, DigitalComBusID (forward), ComBus
 #include <struct/combus_proc_struct.h>                  // CbProc, CbChain, CbProcFn
 #include <defs/defs.h>                                         // ChanLayer
-#include <struct/combus/processors/modules/gear_struct.h>      // GearStepCfg, GearShiftProfile, GearFsmState, GearProcCfg (migrated)
+#include <core/system/combus/processors/modules/gear/gear_struct.h>      // GearStepCfg, GearShiftProfile, GearFsmState, GearProcCfg (migrated)
 
 
 // =============================================================================
@@ -154,10 +154,10 @@ struct SimTractionState {
 
 
 // =============================================================================
-// A2. GEAR FSM — migrated to combus/processors/modules/gear_struct.h
+// A2. GEAR FSM — migrated to processors/modules/gear/gear_struct.h
 // =============================================================================
 //   GearSimCfg   (legacy SimDev — archived)
-//   GearFsmState →  include/struct/combus/processors/modules/gear_struct.h
+//   GearFsmState →  src/core/system/combus/processors/modules/gear/gear_struct.h
 //   (struct imported via top-level include)
 
 
@@ -262,10 +262,10 @@ struct SimDev {
 
 
 // =============================================================================
-// 4. GEAR FSM PROCESSOR — migrated to combus/processors/modules/gear_struct.h
+// 4. GEAR FSM PROCESSOR — migrated to processors/modules/gear/gear_struct.h
 // =============================================================================
-//   GearProcCfg      →  include/struct/combus/processors/modules/gear_struct.h
-//   GearFsmState     →  include/struct/combus/processors/modules/gear_struct.h
+//   GearProcCfg      →  src/core/system/combus/processors/modules/gear/gear_struct.h
+//   GearFsmState     →  src/core/system/combus/processors/modules/gear/gear_struct.h
 
 //   (structs imported via top-level include)
 
@@ -273,8 +273,8 @@ struct SimDev {
 // =============================================================================
 // 6. GENERIC ARITHMETIC PROC CONFIGS  — moved to combus/processors/math/
 // =============================================================================
-//   CbCenterCfg  →  include/struct/combus/processors/math/cb_center_struct.h
-//   CbScaleCfg   →  include/struct/combus/processors/math/cb_scale_struct.h
+//   CbCenterCfg  →  src/core/system/combus/processors/math/cb_center.h
+//   CbScaleCfg   →  src/core/system/combus/processors/math/cb_scale.h
 //   cb_abs_fn: cfg = nullptr (no struct needed)
 
 

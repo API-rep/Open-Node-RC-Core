@@ -79,7 +79,7 @@
 #pragma once
 
 #include <struct/combus_proc_struct.h>                         // CbProc, ChanOwner
-#include <struct/combus/processors/modules/gear_struct.h>      // GearProcCfg, GearFsmState
+#include <core/system/combus/processors/modules/gear/gear_struct.h>      // GearProcCfg, GearFsmState
 
 
 /**

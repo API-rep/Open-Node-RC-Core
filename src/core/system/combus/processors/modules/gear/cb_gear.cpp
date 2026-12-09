@@ -8,7 +8,7 @@
 #include "gear_fsm.h"  // gear_fsm_init, gear_fsm_update
 
 #include <core/system/combus/combus_res.h>                     // CbusNeutral, CbusMaxVal
-#include <struct/combus/processors/motion/cb_ramp_struct.h>    // CbRampCfg
+#include <core/system/combus/processors/motion/cb_ramp.h>    // CbRampCfg
 #include <struct/simulation_struct.h>                          // DriveStateBus
 #include <core/system/combus/processors/cb_time.h>             // cb_now_ms()
 

@@ -19,11 +19,28 @@
 #pragma once
 
 #include <struct/combus_proc_struct.h>  // CbProc, CbProcFn
-#include <struct/combus/processors/math/cb_center_struct.h>    // CbCenterCfg
+#include <stdint.h>
+#include "core/system/combus/combus_res.h"   // CbusNeutral
 
 
 // =============================================================================
-// 1. PUBLIC API
+// 1. CONFIG STRUCT
+// =============================================================================
+
+/**
+ * @brief Configuration for `cb_center_fn` — neutral reference for signed deviation.
+ *
+ * @details `value = (uint16_t)(int16_t)(value − cfg->neutral)`.
+ *   Defaults to CbusNeutral = 32767 (standard ComBus bipolar center).
+ *   cfg = &CbCenterCfg, state = nullptr.
+ */
+struct CbCenterCfg {
+	uint16_t neutral = CbusNeutral;  ///< Center reference (default = CbusNeutral = 32767).
+};
+
+
+// =============================================================================
+// 2. PUBLIC API
 // =============================================================================
 
 /**

@@ -9,7 +9,7 @@
  *****************************************************************************/
 #pragma once
 
-#include <struct/combus/processors/modules/gear_struct.h>  // GearFsmState, GearShiftProfile
+#include <core/system/combus/processors/modules/gear/gear_struct.h>  // GearFsmState, GearShiftProfile
 
 
 /**
