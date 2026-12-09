@@ -114,7 +114,7 @@ struct GearFsmState {
  */
 struct GearDampState {
     uint8_t  prevGear    = 0u;   ///< Gear seen last cycle — upshift detection.
-    uint32_t dampEndMs   = 0u;   ///< millis() when damping window expires. 0 = no active window.
+    bool     dampActive  = false; ///< True while the damping window is open.
     uint16_t lastRpm     = 0u;   ///< engine_rpm seen last cycle — stored by gear_upshift_rpm_fade_fn each cycle;
                                  ///<   read by gear_upshift_damp_fn as rpmAtShift on upshift.
     uint16_t rpmAtShift  = 0u;   ///< engine_rpm at upshift cycle — interpolation start value.

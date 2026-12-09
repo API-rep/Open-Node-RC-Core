@@ -263,7 +263,7 @@ void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
  *
  *   cfg    = GearProcCfg*    (profile — upshiftDampMs).
  *   dynCfg = CbRampCfg*      (traction ramp — rampTimeMs frozen here).
- *   state  = GearDampState*  (prevGear + dampEndMs).
+ *   state  = GearDampState*  (prevGear + dampActive).
  *   outCh  = none (GEAR_SHIFTING removed: no reader).
  */
 void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
@@ -283,14 +283,16 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     if (curGear > state->prevGear && state->prevGear > 0u) {
         state->rpmAtShift  = state->lastRpm;   // snapshot from gear_upshift_rpm_fade_fn (prev cycle)
         state->dampStartMs = now;
-        state->dampEndMs   = now + static_cast<uint32_t>(profile->upshiftDampMs);
+        state->dampActive  = true;
     }
 
     // Block acceleration only: INT16_MIN drives effective accel step to max(1, 1).
     // extBrakeSteps is untouched — braking (L2) remains fully functional.
-    if (state->dampEndMs > 0u) {
-        if (now >= state->dampEndMs) {
-            state->dampEndMs    = 0u;
+    //  The window is a flag and a start: an elapsed time, never a deadline, so that it
+    //  holds across the wrap of millis() and a time of 0 is a valid hour.
+    if (state->dampActive) {
+        if ((now - state->dampStartMs) >= static_cast<uint32_t>(profile->upshiftDampMs)) {
+            state->dampActive   = false;
             ramp->extAccelSteps = 0;         // restore normal acceleration
         } else {
             ramp->extAccelSteps = INT16_MIN; // freeze accel; braking direction free
@@ -300,7 +302,7 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     state->prevGear = curGear;
 
     // Shifting signal in outValue (no outCh since GEAR_SHIFTING was removed).
-    proc->outValue = (state->dampEndMs > 0u) ? 1u : 0u;
+    proc->outValue = state->dampActive ? 1u : 0u;
 }
 
 
@@ -317,14 +319,14 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
  *   gear_ratio_inv_fn) so that gear_upshift_damp_fn can snapshot it as
  *   `rpmAtShift` at the moment of an upshift.
  *
- *   When a damp window is active (`dampEndMs > 0`):
+ *   When a damp window is active (`dampActive`):
  *     - Computes elapsed = now - dampStartMs.
  *     - If elapsed < upshiftDampMs: writes linearly interpolated RPM to
  *       proc->outValue ? runner commits to outCh = ESC_RPM_BUS, overriding
  *       gear-inv-ratio's earlier write.  Does NOT modify `value` (gear_fsm_fn
  *       downstream needs the true natural engine_rpm for shift decisions).
  *     - If elapsed >= upshiftDampMs: window has ended — falls through to
- *       pass-through (gear_upshift_damp_fn will clear dampEndMs this cycle).
+ *       pass-through (gear_upshift_damp_fn will clear dampActive this cycle).
  *
  *   Outside any window: pass-through — writes `value` to proc->outValue so
  *   this proc remains the authoritative writer of ESC_RPM_BUS (gear-inv-ratio
@@ -344,7 +346,7 @@ void gear_upshift_rpm_fade_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     state->lastRpm = static_cast<uint16_t>(value);
 
     // Interpolate while a damp window is active.
-    if (state->dampEndMs > 0u && profile->upshiftDampMs > 0u) {
+    if (state->dampActive && profile->upshiftDampMs > 0u) {
         const uint32_t elapsed  = cb_now_ms() - state->dampStartMs;
         const uint32_t duration = static_cast<uint32_t>(profile->upshiftDampMs);
 
