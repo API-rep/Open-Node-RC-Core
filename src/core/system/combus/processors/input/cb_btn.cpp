@@ -6,7 +6,7 @@
 
 #include "cb_btn.h"
 
-#include <Arduino.h>  // millis()
+#include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
 
 // =============================================================================
@@ -29,7 +29,7 @@
  */
 static inline bool btn_check_fire(bool pressed, CbBtnState* state, const CbBtnCfg* cfg)
 {
-    const uint32_t now = millis();
+    const uint32_t now = cb_now_ms();
 
     // --- Rising edge: start hold timer, reset repeat guard ---
     if (pressed && !state->prevPressed) {

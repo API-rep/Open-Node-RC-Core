@@ -5,7 +5,7 @@
 
 #include "gear_fsm.h"
 
-#include <Arduino.h>   // millis()
+#include <core/system/combus/processors/cb_time.h>   // cb_now_ms()
 
 
 // =============================================================================
@@ -34,7 +34,7 @@ int8_t gear_fsm_update(GearFsmState*           state,
         return state->gear;
     }
 
-    const uint32_t now        = millis();
+    const uint32_t now        = cb_now_ms();
     const uint32_t elapsed    = now - state->lastShiftMs;
     const bool     decreasing = (rpm < state->prevRpm);
 

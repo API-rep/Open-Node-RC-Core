@@ -12,7 +12,7 @@
 
 #include "cb_ramp.h"
 
-#include <Arduino.h>                             // millis()
+#include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 #include "core/system/combus/combus_res.h"       // CbusNeutral
 
 
@@ -35,7 +35,7 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     // lastUpdateMs is set to millis() (always > 0 after boot).
     if (state->lastUpdateMs == 0u) {
         state->currentPos   = CbusNeutral;
-        state->lastUpdateMs = millis();
+        state->lastUpdateMs = cb_now_ms();
         if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;  // guard: millis()==0 at boot
     }
 
@@ -54,14 +54,14 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     if (proc->dynCfg != nullptr) {
         CbRampCfg* dyn = static_cast<CbRampCfg*>(proc->dynCfg);
         if (dyn->resetRamp) {
-            state->lastUpdateMs = millis();
+            state->lastUpdateMs = cb_now_ms();
             if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
             dyn->resetRamp = false;
         }
     }
     const uint16_t rampTimeMs = cfg->rampTimeMs;
 
-    const uint32_t now = millis();
+    const uint32_t now = cb_now_ms();
     if (now - state->lastUpdateMs >= rampTimeMs) {
         state->lastUpdateMs = now;
 
@@ -118,7 +118,7 @@ void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     // Unipolar: 0 = stopped (not CbusNeutral).
     if (state->lastUpdateMs == 0u) {
         state->currentPos   = 0u;
-        state->lastUpdateMs = millis();
+        state->lastUpdateMs = cb_now_ms();
         if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
     }
 
@@ -133,13 +133,13 @@ void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     if (proc->dynCfg != nullptr) {
         CbRampCfg* dyn = static_cast<CbRampCfg*>(proc->dynCfg);
         if (dyn->resetRamp) {
-            state->lastUpdateMs = millis();
+            state->lastUpdateMs = cb_now_ms();
             if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
             dyn->resetRamp = false;
         }
     }
 
-    const uint32_t now = millis();
+    const uint32_t now = cb_now_ms();
     if (now - state->lastUpdateMs >= cfg->rampTimeMs) {
         state->lastUpdateMs = now;
 

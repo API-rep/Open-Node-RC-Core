@@ -6,7 +6,7 @@
 
 #include "cb_brake.h"
 
-#include <Arduino.h>                                             // millis()
+#include <core/system/combus/processors/cb_time.h>              // cb_now_ms()
 #include <core/system/combus/combus_res.h>                      // CbusNeutral
 
 
@@ -82,7 +82,7 @@ void cb_rev_brake_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
     // -----------------------------------------------------------------
     // Step 2 — Post-brake hold state machine.
     // -----------------------------------------------------------------
-    const uint32_t now = millis();
+    const uint32_t now = cb_now_ms();
 
     //  Detect reverse-brake disengagement (ramp just crossed to stick side).
     if (st->revBraking && revBrake == 0u) {

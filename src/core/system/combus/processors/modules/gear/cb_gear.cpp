@@ -10,6 +10,7 @@
 #include <core/system/combus/combus_res.h>                     // CbusNeutral, CbusMaxVal
 #include <struct/combus/processors/motion/cb_ramp_struct.h>    // CbRampCfg
 #include <struct/simulation_struct.h>                          // DriveStateBus
+#include <core/system/combus/processors/cb_time.h>             // cb_now_ms()
 
 #include <Arduino.h>   // constrain()
 
@@ -276,7 +277,7 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 
     // In GEAR chain: read current gear from pipeline value (= gear after claim cascade).
     const uint8_t  curGear = static_cast<uint8_t>(value);
-    const uint32_t now     = millis();
+    const uint32_t now     = cb_now_ms();
 
     // Upshift detected (prevGear > 0 guards against first-init 0?1 pseudo-shift).
     if (curGear > state->prevGear && state->prevGear > 0u) {
@@ -344,7 +345,7 @@ void gear_upshift_rpm_fade_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 
     // Interpolate while a damp window is active.
     if (state->dampEndMs > 0u && profile->upshiftDampMs > 0u) {
-        const uint32_t elapsed  = millis() - state->dampStartMs;
+        const uint32_t elapsed  = cb_now_ms() - state->dampStartMs;
         const uint32_t duration = static_cast<uint32_t>(profile->upshiftDampMs);
 
         if (elapsed < duration) {
