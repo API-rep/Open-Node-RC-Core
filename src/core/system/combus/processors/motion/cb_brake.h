@@ -84,6 +84,8 @@ struct CbBrakeState {
  * @param value   Not modified.
  * @param claimed Not modified.
  * @param owner   Not used.
+ *
+ * @cbproc cb_brake_fn  state=CbBrakeState
  */
 void cb_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -105,6 +107,8 @@ void cb_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param value   Not modified (post-ramp position, used as vehicle speed proxy).
  * @param claimed Not modified.
  * @param owner   Not used.
+ *
+ * @cbproc cb_rev_brake_fn  cfg=CbBrakeCfg  state=CbBrakeState
  */
 void cb_rev_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

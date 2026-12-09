@@ -76,6 +76,8 @@ struct CbBypassCfg {
  *                `state` = unused (nullptr).
  * @param value   In: current value.  Out: unchanged OR forceValue (if cfg set).
  * @param claimed Set to `true` when inValue[0] != 0; unchanged otherwise.
+ *
+ * @cbproc cb_bypass_fn  cfg=CbBypassCfg  stateless
  */
 void cb_bypass_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

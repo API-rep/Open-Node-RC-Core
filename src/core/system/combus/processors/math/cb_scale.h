@@ -50,6 +50,8 @@ struct CbScaleCfg {
  * @param value   In/Out: value to rescale.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_scale_fn  cfg=CbScaleCfg  stateless
  */
 void cb_scale_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

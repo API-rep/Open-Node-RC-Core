@@ -58,6 +58,8 @@ struct CbDirCfg {
  * @param value   Read-only — post-ramp bipolaire position; NOT modified.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_dir_fn  cfg=CbDirCfg  stateless
  */
 void cb_dir_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

@@ -84,6 +84,8 @@
 
 /**
  * @brief Gear FSM CbProc — reads RPM magnitude, runs the FSM, sets `value = gear`.
+ *
+ * @cbproc gear_fsm_fn  cfg=GearProcCfg  state=GearFsmState
  */
 void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -95,6 +97,8 @@ void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *   Passes engine_rpm downstream in `value` for gear_fsm_fn.
  *   Gear 0 (uninitialised) -> passthrough.
  *   state = GearFsmState* (read-only, shared with gear_fsm_fn).
+ *
+ * @cbproc gear_ratio_inv_fn  cfg=GearProcCfg  state=GearFsmState
  */
 void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -103,6 +107,8 @@ void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @details GEAR=0 ? passthrough.  Result stays in RPM domain for `gear_dir_fn`.
  *   inCh = GEAR (analog).
+ *
+ * @cbproc gear_ratio_fn  cfg=GearProcCfg  stateless
  */
 void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -111,6 +117,8 @@ void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @details Passthrough when SUBGEAR_BUS == 0.  Operates in RPM domain.
  *   inCh = SUBGEAR_BUS (analog).
+ *
+ * @cbproc gear_subgear_cap_fn  cfg=GearProcCfg  stateless
  */
 void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -120,11 +128,15 @@ void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @details Scales `value` against maxAbsRpm, then offsets by CbusNeutral.
  *   value == 0 ? CbusNeutral.
  *   inCh = DRIVE_STATE_BUS (analog).
+ *
+ * @cbproc gear_dir_fn  cfg=GearProcCfg  stateless
  */
 void gear_dir_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
 /**
  * @brief Gear ? ramp bridge — updates per-gear ramp time in a linked CbRampCfg.
+ *
+ * @cbproc gear_dyn_ramp_fn  cfg=GearProcCfg
  */
 void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -140,6 +152,8 @@ void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *   Does NOT touch extAccelSteps or extBrakeSteps.
  *   Sets proc->outValue = 1 while freeze active; runner commits to GEAR_SHIFTING digital.
  *   dynCfg = CbRampCfg* (traction ramp, mutable),  state = GearDampState*.
+ *
+ * @cbproc gear_upshift_damp_fn  cfg=GearProcCfg  state=GearDampState
  */
 void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -154,6 +168,8 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *   Does NOT modify `value` — gear_fsm_fn downstream sees true natural RPM.
  *   outCh = ESC_RPM_BUS,  cfg = GearProcCfg*,  state = GearDampState* (shared with
  *   gear_upshift_damp_fn; both procs must reference the same GearDampState instance).
+ *
+ * @cbproc gear_upshift_rpm_fade_fn  cfg=GearProcCfg  state=GearDampState
  */
 void gear_upshift_rpm_fade_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

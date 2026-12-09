@@ -106,6 +106,8 @@ struct CbRunlevelOnceState {
  * @param proc     CbProc descriptor.  `cfg` = CbRunlevelCfg*.  No state used.
  * @param value    Pipeline value (in/out) — modified when the selected branch is defined.
  * @param claimed  Set to `true` when `cfg->claim` is true and a write occurred.
+ *
+ * @cbproc cb_runlevel_fn  cfg=CbRunlevelCfg  stateless
  */
 void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -123,6 +125,8 @@ void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param proc     CbProc descriptor.  `cfg` = CbRunlevelCfg*, `state` = CbRunlevelOnceState*.
  * @param value    Pipeline value (in/out) — modified only on transition.
  * @param claimed  Set to `true` when `cfg->claim` is true and a write occurred.
+ *
+ * @cbproc cb_runlevel_once_fn  cfg=CbRunlevelCfg  state=CbRunlevelOnceState
  */
 void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -137,6 +141,8 @@ void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param proc     CbProc descriptor.  `cfg` = CbRunlevelHoldCfg*.  No state used.
  * @param value    Pipeline value (in) — read only.
  * @param claimed  Set to `true` when `value` is the held run level.
+ *
+ * @cbproc cb_runlevel_hold_fn  cfg=CbRunlevelHoldCfg  stateless
  */
 void cb_runlevel_hold_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

@@ -111,6 +111,8 @@ struct CbRampState {
  * @param value   Channel value (in/out) — target on entry; ramped position on return.
  * @param claimed Not modified — downstream procs continue after this one.
  * @param chainOwner  Not used — ramp is self-contained (reads/writes through `value` only).
+ *
+ * @cbproc cb_sym_ramp_fn  cfg=CbRampCfg  state=CbRampState
  */
 void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -131,6 +133,8 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param value   Channel value (in/out) — magnitude target on entry; ramped magnitude on return.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_uni_ramp_fn  cfg=CbRampCfg  state=CbRampState
  */
 void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

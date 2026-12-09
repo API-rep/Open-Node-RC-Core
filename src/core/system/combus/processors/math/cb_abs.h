@@ -37,6 +37,8 @@
  * @param value   In: signed-packed int16.  Out: magnitude [0..CbusNeutral].
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_abs_fn  stateless
  */
 void cb_abs_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

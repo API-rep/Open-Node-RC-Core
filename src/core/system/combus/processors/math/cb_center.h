@@ -50,6 +50,8 @@ struct CbCenterCfg {
  * @param value   In: unsigned ComBus [0..CbusMaxVal].  Out: signed packed int16.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_center_fn  cfg=CbCenterCfg  stateless
  */
 void cb_center_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

@@ -93,6 +93,8 @@ struct CbCruiseState {
  *
  *   cfg   = nullptr (unused).
  *   state = `CbCruiseState*`.
+ *
+ * @cbproc cb_cruise_sync_fn  state=CbCruiseState
  */
 void cb_cruise_sync_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -105,6 +107,8 @@ void cb_cruise_sync_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  *   cfg   = nullptr (unused).
  *   state = `CbCruiseState*`.
+ *
+ * @cbproc cb_cruise_upd_fn  state=CbCruiseState
  */
 void cb_cruise_upd_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -115,6 +119,8 @@ void cb_cruise_upd_fn(CbProc* proc, uint16_t& value, bool& claimed);
  * @param value      In/out throttle value in bipolar chain domain (before center/abs/scale).
  * @param claimed    Not modified.
  * @param chainOwner Not used.
+ *
+ * @cbproc cb_cruise_fn  cfg=CbCruiseCfg  state=CbCruiseState
  */
 void cb_cruise_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

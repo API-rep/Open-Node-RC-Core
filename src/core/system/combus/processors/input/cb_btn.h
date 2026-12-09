@@ -99,6 +99,8 @@ struct CbBtnState {
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_push_fn  cfg=CbBtnCfg  state=CbBtnState
  */
 void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -112,6 +114,8 @@ void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_inc_fn  cfg=CbBtnCfg  state=CbBtnState
  */
 void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -125,6 +129,8 @@ void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_dec_fn  cfg=CbBtnCfg  state=CbBtnState
  */
 void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
@@ -138,6 +144,8 @@ void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_toggle_fn  cfg=CbBtnCfg  state=CbBtnState
  */
 void cb_btn_toggle_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

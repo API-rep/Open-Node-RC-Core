@@ -55,6 +55,8 @@
  * @param value    In: current pipeline value.  Out: forced to 1 if
  *                 `proc->inValue != 0`, unchanged otherwise.
  * @param claimed  Unchanged (always false).
+ *
+ * @cbproc cb_or_fn  stateless
  */
 void cb_or_fn(CbProc* proc, uint16_t& value, bool& claimed);
 

@@ -38,6 +38,8 @@
  * @param proc     CbProc descriptor (unused — no cfg/state).
  * @param value    Out: forced to 0.
  * @param claimed  Unchanged.
+ *
+ * @cbproc cb_reset_fn  stateless
  */
 void cb_reset_fn(CbProc* proc, uint16_t& value, bool& claimed);
 
