@@ -31,12 +31,11 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
                                  : static_cast<const CbRampCfg*>(proc->cfg);
 
     // --- 0. Self-init on first call ------------------------------------------
-    // Sentinel: both fields are zero-initialised at construction; after init,
-    // lastUpdateMs is set to millis() (always > 0 after boot).
-    if (state->lastUpdateMs == 0u) {
+    // `started` is false at construction (zero-init); a time of 0 is a valid hour.
+    if (!state->started) {
+        state->started      = true;
         state->currentPos   = CbusNeutral;
         state->lastUpdateMs = cb_now_ms();
-        if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;  // guard: millis()==0 at boot
     }
 
     // --- 1. Read target, apply neutral band ----------------------------------
@@ -55,7 +54,6 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
         CbRampCfg* dyn = static_cast<CbRampCfg*>(proc->dynCfg);
         if (dyn->resetRamp) {
             state->lastUpdateMs = cb_now_ms();
-            if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
             dyn->resetRamp = false;
         }
     }
@@ -116,10 +114,10 @@ void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 
     // --- 0. Self-init on first call ------------------------------------------
     // Unipolar: 0 = stopped (not CbusNeutral).
-    if (state->lastUpdateMs == 0u) {
+    if (!state->started) {
+        state->started      = true;
         state->currentPos   = 0u;
         state->lastUpdateMs = cb_now_ms();
-        if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
     }
 
     // --- 1. Read target, apply neutral band ----------------------------------
@@ -134,7 +132,6 @@ void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
         CbRampCfg* dyn = static_cast<CbRampCfg*>(proc->dynCfg);
         if (dyn->resetRamp) {
             state->lastUpdateMs = cb_now_ms();
-            if (state->lastUpdateMs == 0u) state->lastUpdateMs = 1u;
             dyn->resetRamp = false;
         }
     }

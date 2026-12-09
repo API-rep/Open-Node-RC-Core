@@ -71,11 +71,12 @@ struct CbBrakeCfg {
  *
  * @details Zero-initialised by default construction.
  *   cb_brake_fn  writes brakeVal each cycle.
- *   cb_rev_brake_fn reads brakeVal (scaled by brakeScalePct) and writes holdUntilMs / revBraking.
+ *   cb_rev_brake_fn reads brakeVal (scaled by brakeScalePct) and writes holdActive / holdStartMs / revBraking.
  */
 struct CbBrakeState {
     uint16_t brakeVal    = 0u;     ///< Normalized brake-input cached by cb_brake_fn (0..CbusNeutral).
-    uint32_t holdUntilMs = 0u;     ///< millis() timestamp until post-brake hold is active.
+    uint32_t holdStartMs = 0u;     ///< millis() when the post-brake hold started (meaningful while holdActive).
+    bool     holdActive  = false;  ///< True while the post-brake hold window is open.
     bool     revBraking  = false;  ///< True while reverse-brake is actively engaged.
 };
 

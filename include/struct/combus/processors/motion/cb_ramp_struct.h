@@ -60,7 +60,7 @@ struct CbRampCfg {
 struct CbRampState {
     uint16_t          currentPos;       ///< Current inertial position in ComBus domain [0..CbusMaxVal].
     uint32_t          lastUpdateMs;     ///< millis() timestamp of last ramp step.
-                                        ///<   Also used as first-call sentinel: 0 = never initialised.
+    bool              started;          ///< False until the first call has set the start position.
 };
 
 // EOF cb_ramp_struct.h

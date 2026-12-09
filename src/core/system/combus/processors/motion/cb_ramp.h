@@ -44,7 +44,7 @@
  * @brief Bipolar inertia ramp — assigned to `CbProc::fn`.
  *
  * @details Matches the `CbProcFn` signature.  Self-inits on first call when
- *   `state->lastUpdateMs == 0` (snaps to CbusNeutral, resets the timer).
+ *   `!state->started` (snaps to CbusNeutral, starts the timer).
  *   Reads the target from `value`; writes the filtered position back.
  *   Accel and brake step rates may be different (see `CbRampCfg`).
  *   Does not set `claimed`.

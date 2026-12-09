@@ -86,14 +86,21 @@ void cb_rev_brake_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
 
     //  Detect reverse-brake disengagement (ramp just crossed to stick side).
     if (st->revBraking && revBrake == 0u) {
-        st->holdUntilMs = now + cfg->reverseHoldMs;
+        st->holdStartMs = now;
+        st->holdActive  = true;
         st->revBraking  = false;
     }
     if (revBrake > cfg->revBrakeDeadBand) {
         st->revBraking = true;
     }
 
-    const uint16_t holdBrake = (now < st->holdUntilMs) ? cfg->maxBrake : 0u;
+    //  The hold is a flag and a start: an elapsed time, never a deadline, so that it
+    //  holds across the wrap of millis() and a finished hold never comes back.
+    if (st->holdActive && (now - st->holdStartMs) >= cfg->reverseHoldMs) {
+        st->holdActive = false;
+    }
+
+    const uint16_t holdBrake = st->holdActive ? cfg->maxBrake : 0u;
 
     // -----------------------------------------------------------------
     // Step 3 — Merge sources and clamp.
