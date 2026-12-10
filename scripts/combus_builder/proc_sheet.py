@@ -35,6 +35,27 @@ INT_TYPES: dict[str, tuple[int, int]] = {
 }
 
 
+# The constants of the bus norm (core/system/combus/combus_res.h), for an integer field of a
+# configuration.  The name is emitted as it is, so that the C++ keeps its derivation from
+# `combus_t`; the value is the one of a 16-bit bus, used to check the range of the field.
+_BUS_MAX = 65535
+BUS_CONSTANTS: dict[str, int] = {
+    "CbusMinVal":  0,
+    "CbusNeutral": _BUS_MAX >> 1,
+    "CbusSide":    _BUS_MAX - (_BUS_MAX >> 1),   # one side of the neutral: half of the resolution
+    "CbusMaxVal":  _BUS_MAX,
+}
+
+
+def constants_used(text: str) -> list[str]:
+    """The constants of the bus norm that a rendered configuration uses, in order, once each."""
+    found: list[str] = []
+    for name in re.findall(r"=\s*(Cbus\w+)\s*,", text):
+        if name in BUS_CONSTANTS and name not in found:
+            found.append(name)
+    return found
+
+
 class ProcSheetError(Exception):
     """A header is unreadable as a processor sheet, or a configuration does not fit its structure."""
 
@@ -199,9 +220,18 @@ def _render_value(sheet: Sheet, struct: str, f: Field, value, where: str) -> str
         return "true" if value else "false"
 
     if base == "int":
+        lo, hi = f.range if f.range is not None else INT_TYPES[inner]
+        if isinstance(value, str):
+            if value not in BUS_CONSTANTS:
+                near = difflib.get_close_matches(value, list(BUS_CONSTANTS), n=1)
+                hint = f" (did you mean '{near[0]}'?)" if near else ""
+                raise ProcSheetError(f"{head}: '{value}' is not a constant of the bus norm "
+                                     f"({', '.join(BUS_CONSTANTS)}){hint}")
+            if not lo <= BUS_CONSTANTS[value] <= hi:
+                raise ProcSheetError(f"{head}: {value} = {BUS_CONSTANTS[value]} is outside {lo}..{hi}")
+            return value
         if isinstance(value, bool) or not isinstance(value, int):
             raise ProcSheetError(f"{head}: expected an integer, got {value!r}")
-        lo, hi = f.range if f.range is not None else INT_TYPES[inner]
         if not lo <= value <= hi:
             raise ProcSheetError(f"{head}: {value} is outside {lo}..{hi}")
         return f"{value}u" if inner.startswith("u") else str(value)

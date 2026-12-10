@@ -253,3 +253,45 @@ def test_s9_the_pointer_fields_of_the_brake_and_the_cruise_are_unsupported(real_
     assert kinds["dynRampCfg"] == "unsupported"
     kinds = {f.name: f.kind for f in real_sheet.structs["CbCruiseCfg"]}
     assert kinds["rampState"] == "unsupported"
+
+
+# --- S10: the constants of the norm -----------------------------------------
+#
+#   S10  An integer field may be written with the NAME of a constant of the bus norm
+#        (CbusMinVal, CbusNeutral, CbusSide, CbusMaxVal).  The name is emitted as it is
+#        (the C++ keeps its derivation from `combus_t`); the builder checks its value
+#        against the range of the field.
+
+def test_s10_a_constant_of_the_norm_is_emitted_by_its_name(tmp_path):
+    sheet = _sheet(tmp_path)
+    text = render_cfg(sheet, "XCfg", {"bound": 1, "holdMs": "CbusSide", "claim": True, "only": None}, where="step")
+    assert ".holdMs = CbusSide," in text
+
+
+def test_s10_a_constant_outside_the_range_of_the_field_is_refused(tmp_path):
+    sheet = _sheet(tmp_path)
+    with pytest.raises(ProcSheetError, match="0..1000"):
+        render_cfg(sheet, "XCfg", {"bound": "CbusMaxVal", "claim": True, "only": None}, where="step")
+
+
+def test_s10_an_unknown_constant_is_refused_with_the_closest_name(tmp_path):
+    sheet = _sheet(tmp_path)
+    with pytest.raises(ProcSheetError, match="CbusSide"):
+        render_cfg(sheet, "XCfg", {"bound": "CbusSyde", "claim": True, "only": None, "holdMs": 1}, where="step")
+
+
+def test_s10_a_constant_is_for_an_integer_only(tmp_path):
+    sheet = _sheet(tmp_path)
+    with pytest.raises(ProcSheetError, match="claim"):
+        render_cfg(sheet, "XCfg", {"bound": 1, "claim": "CbusSide", "only": None}, where="step")
+
+
+def test_s10_the_values_of_the_constants(tmp_path):
+    from scripts.combus_builder.proc_sheet import BUS_CONSTANTS
+    assert BUS_CONSTANTS == {"CbusMinVal": 0, "CbusNeutral": 32767, "CbusSide": 32768, "CbusMaxVal": 65535}
+
+
+def test_s10_the_sheet_says_which_constants_a_configuration_uses(tmp_path):
+    from scripts.combus_builder.proc_sheet import constants_used
+    assert constants_used("\t.bound = CbusSide,\n\t.holdMs = 5u,") == ["CbusSide"]
+    assert constants_used("\t.bound = 7u,") == []

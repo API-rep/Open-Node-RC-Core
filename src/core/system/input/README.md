@@ -108,6 +108,20 @@ The ComBus Builder generates the list of the inputs of the board, so that the so
 
 ---
 
+## The Norm of the Analog Inputs
+
+Every analog input lives in the **same domain of the bus**, whatever the device that gives it:
+
+- it is centred on `CbusNeutral`, which is its safe value;
+- one side of the neutral is `CbusSide`, half of the resolution of the bus (32768 for 16 bits);
+- a **stick** fills both sides of the neutral, a **trigger** the positive side: at rest both are at the neutral, at full travel both are `CbusSide` away from it.
+
+**The source brings its device to that domain**, never the chain: the backend scales the range of the device (`min` to `max`, and whether its rest is at the centre or at the minimum) to the domain of the bus. The resolution of the device does not count: a trigger of 4, 8 or 12 bits gives the same values on the bus (`test_m9b_...` in `test_remote_source`). A stick and a trigger are therefore interchangeable on an input: the processors of the machine type only decide what to do with it (for the brake, `abs` brakes on either side, `scale` stretches one side over the range of `BRAKE_BUS`).
+
+The backend writes the raw value of the bus. Reading it as a **logical** value (zero at the neutral, negative below) is the job of the accessors, with the `zeroAt` of the channel: it moves the origin of the zero, never the span. The constants of the norm (`CbusMinVal`, `CbusNeutral`, `CbusSide`, `CbusMaxVal`, in `combus_res.h`) can be written by name in the configuration of a processor (`inMax: CbusSide`) and keep their derivation from the width of the bus.
+
+---
+
 ## Decisions
 
 * **The remote of the project is a source like the others.** Its link keeps everything a link between nodes has, but it no longer writes the bus by itself: its module does, like any other source. There is a single path for the commands, whatever brings them.

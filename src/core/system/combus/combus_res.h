@@ -43,6 +43,11 @@ static constexpr combus_t CbusMinVal = combus_t{0};
   /// Combus neutral value — midpoint, rounded down (inherent 1-lsb asymmetry).
 static constexpr combus_t CbusNeutral = static_cast<combus_t>(CbusMaxVal >> 1u);
 
+  /// One side of the neutral: half of the resolution (32768 for 16 bits).  A stick fills both
+  /// sides of the neutral, a trigger the positive side: the same travel, whatever the resolution
+  /// of the device (the bus norm of the analog inputs, doc/WIP - ComBus processors.md).
+static constexpr combus_t CbusSide = static_cast<combus_t>(CbusMaxVal - CbusNeutral);
+
 
 
 // =============================================================================
