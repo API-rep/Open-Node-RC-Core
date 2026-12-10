@@ -2,17 +2,21 @@
 #
 # Turns the brake input into the brake level the rest of the machine reads.
 #
-#   BRAKE_STICK -> center -> abs -> scale -> BRAKE_BUS
+#   BRAKE_STICK -> abs -> scale -> BRAKE_BUS
 #
-#   BRAKE_STICK  an analog input like any other: at the neutral when released, moved toward
-#                one end of its range when pressed.
-#   center       subtracts the neutral, so that "released" becomes 0 and a movement of the
-#                input becomes a signed deviation.
-#   abs          drops the sign: a movement on either side brakes as much.
-#   scale        stretches the magnitude [0..32768] over the whole range of BRAKE_BUS [0..65535].
-#   BRAKE_BUS    the brake level: 0 = released, max = full brake.  Read by the brake of the
-#                throttle chain (cb_brake).
+#                        released      half travel     full travel
+#   BRAKE_STICK (read)   0             +/-CbusSide/2   +/-CbusSide
+#   abs                  0             +CbusSide/2     +CbusSide
+#   scale                0             CbusMaxVal/2    CbusMaxVal
+#   BRAKE_BUS            0             CbusMaxVal/2    CbusMaxVal
 #
+#   CbusSide = 32768 (one side of the neutral), CbusMaxVal = 65535.
+#
+#   read   BRAKE_STICK is a centred input (zeroAt: neutral): a released stick reads 0.
+#   abs    drops the sign: a full movement on either side reads +CbusSide.
+#   scale  stretches one side [0..CbusSide] over the whole range [0..CbusMaxVal] (about x2).
+#
+# BRAKE_BUS is read by the brake of the throttle chain (cb_brake).
 # Stateless processors only.
 
 chain: brake_input
@@ -21,6 +25,5 @@ requires: [HAS_INPUT_PROC, HAS_REMOTE]
 in:  BRAKE_STICK
 out: BRAKE_BUS
 steps:
-  - { name: brake_center, fn: cb_center_fn, cfg: {} }                                # released = 0
-  - { name: brake_abs,    fn: cb_abs_fn }                                            # either side brakes
+  - { name: brake_abs,    fn: cb_abs_fn }                                                  # either side brakes
   - { name: brake_scale,  fn: cb_scale_fn,  cfg: { inMax: CbusSide, outMax: CbusMaxVal } }   # to the range of BRAKE_BUS

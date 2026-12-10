@@ -345,17 +345,15 @@ void test_row17_only_the_start_is_refused(void) {
 
 // =============================================================================
 // BRAKE INPUT CHAIN (INPUT_BRAKE: BRAKE_STICK -> BRAKE_BUS)
-// The input is released at neutral, BRAKE_BUS at 0: the real proc array
-// (kBrakeInputProcs) run on one value, as the runner would.
+// The input is released at neutral, BRAKE_BUS at 0: the real chain
+// (kBrakeInputChain) run by the real runner, from the bus to the bus.
 // =============================================================================
 
-  /** One pass of the brake procs on `stick`; the value they commit to BRAKE_BUS. */
+  /** One pass of the brake chain with `stick` (raw) on BRAKE_STICK; what it leaves on BRAKE_BUS. */
 static uint16_t brake(uint16_t stick) {
-    uint16_t value   = stick;
-    bool     claimed = false;
-    for (CbProc& p : kBrakeInputProcs) { p.fn(&p, value, claimed); }
-    TEST_ASSERT_FALSE(claimed);
-    return value;
+    comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value = stick;
+    proc_chain_step(kBrakeInputChain, comBus);
+    return comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS)].value;
 }
 
 void test_brake_released_at_neutral(void) {
@@ -373,6 +371,22 @@ void test_brake_half_way(void) {
 void test_brake_below_neutral_brakes_too(void) {
     // abs: a stick pulled below neutral brakes as much (a trigger never goes there)
     TEST_ASSERT_UINT16_WITHIN(2u, 65533u, brake(0u));
+}
+
+  /** A centred channel goes through the runner (logical in, logical out) and comes back unchanged. */
+void test_runner_gives_a_centred_channel_back_as_it_was(void) {
+    CbChain copy = { .name      = "copy",
+                     .inCh      = AnalogComBusID::BRAKE_STICK,
+                     .outCh     = AnalogComBusID::BRAKE_STICK,
+                     .procs     = nullptr,
+                     .procCount = 0u };
+    const uint16_t raws[] = { 0u, 1u, CbusNeutral, 40000u, 65535u };
+
+    for (uint16_t raw : raws) {
+        comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value = raw;
+        proc_chain_step(copy, comBus);
+        TEST_ASSERT_EQUAL_UINT16(raw, comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value);
+    }
 }
 
 
@@ -405,6 +419,7 @@ void setup() {
     RUN_TEST(test_brake_full_at_max);
     RUN_TEST(test_brake_half_way);
     RUN_TEST(test_brake_below_neutral_brakes_too);
+    RUN_TEST(test_runner_gives_a_centred_channel_back_as_it_was);
 
     UNITY_END();
 }

@@ -59,8 +59,8 @@ channels:
   requires: [HAS_REMOTE]
   value: CbusNeutral
 
-# Brake: released at neutral, full at max (an analog trigger, L2 on a PS4);
-# the INPUT_BRAKE chain rescales it to BRAKE_BUS (0 = released).
+# Brake: a centred input (zeroAt: neutral): 0 when released, +/- CbusSide at full travel.
+# The brake_input chain turns it into BRAKE_BUS (0 = released).
 - id: BRAKE_STICK
   infoName: "Brake stick (raw, L2)"
   type: analog
@@ -68,6 +68,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 # -----------------------------------------------------------------------------
 # DIGITAL — buttons
 # -----------------------------------------------------------------------------

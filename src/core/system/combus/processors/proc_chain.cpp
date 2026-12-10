@@ -7,6 +7,7 @@
 
 #include <core/system/combus/combus_defs.h>              // ComBus
 #include <core/system/combus/combus_access.h>  // combus_set_raw_analog, combus_set_digital
+#include <core/system/combus/combus_res.h>     // CbusNeutral
 
 
 // =============================================================================
@@ -15,12 +16,28 @@
 
 using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
 
-/** @brief Read a channel variant from the bus into a uint16_t. */
+/**
+ * @brief Read a channel variant from the bus into a uint16_t.
+ *
+ * @details A centred channel (`zeroAt: neutral`) is read as its logical value, signed and
+ *   packed in 16 bits (two's complement): 0 at the neutral.  Any other channel is read as it
+ *   is.  `+CbusSide` does not fit in 16 signed bits and reads as `-CbusSide`: a processor
+ *   that needs the sign at full travel waits for the 32-bit pipeline (WIP ComBus
+ *   processors, 2.7).
+ */
+
 static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
 {
 	if (!ch.has_value()) return 0u;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
-		return bus.analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))].value;
+		const auto& slot = bus.analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))];
+
+			// Check for a centred channel: the chain sees its logical value
+		if (slot.zeroAtNeutral) {
+			return static_cast<uint16_t>(slot.value - CbusNeutral);
+		}
+
+		return slot.value;
 	}
 	const uint8_t idx = static_cast<uint8_t>(std::get<DigitalComBusID>(*ch));
 	return bus.digitalBus[idx].value ? 1u : 0u;
@@ -38,9 +55,14 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, uint16_t value)
 {
 	if (!ch.has_value()) return;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
-		  // Raw, no offset of the logical zero.
-		  // TODO(Simulation chain): whether the processors work on the logical value.
-		combus_set_raw_analog(bus, std::get<AnalogComBusID>(*ch), value);
+		const AnalogComBusID id = std::get<AnalogComBusID>(*ch);
+
+			// Check for a centred channel: back from the logical value, the reverse of cbRead
+		if (bus.analogBus[static_cast<uint8_t>(id)].zeroAtNeutral) {
+			value = static_cast<uint16_t>(value + CbusNeutral);
+		}
+
+		combus_set_raw_analog(bus, id, value);
 	} else {
 		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);
 	}
