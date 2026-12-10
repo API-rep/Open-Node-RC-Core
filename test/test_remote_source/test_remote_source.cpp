@@ -934,6 +934,46 @@ void test_m9_the_scaling_of_the_ps4_axes( void )
 }
 
 
+void test_m9b_the_bus_does_not_depend_on_the_resolution_of_an_axis( void )
+{
+	const uint32_t maxV = comBus.analogBusMaxVal;
+
+		// The same axes with 4, 8 and 12 bits: only the range of the controller changes
+	const Ps4AxisScale trigger4  = {    0,   15, 0u, true  };
+	const Ps4AxisScale trigger8  = {    0,  255, 0u, true  };
+	const Ps4AxisScale trigger12 = {    0, 4095, 0u, true  };
+	const Ps4AxisScale stick4    = {   -7,    7, 0u, false };
+	const Ps4AxisScale stick8    = { -127,  127, 0u, false };
+	const Ps4AxisScale stick12   = {-2047, 2047, 0u, false };
+
+		// A trigger: neutral at rest, max fully pressed, whatever its resolution
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(15,   trigger4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(255,  trigger8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(4095, trigger12, maxV));
+
+		// A stick: 0, neutral, max at its ends and its centre, whatever its resolution
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-7,    stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-127,  stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-2047, stick12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(7,     stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(127,   stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(2047,  stick12, maxV));
+
+		// The positive side of a stick and the whole travel of a trigger are the same
+		// distance from the neutral: a stick and a trigger can stand in for each other
+	TEST_ASSERT_EQUAL_UINT32(ps4_scale_axis(127, stick8, maxV) - CbusNeutral,
+	                         ps4_scale_axis(255, trigger8, maxV) - CbusNeutral);
+	TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(CbusMaxVal) - CbusNeutral,
+	                         ps4_scale_axis(15, trigger4, maxV) - CbusNeutral);
+}
+
+
 void test_m10_the_cost_of_a_read_with_a_reframer( void )
 {
 		// Six chains of one cb_scale each: one per axis of a controller
@@ -1233,6 +1273,7 @@ void setup()
 	RUN_TEST(test_m7_one_read_per_period);
 	RUN_TEST(test_m8_the_table_of_the_type_for_the_ps4_passes_the_checks);
 	RUN_TEST(test_m9_the_scaling_of_the_ps4_axes);
+	RUN_TEST(test_m9b_the_bus_does_not_depend_on_the_resolution_of_an_axis);
 	RUN_TEST(test_m10_the_cost_of_a_read_with_a_reframer);
 	RUN_TEST(test_m11_a_silent_source_is_not_alive);
 	RUN_TEST(test_m12_a_module_without_an_age_is_refused);
