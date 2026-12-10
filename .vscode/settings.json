@@ -28,5 +28,16 @@
     "editor.insertSpaces": false,
     "editor.tabSize": 2,
     "editor.detectIndentation": false
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+
+  // ============================================================
+  // The configuration files of the ComBus Builder are YAML.
+  // ============================================================
+  "files.associations": {
+    "*.cb": "yaml",
+    "*.cbchain": "yaml",
+    "*.mtype": "yaml",
+    "*.coupler": "yaml"
   }
 }
