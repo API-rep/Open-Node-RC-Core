@@ -102,7 +102,7 @@ struct CbBtnState {
  *
  * @cbproc cb_btn_push_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_push_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — INCREMENT (value := min(value + 1, cfg.bound)).
@@ -117,7 +117,7 @@ void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_btn_inc_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_inc_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — DECREMENT (value := max(value - 1, cfg.bound)).
@@ -132,7 +132,7 @@ void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_btn_dec_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_dec_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — TOGGLE (value := (value > 0) ? 0 : cfg.bound).
@@ -147,7 +147,7 @@ void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_btn_toggle_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_toggle_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_toggle_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_btn.h

@@ -87,7 +87,7 @@ struct CbBrakeState {
  *
  * @cbproc cb_brake_fn  state=CbBrakeState
  */
-void cb_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_brake_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Reverse-brake merger — compute and commit BRAKE_BUS.
@@ -110,6 +110,6 @@ void cb_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_rev_brake_fn  cfg=CbBrakeCfg  state=CbBrakeState
  */
-void cb_rev_brake_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_rev_brake_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_brake.h

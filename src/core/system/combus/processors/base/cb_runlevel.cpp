@@ -29,7 +29,7 @@
  * @param claimed  Set to true after a write, when cfg->claim.
  */
 
-static void applyLever(const CbRunlevelCfg* cfg, bool lever, uint16_t& value, bool& claimed) {
+static void applyLever(const CbRunlevelCfg* cfg, bool lever, int32_t& value, bool& claimed) {
 		// 0. Check for the run level the setter is bound to
 	if (cfg->from.has_value() && value != static_cast<uint16_t>(cfg->from.value())) { return; }
 
@@ -52,7 +52,7 @@ static void applyLever(const CbRunlevelCfg* cfg, bool lever, uint16_t& value, bo
 // =============================================================================
 
 	/// Every cycle: the lever pins the run level as long as it holds.
-void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed) {
+void cb_runlevel_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg = static_cast<const CbRunlevelCfg*>(proc->cfg);
 
 	applyLever(cfg, proc->inValue != 0u, value, claimed);
@@ -72,7 +72,7 @@ void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed) {
  *   2. The lever is kept, every cycle, for the next comparison.
  */
 
-void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed) {
+void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg   = static_cast<const CbRunlevelCfg*>(proc->cfg);
 	auto*       state = static_cast<CbRunlevelOnceState*>(proc->state);
 
@@ -92,7 +92,7 @@ void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed) {
 // =============================================================================
 
 	/// Claims while the run level is the held one: no later processor can leave it.
-void cb_runlevel_hold_fn(CbProc* proc, uint16_t& value, bool& claimed) {
+void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg = static_cast<const CbRunlevelHoldCfg*>(proc->cfg);
 
 		// Check for the held run level

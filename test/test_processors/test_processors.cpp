@@ -49,9 +49,9 @@
 /** @brief What a call of a processor leaves behind. */
 
 struct Out {
-	uint16_t value;      ///< Pipeline value after the call.
+	int32_t  value;      ///< Pipeline value after the call.
 	bool     claimed;    ///< True when the processor claimed the chain.
-	uint16_t outValue;   ///< Side output (`CbProc::outValue`), as the runner would commit it.
+	int32_t  outValue;   ///< Side output (`CbProc::outValue`), as the runner would commit it.
 };
 
 
@@ -75,7 +75,7 @@ static uint32_t fakeNow(void)
  * @param value    Pipeline value going in.
  */
 
-static Out call(CbProc& p, uint32_t nowMs, uint16_t inValue, uint16_t value)
+static Out call(CbProc& p, uint32_t nowMs, int32_t inValue, int32_t value)
 {
 	bool claimed = false;
 
@@ -90,11 +90,11 @@ static Out call(CbProc& p, uint32_t nowMs, uint16_t inValue, uint16_t value)
 
 /** @brief Check one call against what is pinned. */
 
-static void expect(const Out& got, uint16_t value, bool claimed, uint16_t outValue)
+static void expect(const Out& got, int32_t value, bool claimed, int32_t outValue)
 {
-	TEST_ASSERT_EQUAL_UINT16(value, got.value);
+	TEST_ASSERT_EQUAL_INT32(value, got.value);
 	TEST_ASSERT_EQUAL(claimed, got.claimed);
-	TEST_ASSERT_EQUAL_UINT16(outValue, got.outValue);
+	TEST_ASSERT_EQUAL_INT32(outValue, got.outValue);
 }
 
 
@@ -382,6 +382,18 @@ void test_in_takes_the_secondary_input_and_out_gives_the_value(void)
 
 	expect(call(in,  0u, 77u, 5u), 77u, false, 0u);
 	expect(call(out, 0u, 0u,  88u), 88u, false, 88u);
+}
+
+
+void test_the_pipeline_carries_32_bits(void)
+{
+	CbProc in  { .fn = cb_in_fn };
+	CbProc out { .fn = cb_out_fn };
+
+		// A negative value and a value beyond 16 bits pass as they are
+	expect(call(in,  0u, -32768, 0), -32768, false, 0);
+	expect(call(in,  0u, 100000, 0), 100000, false, 0);
+	expect(call(out, 0u, 0,     -5), -5,     false, -5);
 }
 
 
@@ -1179,6 +1191,7 @@ void setup()
 	RUN_TEST(test_bypass_forces_its_value_on_the_claim);
 	RUN_TEST(test_reset_gives_zero);
 	RUN_TEST(test_in_takes_the_secondary_input_and_out_gives_the_value);
+	RUN_TEST(test_the_pipeline_carries_32_bits);
 	RUN_TEST(test_runlevel_continuous_pins_the_level_while_the_lever_holds);
 	RUN_TEST(test_runlevel_bound_to_a_level_acts_only_there);
 	RUN_TEST(test_runlevel_once_acts_on_a_change_of_the_lever_only);

@@ -11,7 +11,7 @@ The vision of the framework (stages, future uses) is in [the roadmap and invento
 A processor is a function and a few plain structures:
 
 ```text
-void cb_<name>_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_<name>_fn(CbProc* proc, int32_t& value, bool& claimed);
 ```
 
 | It reads | Where |

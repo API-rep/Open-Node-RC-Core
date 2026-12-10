@@ -58,6 +58,6 @@
  *
  * @cbproc cb_or_fn  stateless
  */
-void cb_or_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_or_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_or.h

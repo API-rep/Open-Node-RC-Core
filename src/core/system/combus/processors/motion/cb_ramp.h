@@ -114,7 +114,7 @@ struct CbRampState {
  *
  * @cbproc cb_sym_ramp_fn  cfg=CbRampCfg  state=CbRampState
  */
-void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Unipolar inertia ramp — magnitude domain [0..CbusMaxVal], 0 = stopped.
@@ -136,6 +136,6 @@ void cb_sym_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_uni_ramp_fn  cfg=CbRampCfg  state=CbRampState
  */
-void cb_uni_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_uni_ramp_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_ramp.h

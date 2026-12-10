@@ -16,7 +16,7 @@
 // =============================================================================
 
 /** @brief OR-guard processor — see cb_or.h for full contract. */
-void cb_or_fn(CbProc* proc, uint16_t& value, bool& /*claimed*/)
+void cb_or_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
 	// --- 1. Latch the top-level value if the sub-combus reports fault -----
 	if (proc->inValue != 0u) {

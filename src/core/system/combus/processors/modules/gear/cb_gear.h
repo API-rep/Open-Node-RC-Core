@@ -87,7 +87,7 @@
  *
  * @cbproc gear_fsm_fn  cfg=GearProcCfg  state=GearFsmState
  */
-void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_fsm_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Wheel-speed-primary inverse transform: wheel_speed / gearRatio = engine_rpm.
@@ -100,7 +100,7 @@ void gear_fsm_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_ratio_inv_fn  cfg=GearProcCfg  state=GearFsmState
  */
-void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_ratio_inv_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief RPM × gearRatio[gear]/1000 ? wheel-speed RPM (RPM domain).
@@ -110,7 +110,7 @@ void gear_ratio_inv_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_ratio_fn  cfg=GearProcCfg  stateless
  */
-void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_ratio_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Sub-gear speed cap — caps magnitude to maxSpeedPct when SUBGEAR active.
@@ -120,7 +120,7 @@ void gear_ratio_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_subgear_cap_fn  cfg=GearProcCfg  stateless
  */
-void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_subgear_cap_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Apply direction — converts unsigned RPM magnitude to bipolar ComBus.
@@ -131,14 +131,14 @@ void gear_subgear_cap_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_dir_fn  cfg=GearProcCfg  stateless
  */
-void gear_dir_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_dir_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Gear ? ramp bridge — updates per-gear ramp time in a linked CbRampCfg.
  *
  * @cbproc gear_dyn_ramp_fn  cfg=GearProcCfg
  */
-void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_dyn_ramp_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Detect upshift; freeze traction ramp for upshiftDampMs + signal GEAR_SHIFTING.
@@ -155,7 +155,7 @@ void gear_dyn_ramp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_upshift_damp_fn  cfg=GearProcCfg  state=GearDampState
  */
-void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_upshift_damp_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Progressive RPM interpolation on ESC_RPM_BUS during upshift damp window.
@@ -171,7 +171,7 @@ void gear_upshift_damp_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc gear_upshift_rpm_fade_fn  cfg=GearProcCfg  state=GearDampState
  */
-void gear_upshift_rpm_fade_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void gear_upshift_rpm_fade_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_gear.h
 

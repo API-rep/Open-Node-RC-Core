@@ -636,7 +636,7 @@ static void fakeRefresh( ComBus& bus, bool alive, void* ctx )
 	/// The reframer: adds kOffset to the value, counts its passes in its state.
 static constexpr uint16_t kOffset = 1000u;
 
-static void offsetFn( CbProc* proc, uint16_t& value, bool& /*claimed*/ )
+static void offsetFn( CbProc* proc, int32_t& value, bool& /*claimed*/ )
 {
 	++*static_cast<uint16_t*>(proc->state);
 	value = static_cast<uint16_t>(value + kOffset);

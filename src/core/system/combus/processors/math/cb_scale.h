@@ -53,6 +53,6 @@ struct CbScaleCfg {
  *
  * @cbproc cb_scale_fn  cfg=CbScaleCfg  stateless
  */
-void cb_scale_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_scale_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_scale.h

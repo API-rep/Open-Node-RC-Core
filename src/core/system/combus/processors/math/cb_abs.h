@@ -40,6 +40,6 @@
  *
  * @cbproc cb_abs_fn  stateless
  */
-void cb_abs_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_abs_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_abs.h

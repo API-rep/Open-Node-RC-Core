@@ -19,7 +19,7 @@
  *   3. The chain is claimed until the input has been on for delayMs.
  */
 
-void cb_delay_fn(CbProc* proc, uint16_t& value, bool& claimed)
+void cb_delay_fn(CbProc* proc, int32_t& value, bool& claimed)
 {
 	const auto* cfg   = static_cast<const CbDelayCfg*>(proc->cfg);
 	auto*       state = static_cast<CbDelayState*>(proc->state);

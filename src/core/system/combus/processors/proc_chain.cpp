@@ -17,7 +17,7 @@
 using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
 
 /**
- * @brief Read a channel variant from the bus into a uint16_t.
+ * @brief Read a channel variant from the bus into a pipeline value.
  *
  * @details A centred channel (`zeroAt: neutral`) is read as its logical value, signed and
  *   packed in 16 bits (two's complement): 0 at the neutral.  Any other channel is read as it
@@ -26,7 +26,7 @@ using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
  *   processors, 2.7).
  */
 
-static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
+static int32_t cbRead(const ComBus& bus, const ChanOpt& ch)
 {
 	if (!ch.has_value()) return 0u;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
@@ -43,7 +43,7 @@ static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
 	return bus.digitalBus[idx].value ? 1u : 0u;
 }
 
-/** @brief Write a uint16_t value to a channel variant on the bus.
+/** @brief Write a pipeline value to a channel variant on the bus.
  *
  *  @note  Proc-chain outputs are internal computed values, not physical inputs:
  *         they never touch link-health state.  Each input backend
@@ -51,7 +51,7 @@ static uint16_t cbRead(const ComBus& bus, const ChanOpt& ch)
  *         and the aggregator chain (`failsafe_soft_chain.cpp`) handles
  *         the OR-aggregation into `FAILSAFE_SOFT`.
  */
-static void cbWrite(ComBus& bus, const ChanOpt& ch, uint16_t value)
+static void cbWrite(ComBus& bus, const ChanOpt& ch, int32_t value)
 {
 	if (!ch.has_value()) return;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
@@ -59,10 +59,11 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, uint16_t value)
 
 			// Check for a centred channel: back from the logical value, the reverse of cbRead
 		if (bus.analogBus[static_cast<uint8_t>(id)].zeroAtNeutral) {
-			value = static_cast<uint16_t>(value + CbusNeutral);
+			value += CbusNeutral;
 		}
 
-		combus_set_raw_analog(bus, id, value);
+			// The bus holds 16 bits
+		combus_set_raw_analog(bus, id, static_cast<uint16_t>(value));
 	} else {
 		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);
 	}
@@ -103,7 +104,7 @@ void proc_chain_init(CbChain* /*channels*/, uint8_t /*count*/)
 void proc_chain_step(CbChain& ch, ComBus& bus)
 {
 	// --- 1. Seed pipeline from chain.inCh ------------------------------------
-	uint16_t value   = cbRead(bus, ch.inCh);
+	int32_t  value   = cbRead(bus, ch.inCh);
 	bool     claimed = false;
 
 	// --- 2. Process chain ----------------------------------------------------

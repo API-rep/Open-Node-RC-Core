@@ -61,6 +61,6 @@ struct CbDirCfg {
  *
  * @cbproc cb_dir_fn  cfg=CbDirCfg  stateless
  */
-void cb_dir_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_dir_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_dir.h

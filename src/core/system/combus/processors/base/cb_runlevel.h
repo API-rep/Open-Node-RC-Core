@@ -109,7 +109,7 @@ struct CbRunlevelOnceState {
  *
  * @cbproc cb_runlevel_fn  cfg=CbRunlevelCfg  stateless
  */
-void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_runlevel_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 /**
@@ -128,7 +128,7 @@ void cb_runlevel_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_runlevel_once_fn  cfg=CbRunlevelCfg  state=CbRunlevelOnceState
  */
-void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 /**
@@ -144,7 +144,7 @@ void cb_runlevel_once_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_runlevel_hold_fn  cfg=CbRunlevelHoldCfg  stateless
  */
-void cb_runlevel_hold_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_runlevel.h

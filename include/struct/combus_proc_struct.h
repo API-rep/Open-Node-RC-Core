@@ -69,7 +69,7 @@ struct CbProc;  ///< Forward — allows CbProcFn to reference CbProc by pointer.
  * @param claimed  Set to `true` to abort the remaining proc chain.
  *                 Does NOT suppress the final channel write.
  */
-using CbProcFn = void (*)(CbProc* proc, uint16_t& value, bool& claimed);
+using CbProcFn = void (*)(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // =============================================================================
@@ -103,12 +103,12 @@ struct CbProc {
     // --- Bus input (injected by runner before fn call) -------------------------
     /// Input channel — nullopt = no read.
     std::optional<std::variant<AnalogComBusID, DigitalComBusID>> inCh;
-    uint16_t     inValue = 0u;     ///< Populated by runner from inCh before fn call.
+    int32_t      inValue = 0;      ///< Populated by runner from inCh before fn call.
 
     // --- Proc output (committed by runner after fn call) ----------------------
     /// Optional output channel — nullopt = no write.
     std::optional<std::variant<AnalogComBusID, DigitalComBusID>> outCh;
-    uint16_t     outValue = 0u;       ///< Written by fn; committed by runner to outCh.
+    int32_t      outValue = 0;        ///< Written by fn; committed by runner to outCh.
 
     // --- Behaviour -----------------------------------------------------------
     CbProcFn     fn;               ///< Processing function. nullptr = passthrough.

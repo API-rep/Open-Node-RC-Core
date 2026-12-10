@@ -96,7 +96,7 @@ struct CbCruiseState {
  *
  * @cbproc cb_cruise_sync_fn  state=CbCruiseState
  */
-void cb_cruise_sync_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_cruise_sync_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Set cruise speed-update request from ComBus — assigned to `CbProc::fn`.
@@ -110,7 +110,7 @@ void cb_cruise_sync_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_cruise_upd_fn  state=CbCruiseState
  */
-void cb_cruise_upd_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_cruise_upd_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Throttle hold proc — assigned to `CbProc::fn`.
@@ -122,6 +122,6 @@ void cb_cruise_upd_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *
  * @cbproc cb_cruise_fn  cfg=CbCruiseCfg  state=CbCruiseState
  */
-void cb_cruise_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_cruise_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_cruise.h
