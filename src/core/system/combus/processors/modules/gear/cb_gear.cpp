@@ -75,6 +75,9 @@ void gear_fsm_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
  */
 void gear_ratio_inv_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
+		// A magnitude: a negative value counts as 0
+	if (value < 0) { value = 0; }
+
 	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
 	const GearShiftProfile* profile = cfg->profile;
 	const GearFsmState*     state   = static_cast<const GearFsmState*>(proc->state);
@@ -118,6 +121,9 @@ void gear_ratio_inv_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 /** @brief Scale RPM magnitude by gearRatio[gear] / 1000 -- stays in RPM domain. */
 void gear_ratio_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
+		// A magnitude: a negative value counts as 0
+	if (value < 0) { value = 0; }
+
 	const GearProcCfg*      cfg     = static_cast<const GearProcCfg*>(proc->cfg);
 	const GearShiftProfile* profile = cfg->profile;
 	const uint8_t           nGears  = profile->gearCount;
@@ -189,22 +195,19 @@ void gear_dir_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	// inCh = DRIVE_STATE_BUS (analog).
 	const int8_t ds = DriveStateBus::decode(proc->inValue);
 
-	if (maxAbsRpm == 0u || value == 0u) { value = CbusNeutral; return; }
+		// The output is centred: 0 = stopped, the sign is the direction
+	if (maxAbsRpm == 0u || value <= 0) { value = 0; return; }
 
-	const uint32_t half = static_cast<uint32_t>(value)
-	                    * static_cast<uint32_t>(CbusNeutral)
-	                    / static_cast<uint32_t>(maxAbsRpm);
+	const int32_t half = static_cast<int32_t>(static_cast<uint32_t>(value)
+	                                          * static_cast<uint32_t>(CbusNeutral)
+	                                          / static_cast<uint32_t>(maxAbsRpm));
 
 	if (ds > 0) {
-		value = static_cast<uint16_t>(constrain(
-		            static_cast<int32_t>(CbusNeutral) + static_cast<int32_t>(half),
-		            0, static_cast<int32_t>(CbusMaxVal)));
+		value = (half < static_cast<int32_t>(CbusSide)) ? half : static_cast<int32_t>(CbusSide);
 	} else if (ds < 0) {
-		value = static_cast<uint16_t>(constrain(
-		            static_cast<int32_t>(CbusNeutral) - static_cast<int32_t>(half),
-		            0, static_cast<int32_t>(CbusMaxVal)));
+		value = -((half < static_cast<int32_t>(CbusNeutral)) ? half : static_cast<int32_t>(CbusNeutral));
 	} else {
-		value = CbusNeutral;
+		value = 0;
 	}
 }
 

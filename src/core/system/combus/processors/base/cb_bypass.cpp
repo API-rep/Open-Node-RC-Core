@@ -25,6 +25,8 @@ void cb_bypass_fn(CbProc* proc, int32_t& value, bool& claimed)
 			if (cfg->forceValue.has_value()) {
 				value = cfg->forceValue.value();
 			}
+
+			value += cfg->offsetOnClaim;
 		}
 		claimed = true;
 	}

@@ -292,22 +292,23 @@ void test_abs_gives_the_magnitude_and_the_sign(void)
 {
 	CbProc p { .fn = cb_abs_fn };
 
-	expect(call(p, 0u, 0u, 100u),    100u,   false, 1u);
-	expect(call(p, 0u, 0u, 0u),      0u,     false, 1u);
-	expect(call(p, 0u, 0u, 0xFFFFu), 1u,     false, 0u);   // -1
-	expect(call(p, 0u, 0u, 0x8000u), 0x8000u, false, 0u);  // -32768 stays as it is
+	expect(call(p, 0u, 0, 100),    100,   false, 1);
+	expect(call(p, 0u, 0, 0),      0,     false, 1);
+	expect(call(p, 0u, 0, -1),     1,     false, 0);
+	expect(call(p, 0u, 0, -32767), 32767, false, 0);
+	expect(call(p, 0u, 0, 32768),  32768, false, 1);   // the full travel forward keeps its sign
 }
 
 
-void test_center_subtracts_the_neutral_in_16_bits_signed(void)
+void test_center_subtracts_its_neutral(void)
 {
 	CbCenterCfg cfg { .neutral = 32767u };
 	CbProc      p   { .fn = cb_center_fn, .cfg = &cfg };
 
-	expect(call(p, 0u, 0u, 32767u), 0u,      false, 0u);
-	expect(call(p, 0u, 0u, 0u),     32769u,  false, 0u);   // -32767
-	expect(call(p, 0u, 0u, 32768u), 1u,      false, 0u);   // wraps through the signed range
-	expect(call(p, 0u, 0u, 0xFFFFu), 32768u, false, 0u);
+	expect(call(p, 0u, 0, 32767), 0,      false, 0);
+	expect(call(p, 0u, 0, 0),     -32767, false, 0);
+	expect(call(p, 0u, 0, 32768), 1,      false, 0);
+	expect(call(p, 0u, 0, 65535), 32768,  false, 0);
 }
 
 
@@ -359,7 +360,7 @@ void test_bypass_claims_while_its_condition_holds(void)
 
 void test_bypass_forces_its_value_on_the_claim(void)
 {
-	CbBypassCfg cfg { .forceValue = 500u };
+	CbBypassCfg cfg { .forceValue = 500u, .offsetOnClaim = 0 };
 	CbProc      p   { .fn = cb_bypass_fn, .cfg = &cfg };
 
 	expect(call(p, 0u, 0u, 9u), 9u,   false, 0u);
@@ -467,12 +468,12 @@ void test_ramp_sym_climbs_by_its_acceleration_step_and_comes_back_by_its_brake_s
 	CbRampCfg   cfg = rampCfg();
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 1000u, 0u, 40000u), 32767u, false, 0u);   // first call: starts at neutral, no tick yet
-	expect(call(p, 1019u, 0u, 40000u), 32767u, false, 0u);   // 19 ms: no tick
-	expect(call(p, 1020u, 0u, 40000u), 32867u, false, 0u);   // tick: +100
-	expect(call(p, 1040u, 0u, 40000u), 32967u, false, 0u);
-	expect(call(p, 1060u, 0u, 32767u), 32917u, false, 0u);   // toward neutral: -50
-	expect(call(p, 1080u, 0u, 32767u), 32867u, false, 0u);
+	expect(call(p, 1000u, 0u, 7233), 0, false, 0u);   // first call: starts at neutral, no tick yet
+	expect(call(p, 1019u, 0u, 7233), 0, false, 0u);   // 19 ms: no tick
+	expect(call(p, 1020u, 0u, 7233), 100, false, 0u);   // tick: +100
+	expect(call(p, 1040u, 0u, 7233), 200, false, 0u);
+	expect(call(p, 1060u, 0u, 0), 150, false, 0u);   // toward neutral: -50
+	expect(call(p, 1080u, 0u, 0), 100, false, 0u);
 }
 
 
@@ -482,9 +483,9 @@ void test_ramp_sym_stops_on_its_target(void)
 	CbRampCfg   cfg = rampCfg();
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 1000u, 0u, 32800u), 32767u, false, 0u);
-	expect(call(p, 1020u, 0u, 32800u), 32800u, false, 0u);   // 33 units left, less than a step
-	expect(call(p, 1040u, 0u, 32800u), 32800u, false, 0u);
+	expect(call(p, 1000u, 0u, 33), 0, false, 0u);
+	expect(call(p, 1020u, 0u, 33), 33, false, 0u);   // 33 units left, less than a step
+	expect(call(p, 1040u, 0u, 33), 33, false, 0u);
 }
 
 
@@ -495,9 +496,9 @@ void test_ramp_sym_neutral_band_snaps_the_target_to_neutral(void)
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .state = &st };
 
 	cfg.neutralBand = 1000u;
-	expect(call(p, 1000u, 0u, 33000u), 32767u, false, 0u);
-	expect(call(p, 1020u, 0u, 33000u), 32767u, false, 0u);   // 233 above neutral: inside the band
-	expect(call(p, 1040u, 0u, 34000u), 32867u, false, 0u);   // 1233 above: outside, it climbs
+	expect(call(p, 1000u, 0u, 233), 0, false, 0u);
+	expect(call(p, 1020u, 0u, 233), 0, false, 0u);   // 233 above neutral: inside the band
+	expect(call(p, 1040u, 0u, 1233), 100, false, 0u);   // 1233 above: outside, it climbs
 }
 
 
@@ -511,10 +512,10 @@ void test_ramp_sym_negative_direction_uses_the_down_step_when_there_is_one(void)
 	CbProc      pB   { .fn = cb_sym_ramp_fn, .cfg = &cfgB, .state = &stB };
 
 	cfgB.accelDownSteps = 300u;
-	call(pA, 1000u, 0u, 25000u);
-	call(pB, 1000u, 0u, 25000u);
-	expect(call(pA, 1020u, 0u, 25000u), 32667u, false, 0u);   // no down step: the acceleration step, 100
-	expect(call(pB, 1020u, 0u, 25000u), 32467u, false, 0u);   // down step: 300
+	call(pA, 1000u, 0u, -7767);
+	call(pB, 1000u, 0u, -7767);
+	expect(call(pA, 1020u, 0u, -7767), -100, false, 0u);   // no down step: the acceleration step, 100
+	expect(call(pB, 1020u, 0u, -7767), -300, false, 0u);   // down step: 300
 }
 
 
@@ -528,16 +529,16 @@ void test_ramp_sym_live_modifiers_change_the_steps_and_never_below_one(void)
 	CbProc      pB   { .fn = cb_sym_ramp_fn, .cfg = &cfgB, .state = &stB };
 
 		// A: climb to 32967, then come back with a brake modifier of +60 (50 + 60 = 110)
-	call(pA, 1000u, 0u, 40000u);
-	call(pA, 1020u, 0u, 40000u);
-	call(pA, 1040u, 0u, 40000u);
+	call(pA, 1000u, 0u, 7233);
+	call(pA, 1020u, 0u, 7233);
+	call(pA, 1040u, 0u, 7233);
 	cfgA.extBrakeSteps = 60;
-	expect(call(pA, 1060u, 0u, 32767u), 32857u, false, 0u);
+	expect(call(pA, 1060u, 0u, 0), 90, false, 0u);
 
 		// B: an acceleration modifier of -1000 gives a negative step: floored to 1
 	cfgB.extAccelSteps = -1000;
-	call(pB, 1000u, 0u, 40000u);
-	expect(call(pB, 1020u, 0u, 40000u), 32768u, false, 0u);
+	call(pB, 1000u, 0u, 7233);
+	expect(call(pB, 1020u, 0u, 7233), 1, false, 0u);
 }
 
 
@@ -549,8 +550,8 @@ void test_ramp_sym_dyncfg_takes_the_place_of_cfg(void)
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .dynCfg = &dyn, .state = &st };
 
 	dyn.accelSteps = 500u;
-	call(p, 1000u, 0u, 40000u);
-	expect(call(p, 1020u, 0u, 40000u), 33267u, false, 0u);   // the step of dyn, 500
+	call(p, 1000u, 0u, 7233);
+	expect(call(p, 1020u, 0u, 7233), 500, false, 0u);   // the step of dyn, 500
 }
 
 
@@ -561,11 +562,11 @@ void test_ramp_sym_reset_request_restarts_the_timer_and_clears_itself(void)
 	CbRampCfg   dyn = rampCfg();
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .dynCfg = &dyn, .state = &st };
 
-	call(p, 1000u, 0u, 40000u);
+	call(p, 1000u, 0u, 7233);
 	dyn.resetRamp = true;
-	expect(call(p, 1020u, 0u, 40000u), 32767u, false, 0u);   // the tick of 1020 is postponed
+	expect(call(p, 1020u, 0u, 7233), 0, false, 0u);   // the tick of 1020 is postponed
 	TEST_ASSERT_FALSE(dyn.resetRamp);
-	expect(call(p, 1040u, 0u, 40000u), 32867u, false, 0u);
+	expect(call(p, 1040u, 0u, 7233), 100, false, 0u);
 }
 
 
@@ -575,9 +576,9 @@ void test_ramp_sym_across_the_wrap_of_millis(void)
 	CbRampCfg   cfg = rampCfg();
 	CbProc      p   { .fn = cb_sym_ramp_fn, .cfg = &cfg, .state = &st };
 
-	call(p, 0xFFFFFFF0u, 0u, 40000u);
-	expect(call(p, 3u, 0u, 40000u), 32767u, false, 0u);   // 19 ms later
-	expect(call(p, 4u, 0u, 40000u), 32867u, false, 0u);   // 20 ms later: the tick
+	call(p, 0xFFFFFFF0u, 0u, 7233);
+	expect(call(p, 3u, 0u, 7233), 0, false, 0u);   // 19 ms later
+	expect(call(p, 4u, 0u, 7233), 100, false, 0u);   // 20 ms later: the tick
 }
 
 
@@ -589,9 +590,9 @@ void test_ramp_sym_a_tick_on_zero_keeps_the_position(void)
 
 		// A 16 ms ramp: the tick falls exactly when millis() is 0
 	cfg.rampTimeMs = 16u;
-	call(p, 0xFFFFFFF0u, 0u, 40000u);
-	expect(call(p, 0u,  0u, 40000u), 32867u, false, 0u);   // tick on zero
-	expect(call(p, 16u, 0u, 40000u), 32967u, false, 0u);   // the position goes on, it is not reset
+	call(p, 0xFFFFFFF0u, 0u, 7233);
+	expect(call(p, 0u,  0u, 7233), 100, false, 0u);   // tick on zero
+	expect(call(p, 16u, 0u, 7233), 200, false, 0u);   // the position goes on, it is not reset
 }
 
 
@@ -644,11 +645,11 @@ void test_brake_reverse_brake_follows_the_opposite_stick(void)
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
 		// Going forward (ramp above neutral), the stick pulled back to 20000
-	expect(call(p, 1000u, 20000u, 40000u), 40000u, false, 12767u);
+	expect(call(p, 1000u, -12767, 7233), 7233, false, 12767u);
 	TEST_ASSERT_EQUAL_INT16(77, ramp.extBrakeSteps);
 
 		// Going in reverse, the stick pushed to 45000
-	expect(call(p, 1010u, 45000u, 20000u), 20000u, false, 12233u);
+	expect(call(p, 1010u, 12233, -12767), -12767, false, 12233u);
 }
 
 
@@ -659,11 +660,11 @@ void test_brake_is_capped_at_its_maximum_and_scaled(void)
 	CbBrakeState st {};
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 1000u, 0u, 40000u), 40000u, false, 20000u);   // full stick: capped
+	expect(call(p, 1000u, -32767, 7233), 7233, false, 20000u);   // full stick: capped
 	TEST_ASSERT_EQUAL_INT16(122, ramp.extBrakeSteps);
 
 	cfg.revBrakeScalePct = 150u;
-	expect(call(p, 1010u, 20000u, 40000u), 40000u, false, 19150u);   // 12767 x 1.5
+	expect(call(p, 1010u, -12767, 7233), 7233, false, 19150u);   // 12767 x 1.5
 }
 
 
@@ -676,7 +677,7 @@ void test_brake_input_merges_by_the_greater(void)
 
 	cfg.brakeScalePct = 50u;
 	st.brakeVal       = 10000u;
-	expect(call(p, 1000u, 32767u, 32767u), 32767u, false, 5000u);   // the pedal alone, half: 5000
+	expect(call(p, 1000u, 0, 0), 0, false, 5000u);   // the pedal alone, half: 5000
 	TEST_ASSERT_EQUAL_INT16(30, ramp.extBrakeSteps);
 }
 
@@ -687,7 +688,7 @@ void test_brake_without_a_linked_ramp_still_gives_its_output(void)
 	CbBrakeState st {};
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 1000u, 20000u, 40000u), 40000u, false, 12767u);
+	expect(call(p, 1000u, -12767, 7233), 7233, false, 12767u);
 }
 
 
@@ -698,10 +699,10 @@ void test_brake_holds_after_a_reverse_brake_for_its_hold_time(void)
 	CbBrakeState st {};
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
-	call(p, 1000u, 20000u, 40000u);                                  // reverse brake engaged
-	expect(call(p, 1100u, 32767u, 40000u), 40000u, false, 20000u);   // released: the hold starts
-	expect(call(p, 1499u, 32767u, 40000u), 40000u, false, 20000u);   // 399 ms: still held
-	expect(call(p, 1500u, 32767u, 40000u), 40000u, false, 0u);       // 400 ms: over
+	call(p, 1000u, -12767, 7233);                                  // reverse brake engaged
+	expect(call(p, 1100u, 0, 7233), 7233, false, 20000u);   // released: the hold starts
+	expect(call(p, 1499u, 0, 7233), 7233, false, 20000u);   // 399 ms: still held
+	expect(call(p, 1500u, 0, 7233), 7233, false, 0u);       // 400 ms: over
 	TEST_ASSERT_EQUAL_INT16(0, ramp.extBrakeSteps);
 }
 
@@ -713,10 +714,10 @@ void test_brake_hold_that_straddles_the_wrap_of_millis_still_holds(void)
 	CbBrakeState st {};
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
-	call(p, 0xFFFFFE00u, 20000u, 40000u);                                  // reverse brake engaged
-	expect(call(p, 0xFFFFFF00u, 32767u, 40000u), 40000u, false, 20000u);   // released: the hold starts
-	expect(call(p, 100u,        32767u, 40000u), 40000u, false, 20000u);   // 356 ms later: still held
-	expect(call(p, 144u,        32767u, 40000u), 40000u, false, 0u);       // 400 ms later: over
+	call(p, 0xFFFFFE00u, -12767, 7233);                                  // reverse brake engaged
+	expect(call(p, 0xFFFFFF00u, 0, 7233), 7233, false, 20000u);   // released: the hold starts
+	expect(call(p, 100u,        0, 7233), 7233, false, 20000u);   // 356 ms later: still held
+	expect(call(p, 144u,        0, 7233), 7233, false, 0u);       // 400 ms later: over
 }
 
 
@@ -728,12 +729,12 @@ void test_brake_a_finished_hold_never_comes_back_after_the_wrap_of_millis(void)
 	CbProc       p { .fn = cb_rev_brake_fn, .cfg = &cfg, .state = &st };
 
 		// A hold near the end of the counter, finished long before the wrap
-	call(p, 4000000000u, 20000u, 40000u);
-	call(p, 4000000100u, 32767u, 40000u);
-	expect(call(p, 4000000600u, 32767u, 40000u), 40000u, false, 0u);
+	call(p, 4000000000u, -12767, 7233);
+	call(p, 4000000100u, 0, 7233);
+	expect(call(p, 4000000600u, 0, 7233), 7233, false, 0u);
 
 		// The counter went round: nobody asks for a brake
-	expect(call(p, 1000u, 32767u, 40000u), 40000u, false, 0u);
+	expect(call(p, 1000u, 0, 7233), 7233, false, 0u);
 }
 
 
@@ -747,11 +748,11 @@ void test_cruise_normal_holds_a_floor_and_follows_a_higher_speed(void)
 	CbCruiseCfg   cfg { .holdSpeed = false, .dynRampCfg = nullptr, .rampState = nullptr };
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 0u, 0u, 40000u), 40000u, false, 0u);   // not active: passes
+	expect(call(p, 0u, 0u, 7233), 7233, false, 0u);   // not active: passes
 	st.active = true;
-	expect(call(p, 0u, 0u, 40000u), 40000u, false, 0u);   // rising edge: latches 40000
-	expect(call(p, 0u, 0u, 45000u), 45000u, false, 0u);   // faster: the floor follows
-	expect(call(p, 0u, 0u, 41000u), 45000u, false, 0u);   // slower: held at the floor
+	expect(call(p, 0u, 0u, 7233), 7233, false, 0u);   // rising edge: latches 40000
+	expect(call(p, 0u, 0u, 12233), 12233, false, 0u);   // faster: the floor follows
+	expect(call(p, 0u, 0u, 8233), 12233, false, 0u);   // slower: held at the floor
 }
 
 
@@ -762,10 +763,10 @@ void test_cruise_normal_in_reverse_a_higher_speed_is_a_lower_value(void)
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
 	st.active = true;
-	expect(call(p, 0u, 0u, 25000u), 25000u, false, 0u);
-	expect(call(p, 0u, 0u, 20000u), 20000u, false, 0u);   // faster in reverse
-	expect(call(p, 0u, 0u, 28000u), 20000u, false, 0u);   // slower: held
-	expect(call(p, 0u, 0u, 40000u), 20000u, false, 0u);   // the other direction: held too
+	expect(call(p, 0u, 0u, -7767), -7767, false, 0u);
+	expect(call(p, 0u, 0u, -12767), -12767, false, 0u);   // faster in reverse
+	expect(call(p, 0u, 0u, -4767), -12767, false, 0u);   // slower: held
+	expect(call(p, 0u, 0u, 7233), -12767, false, 0u);   // the other direction: held too
 }
 
 
@@ -778,11 +779,11 @@ void test_cruise_normal_deactivates_on_braking_and_syncs_the_ramp(void)
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
 	st.active = true;
-	call(p, 0u, 0u, 45000u);
+	call(p, 0u, 0u, 12233);
 	ramp.extBrakeSteps = 10;                                // the brake processor is acting
-	expect(call(p, 0u, 0u, 41000u), 41000u, false, 0u);     // passes through this cycle
+	expect(call(p, 0u, 0u, 8233), 8233, false, 0u);     // passes through this cycle
 	TEST_ASSERT_FALSE(st.active);
-	TEST_ASSERT_EQUAL_UINT16(45000u, rs.currentPos);        // the ramp resumes from the held value
+	TEST_ASSERT_EQUAL_INT32(12233, rs.currentPos);        // the ramp resumes from the held value
 }
 
 
@@ -793,12 +794,12 @@ void test_cruise_hold_speed_follows_down_when_braking_and_holds_the_floor_otherw
 	CbCruiseCfg   cfg { .holdSpeed = true, .dynRampCfg = &ramp, .rampState = nullptr };
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
-	expect(call(p, 0u, 1u, 40000u), 40000u, false, 0u);   // activated by its input: latches 40000
-	expect(call(p, 0u, 1u, 35000u), 40000u, false, 0u);   // slower: floor
+	expect(call(p, 0u, 1u, 7233), 7233, false, 0u);   // activated by its input: latches 40000
+	expect(call(p, 0u, 1u, 2233), 7233, false, 0u);   // slower: floor
 	ramp.extBrakeSteps = 10;
-	expect(call(p, 0u, 1u, 35000u), 35000u, false, 0u);   // braking: follows down
+	expect(call(p, 0u, 1u, 2233), 2233, false, 0u);   // braking: follows down
 	ramp.extBrakeSteps = 0;
-	expect(call(p, 0u, 1u, 30000u), 35000u, false, 0u);   // the new floor
+	expect(call(p, 0u, 1u, -2767), 2233, false, 0u);   // the new floor
 }
 
 
@@ -809,9 +810,9 @@ void test_cruise_hold_speed_syncs_the_ramp_when_its_input_falls(void)
 	CbCruiseCfg   cfg { .holdSpeed = true, .dynRampCfg = nullptr, .rampState = &rs };
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
-	call(p, 0u, 1u, 40000u);
-	expect(call(p, 0u, 0u, 38000u), 38000u, false, 0u);   // input off: passes
-	TEST_ASSERT_EQUAL_UINT16(40000u, rs.currentPos);
+	call(p, 0u, 1u, 7233);
+	expect(call(p, 0u, 0u, 5233), 5233, false, 0u);   // input off: passes
+	TEST_ASSERT_EQUAL_INT32(7233, rs.currentPos);
 }
 
 
@@ -840,11 +841,11 @@ void test_cruise_update_request_latches_the_current_value(void)
 	CbProc        p   { .fn = cb_cruise_fn, .cfg = &cfg, .state = &st };
 
 	st.active = true;
-	call(p, 0u, 0u, 45000u);
+	call(p, 0u, 0u, 12233);
 	st.updateReq = true;
-	expect(call(p, 0u, 0u, 41000u), 41000u, false, 0u);   // the floor goes down to the current value
+	expect(call(p, 0u, 0u, 8233), 8233, false, 0u);   // the floor goes down to the current value
 	TEST_ASSERT_FALSE(st.updateReq);
-	expect(call(p, 0u, 0u, 39000u), 41000u, false, 0u);
+	expect(call(p, 0u, 0u, 6233), 8233, false, 0u);
 }
 
 
@@ -1023,11 +1024,11 @@ void test_gear_dir_applies_the_direction_on_the_bipolar_scale(void)
 {
 	CbProc p { .fn = gear_dir_fn, .cfg = &kGearCfg };
 
-	expect(call(p, 0u, kForward,  0u),    32767u, false, 0u);   // no speed: neutral
-	expect(call(p, 0u, kForward,  1500u), 49150u, false, 0u);   // half of the top rpm
-	expect(call(p, 0u, kReverse,  1500u), 16384u, false, 0u);
-	expect(call(p, 0u, kStanding, 1500u), 32767u, false, 0u);
-	expect(call(p, 0u, kForward,  3000u), 65534u, false, 0u);   // the top rpm
+	expect(call(p, 0u, kForward,  0u),    0, false, 0u);   // no speed: neutral
+	expect(call(p, 0u, kForward,  1500u), 16383, false, 0u);   // half of the top rpm
+	expect(call(p, 0u, kReverse,  1500u), -16383, false, 0u);
+	expect(call(p, 0u, kStanding, 1500u), 0, false, 0u);
+	expect(call(p, 0u, kForward,  3000u), 32767, false, 0u);   // the top rpm
 }
 
 
@@ -1158,7 +1159,46 @@ void test_gear_upshift_rpm_fade_across_the_wrap_of_millis(void)
 
 
 // =============================================================================
-// 10. RUNNER
+// 10. SIGNED VALUES
+// =============================================================================
+
+void test_bypass_crosses_between_a_centred_and_an_uncentred_channel(void)
+{
+	CbBypassCfg toRaw     { .forceValue = std::nullopt, .offsetOnClaim = 32767 };
+	CbBypassCfg toCentred { .forceValue = std::nullopt, .offsetOnClaim = -32767 };
+	CbProc      a { .fn = cb_bypass_fn, .cfg = &toRaw };
+	CbProc      b { .fn = cb_bypass_fn, .cfg = &toCentred };
+
+	expect(call(a, 0u, 1, -32767), 0,     true,  0);
+	expect(call(a, 0u, 1, 32768),  65535, true,  0);
+	expect(call(b, 0u, 1, 0),      -32767, true, 0);
+	expect(call(a, 0u, 0, -5),     -5,    false, 0);   // not claimed: nothing is added
+}
+
+
+void test_the_magnitude_processors_take_a_negative_value_as_zero(void)
+{
+	CbRampState  rampSt {};
+	CbRampCfg    ramp = rampCfg();
+	CbProc       uni  { .fn = cb_uni_ramp_fn, .cfg = &ramp, .state = &rampSt };
+	CbProc       ratio { .fn = gear_ratio_fn, .cfg = &kGearCfg };
+	GearFsmState fsm {};
+	CbProc       inv  { .fn = gear_ratio_inv_fn, .cfg = &kGearCfg, .state = &fsm };
+	CbBrakeState brake {};
+	CbProc       pedal { .fn = cb_brake_fn, .state = &brake };
+
+	call(uni, 1000u, 0, -500);
+	expect(call(uni, 1020u, 0, -500), 0, false, 0);
+	expect(call(ratio, 0u, 2, -500),  0, false, 0);
+	fsm.gear = 2;
+	expect(call(inv, 0u, 0, -500),    0, false, 0);
+	call(pedal, 0u, -500, 0);
+	TEST_ASSERT_EQUAL_UINT16(0u, brake.brakeVal);
+}
+
+
+// =============================================================================
+// 11. RUNNER
 // =============================================================================
 
 void setup()
@@ -1182,7 +1222,7 @@ void setup()
 
 	RUN_TEST(test_or_latches_a_fault_and_rearms_its_side_output);
 	RUN_TEST(test_abs_gives_the_magnitude_and_the_sign);
-	RUN_TEST(test_center_subtracts_the_neutral_in_16_bits_signed);
+	RUN_TEST(test_center_subtracts_its_neutral);
 	RUN_TEST(test_scale_maps_the_input_range_on_the_output_range);
 	RUN_TEST(test_scale_with_an_output_floor);
 	RUN_TEST(test_dir_encodes_the_direction_of_travel);
@@ -1246,6 +1286,9 @@ void setup()
 	RUN_TEST(test_gear_upshift_rpm_fade_interpolates_during_the_window);
 	RUN_TEST(test_gear_upshift_rpm_fade_outside_a_window_gives_the_natural_rpm);
 	RUN_TEST(test_gear_upshift_rpm_fade_across_the_wrap_of_millis);
+
+	RUN_TEST(test_bypass_crosses_between_a_centred_and_an_uncentred_channel);
+	RUN_TEST(test_the_magnitude_processors_take_a_negative_value_as_zero);
 
 	UNITY_END();
 }

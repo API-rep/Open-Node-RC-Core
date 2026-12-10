@@ -53,6 +53,7 @@
  */
 struct CbBypassCfg {
 	std::optional<uint16_t> forceValue;  ///< If set, value is overwritten on claim (nullopt = passthrough).
+	int32_t offsetOnClaim = 0;           ///< Added on claim: from a centred channel to an uncentred one, or back.
 };
 
 

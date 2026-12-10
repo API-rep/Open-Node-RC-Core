@@ -9,5 +9,6 @@ channels:
   infoName: "Steering"
   type: analog
   value: CbusNeutral
+  zeroAt: neutral
   scope: BASE
   theme: core

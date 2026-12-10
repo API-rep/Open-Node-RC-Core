@@ -20,15 +20,15 @@
  *   Reverse (both < CbusNeutral): val < held (more negative = faster).
  *   Different directions or either at neutral: returns false.
  */
-static bool speedAboveHeld(uint16_t val, uint16_t held)
+static bool speedAboveHeld(int32_t val, int32_t held)
 {
-	if (val > CbusNeutral && held > CbusNeutral) return val > held;
-	if (val < CbusNeutral && held < CbusNeutral) return val < held;
+	if (val > 0 && held > 0) return val > held;
+	if (val < 0 && held < 0) return val < held;
 	return false;
 }
 
 /** @brief Sync ramp currentPos to heldValue so the ramp restarts cleanly on deactivation. */
-static void syncRamp(const CbCruiseCfg* cfg, uint16_t heldValue)
+static void syncRamp(const CbCruiseCfg* cfg, int32_t heldValue)
 {
 	if (cfg->rampState != nullptr) {
 		cfg->rampState->currentPos = heldValue;

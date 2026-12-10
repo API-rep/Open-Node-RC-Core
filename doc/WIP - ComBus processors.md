@@ -480,3 +480,12 @@ Demande du propriétaire : reprendre **tous** les modules d'un coup, pas au fil 
 **Défaut existant trouvé par le filet, non corrigé** : en marche avant normale, la boîte oscille entre deux rapports à chaque tour (`shiftGuardMs = 0` dans le réglage Volvo) ; `gear_dyn_ramp_fn` demande alors à la rampe de redémarrer son chronomètre à chaque tour (`resetRamp`), et la vitesse **reste figée** ; `extAccelSteps` reste aussi à `INT16_MIN`. Invisible sur le camion, qui démarre en conduite directe (`DIRECT_DRIVE_AT_BOOT`). À traiter avec le module de traction ; le filet fige ce comportement tel quel.
 
 **Processors hors Volvo** (tous ont des tests dans `test_processors`) : `cb_or`, `cb_reset` (chaînes failsafe), `cb_delay`, `cb_btn_toggle` (coupleur d'essai) ; **sans aucun utilisateur** : `cb_in`, `cb_out`, `cb_uni_ramp`, `gear_ratio`. Les deux derniers transtypent leur entrée en non signé : à protéger contre un négatif dans la migration.
+
+**Migration du pipeline signé : faite (2026-12-10)**, d'un bloc :
+- runner : un channel centré est lu signé (`brut - CbusNeutral`), réécrit avec le neutre ; toute sortie analogique est **écrêtée** à 0..65535 au lieu d'être tronquée ;
+- processors : `cb_abs`, `cb_center` en signé ; `cb_dir` (`neutral` = 0), `cb_sym_ramp`, `cb_rev_brake`, `cb_cruise`, `gear_dir` raisonnent autour de 0 ; `cb_uni_ramp`, `cb_brake`, `gear_ratio`, `gear_ratio_inv` comptent un négatif pour 0 ; `cb_bypass` gagne `offsetOnClaim` ;
+- channels centrés : `THROTTLE_STICK`, `STEERING_STICK`, `DUMP_STICK`, `THROTTLE_BUS`, `STEERING_BUS`, `DUMP_BUS`, `ESC_SPEED_BUS` (et `BRAKE_STICK`) ; la chaîne des gaz perd son étape `center` ;
+- conduite directe : `ESC_RPM_BUS` (non centré) y transporte la position brute du stick ; les deux `bypass` qui le traversent ajoutent ou retirent le neutre. Ce double sens disparaîtra avec le module de traction (routage de couches) ;
+- tableau de bord : la position de la rampe s'affiche toujours en brut ;
+- doc : section « Values in a Chain » du README des processors.
+**Preuve** : `test_chains_volvo`, dont la référence a été enregistrée avec l'ancien code, passe à l'identique ; `test_processors` 75 (attentes converties en signé, cas négatifs ajoutés), `test_runlevel` 22, `test_remote_source` 35, `test_remote_link` 3, `test_peer_link` 102. **Reste** : essai sur la Volvo avec la manette (les empreintes des liens changent probablement : reflasher télécommande et machine ensemble).

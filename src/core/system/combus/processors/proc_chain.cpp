@@ -19,11 +19,9 @@ using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
 /**
  * @brief Read a channel variant from the bus into a pipeline value.
  *
- * @details A centred channel (`zeroAt: neutral`) is read as its logical value, signed and
- *   packed in 16 bits (two's complement): 0 at the neutral.  Any other channel is read as it
- *   is.  `+CbusSide` does not fit in 16 signed bits and reads as `-CbusSide`: a processor
- *   that needs the sign at full travel waits for the 32-bit pipeline (WIP ComBus
- *   processors, 2.7).
+ * @details A centred channel (`zeroAt: neutral`) is read as its logical value, signed:
+ *   0 at the neutral, `-CbusNeutral` to `+CbusSide` at the ends.  Any other channel is
+ *   read as it is.
  */
 
 static int32_t cbRead(const ComBus& bus, const ChanOpt& ch)
@@ -34,7 +32,7 @@ static int32_t cbRead(const ComBus& bus, const ChanOpt& ch)
 
 			// Check for a centred channel: the chain sees its logical value
 		if (slot.zeroAtNeutral) {
-			return static_cast<uint16_t>(slot.value - CbusNeutral);
+			return static_cast<int32_t>(slot.value) - static_cast<int32_t>(CbusNeutral);
 		}
 
 		return slot.value;
@@ -62,7 +60,10 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, int32_t value)
 			value += CbusNeutral;
 		}
 
-			// The bus holds 16 bits
+			// The bus holds 16 bits unsigned: a value beyond them is held at the nearest end
+		if (value < 0)          { value = 0; }
+		if (value > CbusMaxVal) { value = CbusMaxVal; }
+
 		combus_set_raw_analog(bus, id, static_cast<uint16_t>(value));
 	} else {
 		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);

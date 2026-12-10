@@ -34,17 +34,14 @@ void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	// `started` is false at construction (zero-init); a time of 0 is a valid hour.
 	if (!state->started) {
 		state->started      = true;
-		state->currentPos   = CbusNeutral;
+		state->currentPos   = 0;
 		state->lastUpdateMs = cb_now_ms();
 	}
 
 	// --- 1. Read target, apply neutral band ----------------------------------
-	uint16_t target = value;
-	if (cfg->neutralBand > 0u) {
-		const uint16_t lo = static_cast<uint16_t>(CbusNeutral - cfg->neutralBand);
-		const uint16_t hi = static_cast<uint16_t>(CbusNeutral + cfg->neutralBand);
-		if (target >= lo && target <= hi) target = CbusNeutral;
-	}
+	int32_t       target = value;
+	const int32_t band   = static_cast<int32_t>(cfg->neutralBand);
+	if (band > 0 && target >= -band && target <= band) target = 0;
 
 	// --- 2. Ramp tick: advance currentPos one step when timer elapses --------
 	//  Reset request: a preceding proc (e.g. cb_gear_fn) may set dynCfg->resetRamp
@@ -67,16 +64,11 @@ void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 		//             brakeSteps when moving TOWARD neutral.
 		//  Determined by comparing absolute distances to CbusNeutral — correct
 		//  for both positive and negative deflections.
-		const uint32_t currDist = (state->currentPos >= CbusNeutral)
-		                          ? static_cast<uint32_t>(state->currentPos - CbusNeutral)
-		                          : static_cast<uint32_t>(CbusNeutral - state->currentPos);
-		const uint32_t targDist = (target >= CbusNeutral)
-		                          ? static_cast<uint32_t>(target - CbusNeutral)
-		                          : static_cast<uint32_t>(CbusNeutral - target);
-		//  extAccelSteps / extBrakeSteps: signed live modifiers (positive = boost, negative = damp).
-		//  Effective step floored at 1 to guarantee forward progress.
+		const uint32_t currDist = static_cast<uint32_t>(abs(state->currentPos));
+		const uint32_t targDist = static_cast<uint32_t>(abs(target));
+
 		const bool isAccel    = (targDist > currDist);
-		const bool isNegDir   = (target < CbusNeutral);
+		const bool isNegDir   = (target < 0);
 		const bool useDownCfg = isAccel && isNegDir && (cfg->accelDownSteps != 0u);
 		const int32_t  rawAccel       = static_cast<int32_t>(cfg->accelSteps)
 		                              + static_cast<int32_t>(cfg->extAccelSteps);
@@ -88,10 +80,10 @@ void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 		                              : effectiveBrake;
 
 		if (state->currentPos < target) {
-			const uint16_t delta = static_cast<uint16_t>(target - state->currentPos);
+			const int32_t delta = target - state->currentPos;
 			state->currentPos = (delta > step) ? state->currentPos + step : target;
 		} else if (state->currentPos > target) {
-			const uint16_t delta = static_cast<uint16_t>(state->currentPos - target);
+			const int32_t delta = state->currentPos - target;
 			state->currentPos = (delta > step) ? state->currentPos - step : target;
 		}
 	}
@@ -122,9 +114,10 @@ void cb_uni_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 
 	// --- 1. Read target, apply neutral band ----------------------------------
 	// Snap to 0 when target falls within the near-zero deadzone.
-	uint16_t target = value;
-	if (cfg->neutralBand > 0u && target <= cfg->neutralBand) {
-		target = 0u;
+		// A magnitude: a negative value is a stop
+	int32_t target = (value > 0) ? value : 0;
+	if (cfg->neutralBand > 0u && target <= static_cast<int32_t>(cfg->neutralBand)) {
+		target = 0;
 	}
 
 	// --- 2. Ramp tick: advance currentPos one step when timer elapses --------
@@ -154,10 +147,10 @@ void cb_uni_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 		const uint16_t step           = isAccel ? effectiveAccel : effectiveBrake;
 
 		if (state->currentPos < target) {
-			const uint16_t delta = static_cast<uint16_t>(target - state->currentPos);
+			const int32_t delta = target - state->currentPos;
 			state->currentPos = (delta > step) ? state->currentPos + step : target;
 		} else if (state->currentPos > target) {
-			const uint16_t delta = static_cast<uint16_t>(state->currentPos - target);
+			const int32_t delta = state->currentPos - target;
 			state->currentPos = (delta > step) ? state->currentPos - step : target;
 		}
 	}

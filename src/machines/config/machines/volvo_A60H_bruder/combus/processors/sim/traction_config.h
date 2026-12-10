@@ -30,11 +30,16 @@
  *   3  gear-dir    : apply DRIVE_STATE_BUS sign → bipolar ESC_SPEED_BUS.
  */
 
+  ///  Direct drive: from ESC_RPM_BUS (raw position) to ESC_SPEED_BUS (centred).
+static constexpr CbBypassCfg kTractionDirectBypass { .forceValue = std::nullopt,
+                                                     .offsetOnClaim = -static_cast<int32_t>(CbusNeutral) };
+
 static CbProc kTractionProcs[] = {
       // 1. bypass — DIRECT_DRIVE HIGH → claim; ESC_RPM_BUS (= raw THROTTLE_BUS) written to ESC_SPEED_BUS.
     { .name  = "bypass",
       .inCh  = DigitalComBusID::DIRECT_DRIVE,
       .fn    = cb_bypass_fn,
+      .cfg   = &kTractionDirectBypass,
     },
       // 2. subgear-cap — SUBGEAR active → cap magnitude to maxSpeedPct; passthrough if 0.
     { .name  = "subgear-cap",

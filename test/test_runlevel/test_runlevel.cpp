@@ -389,6 +389,23 @@ void test_runner_gives_a_centred_channel_back_as_it_was(void) {
     }
 }
 
+  /** A negative value written to an uncentred channel is held at 0, it does not wrap. */
+void test_runner_holds_a_value_beyond_the_bus_at_its_end(void) {
+    CbChain copy = { .name      = "copy",
+                     .inCh      = AnalogComBusID::BRAKE_STICK,    // centred: read signed
+                     .outCh     = AnalogComBusID::BRAKE_BUS,      // uncentred
+                     .procs     = nullptr,
+                     .procCount = 0u };
+
+    comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value = 0u;       // -32767
+    proc_chain_step(copy, comBus);
+    TEST_ASSERT_EQUAL_UINT16(0u, comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS)].value);
+
+    comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value = 65535u;   // +32768
+    proc_chain_step(copy, comBus);
+    TEST_ASSERT_EQUAL_UINT16(32768u, comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS)].value);
+}
+
 
 // =============================================================================
 // RUNNER
@@ -420,6 +437,7 @@ void setup() {
     RUN_TEST(test_brake_half_way);
     RUN_TEST(test_brake_below_neutral_brakes_too);
     RUN_TEST(test_runner_gives_a_centred_channel_back_as_it_was);
+    RUN_TEST(test_runner_holds_a_value_beyond_the_bus_at_its_end);
 
     UNITY_END();
 }

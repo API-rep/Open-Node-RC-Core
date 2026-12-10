@@ -42,6 +42,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
   
 - id: STEERING_STICK
   infoName: "Steering stick (raw, LX)"
@@ -50,6 +51,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: DUMP_STICK
   infoName: "Dump stick (raw, RY)"
@@ -58,6 +60,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 
 # Brake: a centred input (zeroAt: neutral): 0 when released, +/- CbusSide at full travel.
 # The brake_input chain turns it into BRAKE_BUS (0 = released).

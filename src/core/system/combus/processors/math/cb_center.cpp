@@ -14,8 +14,7 @@
 void cb_center_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
 	const CbCenterCfg* cfg = static_cast<const CbCenterCfg*>(proc->cfg);
-	value = static_cast<uint16_t>(static_cast<int16_t>(value)
-	                            - static_cast<int16_t>(cfg->neutral));
+	value -= static_cast<int32_t>(cfg->neutral);
 }
 
 // EOF cb_center.cpp

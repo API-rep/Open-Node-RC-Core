@@ -42,7 +42,7 @@
  *   cfg = &CbDirCfg, state = nullptr.
  */
 struct CbDirCfg {
-	uint16_t neutral = CbusNeutral;  ///< Standing threshold (default = CbusNeutral = 32767).
+	int32_t neutral = 0;  ///< Pipeline value of a vehicle standing still (0 for a centred channel).
 };
 
 

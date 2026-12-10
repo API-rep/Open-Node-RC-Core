@@ -119,7 +119,7 @@ static void render_proc_row(uint8_t idx, const CbProc* proc)
 	else if (strcmp(pname, "ramp") == 0 && proc->cfg) {
 		const CbRampCfg*   cfg = static_cast<const CbRampCfg*>(proc->cfg);
 		const CbRampState* st  = static_cast<const CbRampState*>(proc->state);
-		const uint16_t      pos = st ? st->currentPos : 0u;
+		const uint16_t      pos = st ? static_cast<uint16_t>(st->currentPos + CbusNeutral) : 0u;   // shown raw
 		const int16_t       pct = st ? dashPctBipolar(pos, s_bus->analogBusMaxVal) : 0;
 		if (cfg->accelDownSteps != 0u) {
 			dLine("  Proc %u : ramp     period: %3u ms  accel+: %5u  accel-: %5u  brake: %5u  |  pos: %5u %+4d%%",

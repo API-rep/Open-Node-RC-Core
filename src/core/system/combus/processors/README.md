@@ -33,6 +33,51 @@ It writes **nothing else**, and it never reads the bus or the clock by itself: t
 
 ---
 
+## Values in a Chain
+
+The bus holds **16 bits, unsigned**. A chain computes in **32 bits, signed**. The runner (`proc_chain.cpp`) converts at both ends, so that a processor never has to know where the neutral of the bus is.
+
+```text
+ bus (16 bits, unsigned)          chain (32 bits, signed)              bus (16 bits, unsigned)
+
+   input channel ──► read ──► value ──► processor ──► processor ──► write ──► output channel
+                     │                                                │
+                     centred channel: subtract CbusNeutral            centred channel: add CbusNeutral
+                     other channel: as it is                          then hold the value in 0..CbusMaxVal
+```
+
+**Reading.** The `zeroAt` of the channel says where its zero is. A centred channel (`zeroAt: neutral`: a stick, a speed with a direction) is read with 0 at the neutral; the sign is the direction. Any other channel (a brake level, an engine speed, a gear) is read as it is.
+
+| Centred channel on the bus | What the processor gets |
+|---|---|
+| 0 | -32767 (`-CbusNeutral`): full travel backwards |
+| 32767 (`CbusNeutral`) | 0: at rest |
+| 65535 (`CbusMaxVal`) | +32768 (`+CbusSide`): full travel forward |
+
+**Computing.** Ordinary signed integers, with ample room: `abs(-16384)` is 16384, doubling it does not overflow, `value < 0` means backwards. 0 is rest, on every centred channel.
+
+**Writing.** The runner adds the neutral back for a centred channel, then **holds** the value within what the bus can carry: it is never truncated.
+
+| Value written to an uncentred channel | On the bus |
+|---|---|
+| -5 | 0 |
+| 1234 | 1234 |
+| 70000 | 65535 |
+
+The secondary input (`inCh`, `inValue`) and output (`outCh`, `outValue`) of a step are converted the same way, each according to its own channel.
+
+### Writing a Processor
+
+- Take `value` as signed. On a centred channel, compare with 0, never with `CbusNeutral`.
+- A processor that expects a magnitude (a brake force, an engine speed) says so in its contract, and counts a negative value as 0.
+- Never cast `value` to an unsigned type before testing its sign.
+
+### Crossing Between a Centred and an Uncentred Channel
+
+A chain that copies a centred channel to an uncentred one loses the negative half, unless a step adds the neutral. The bypass does it on claim (`offsetOnClaim`): the direct drive of the dumper truck uses it, since `ESC_RPM_BUS`, an engine speed, then carries the raw position of the stick.
+
+---
+
 ## The Rules
 
 **1. The configuration is constant.** `cfg` is a plain structure of integers, booleans, enumerations and `std::optional`, in flash. A field has a default or is written by the chain; the processor never evaluates anything else.

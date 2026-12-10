@@ -51,7 +51,9 @@ static constexpr CbRampCfg kTractionRamp {
   ///  Traction ramp — RAM copy, mutated by gear_dyn_ramp_fn on each gear change.
 static CbRampCfg gTractionRampDyn = kTractionRamp;
 
-static constexpr CbCenterCfg kThrottleCenter {};
+  ///  Direct drive: ESC_RPM_BUS (uncentred) carries the position of the stick, raw.
+static constexpr CbBypassCfg kThrottleDirectBypass { .forceValue = std::nullopt, .offsetOnClaim = CbusNeutral };
+
 static constexpr CbDirCfg    kThrottleDirCfg {};
 
 static constexpr CbScaleCfg kThrottleScale {
@@ -115,6 +117,7 @@ static CbProc kThrottleProcs[] = {
     { .name  = "bypass",
       .inCh  = DigitalComBusID::DIRECT_DRIVE,
       .fn    = cb_bypass_fn,
+      .cfg   = &kThrottleDirectBypass,
     },
       // 2. ramp — inertia on THROTTLE_BUS; rampTimeMs from gTractionRampDyn.
     { .name    = "ramp",
@@ -161,11 +164,6 @@ static CbProc kThrottleProcs[] = {
       .fn     = cb_cruise_fn,
       .cfg    = &kCruiseCfg,
       .state  = &gCruiseState,
-    },
-      // 6. center — signed deviation from CbusNeutral.
-    { .name  = "center",
-      .fn    = cb_center_fn,
-      .cfg   = &kThrottleCenter,
     },
       // 7. abs — absolute value; sign captured by dir proc.
     { .name  = "abs",

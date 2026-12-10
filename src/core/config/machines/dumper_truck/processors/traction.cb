@@ -16,6 +16,7 @@ channels:
   infoName: "ESC speed"
   type: analog
   value: CbusNeutral
+  zeroAt: neutral
   scope: SYSTEM
   theme: sim
   boardDirection: uplink

@@ -13,9 +13,8 @@
 /** @brief Absolute value with sign side effect — see cb_abs.h for contract. */
 void cb_abs_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
-	const int16_t sv   = static_cast<int16_t>(value);
-	proc->outValue  = static_cast<uint16_t>(sv >= 0 ? 1u : 0u);  // runner commits to outCh
-	value              = static_cast<uint16_t>(sv >= 0 ? sv : -sv);
+	proc->outValue = (value >= 0) ? 1 : 0;        // runner commits to outCh
+	value          = (value >= 0) ? value : -value;
 }
 
 // EOF cb_abs.cpp

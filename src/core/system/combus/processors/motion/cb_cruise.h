@@ -72,7 +72,7 @@ struct CbCruiseCfg {
 struct CbCruiseState {
 	bool     active;    ///< Activation flag (normal mode only).
 						///<   Set/cleared externally. In holdSpeed mode, driven by inCh.
-	uint16_t heldValue; ///< Held throttle value in bipolar domain [0..CbusMaxVal].
+	int32_t  heldValue; ///< Held throttle value, signed: 0 = stopped.
 						///<   Set on rising `active` edge, updated in holdSpeed mode.
 	bool     wasActive; ///< Previous active state — rising-edge detection.
 	bool     updateReq; ///< Pending "update cruise speed": heldValue ← current on next cycle.

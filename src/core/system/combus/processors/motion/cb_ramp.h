@@ -87,7 +87,7 @@ struct CbRampCfg {
  *   Do NOT use `currentPos == 0` as sentinel — 0 is a valid position (full negative).
  */
 struct CbRampState {
-	uint16_t          currentPos;       ///< Current inertial position in ComBus domain [0..CbusMaxVal].
+	int32_t           currentPos;       ///< Current inertial position, signed: 0 = stopped.
 	uint32_t          lastUpdateMs;     ///< millis() timestamp of last ramp step.
 	bool              started;          ///< False until the first call has set the start position.
 };

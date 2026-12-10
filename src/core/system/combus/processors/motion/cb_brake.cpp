@@ -29,7 +29,7 @@ void cb_brake_fn(CbProc* proc, int32_t& /*value*/, bool& /*claimed*/)
 
 	//  Progressive (square) curve: light press → very soft, full press → CbusNeutral.
 	//  raw ∈ [0..CbusNeutral]; brakeVal = raw² / CbusNeutral.
-	const uint16_t raw = static_cast<uint16_t>(proc->inValue >> 1u);
+	const uint16_t raw = static_cast<uint16_t>(proc->inValue > 0 ? proc->inValue >> 1 : 0);
 	st->brakeVal = static_cast<uint16_t>(
 	    (static_cast<uint32_t>(raw) * raw) / CbusNeutral);
 }
@@ -61,21 +61,21 @@ void cb_rev_brake_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
 	const auto* cfg    = static_cast<const CbBrakeCfg*>(proc->cfg);
 	auto*       st     = static_cast<CbBrakeState*>(proc->state);
-	const uint16_t rampVal  = value;            // post-ramp bipolar (vehicle speed proxy)
-	const uint16_t stickVal = proc->inValue;    // raw throttle stick (THROTTLE_BUS)
+	const int32_t rampVal  = value;            // post-ramp, signed (vehicle speed proxy)
+	const int32_t stickVal = proc->inValue;    // throttle stick (THROTTLE_BUS), signed
 
 	// -----------------------------------------------------------------
 	// Step 1 — Compute reverse-brake magnitude.
 	// -----------------------------------------------------------------
 	uint16_t revBrake = 0u;
 
-	if (rampVal > CbusNeutral && stickVal < CbusNeutral) {
+	if (rampVal > 0 && stickVal < 0) {
 		//  Going FWD, stick pulled to REV — proportional to stick deflection.
-		const uint32_t scaled = (uint32_t)(CbusNeutral - stickVal) * cfg->revBrakeScalePct / 100u;
+		const uint32_t scaled = (uint32_t)(-stickVal) * cfg->revBrakeScalePct / 100u;
 		revBrake = static_cast<uint16_t>(scaled < CbusNeutral ? scaled : CbusNeutral);
-	} else if (rampVal < CbusNeutral && stickVal > CbusNeutral) {
+	} else if (rampVal < 0 && stickVal > 0) {
 		//  Going REV, stick pushed to FWD — proportional to stick deflection.
-		const uint32_t scaled = (uint32_t)(stickVal - CbusNeutral) * cfg->revBrakeScalePct / 100u;
+		const uint32_t scaled = (uint32_t)(stickVal) * cfg->revBrakeScalePct / 100u;
 		revBrake = static_cast<uint16_t>(scaled < CbusNeutral ? scaled : CbusNeutral);
 	}
 
