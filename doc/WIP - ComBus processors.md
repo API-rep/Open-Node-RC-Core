@@ -449,3 +449,34 @@ Pas encore branché sur la génération : il reste la lecture des `.cbcfg`, `.cb
 **`brake_input` adaptée à la norme (2026-12-10)** : `BRAKE_STICK` est déclaré `zeroAt: neutral`, l'étape `center` est retirée (`abs`, `scale`). Pour cela le runner (`proc_chain.cpp`, `cbRead` / `cbWrite`) lit un channel centré en **valeur logique**, signée sur 16 bits (0 au neutre), et la réécrit en brut ; les autres channels ne changent pas. C'est un **premier pas** vers SC1 (§2.7), limité aux channels `zeroAt: neutral` (aujourd'hui `BRAKE_STICK`, et `TEST_GEAR_BUS` qu'aucune chaîne ne lit). Limite : `+CbusSide` ne tient pas sur 16 bits signés et se lit `-CbusSide` ; sans effet ici (`abs`), mais un processor qui a besoin du signe à fond de course attend le pipeline `int32_t`. Vérifié sur la carte : sans le runner logique, frein relâché donnait 65533 ; avec, `test_runlevel`, `test_remote_source` (35) et `test_processors` (72) passent.
 
 **Pipeline en 32 bits, premier temps fait (2026-12-10)** : `CbProcFn` prend `int32_t& value`, `CbProc::inValue` / `outValue` sont des `int32_t`, le runner convertit vers les 16 bits du bus à l'écriture. **Sans changement de comportement** : chaque processor calcule comme avant, et un channel centré est encore lu tassé sur 16 bits. Vérifié sur la carte : `test_processors` 73 (dont le passage d'un négatif et d'une valeur au-delà de 65535), `test_runlevel` 21, `test_remote_source` 35, `test_peer_link` 102 ; 10 compilations. **Second temps** : le runner lit un channel centré en vraie valeur signée (fin du piège `+CbusSide`), `cb_center` et `cb_abs` passent en signé ensemble, puis les autres processors qui comptent autour du neutre (rampe, frein, régulateur, boîte), channel par channel.
+
+### 5.6 Revue d'ensemble pour le pipeline signé (2026-12-10, lecture seule)
+
+Demande du propriétaire : reprendre **tous** les modules d'un coup, pas au fil de l'eau.
+
+**Principe qui cadre tout** : le contenu **brut du bus ne change pas** (un channel centré reste centré sur 32767). Seul change ce que les chaînes voient. Donc les lecteurs du brut ne sont pas touchés (pilotes dans `main.cpp:145,163`, feux `light_interpreter.cpp:51`, mappeur, valeurs sûres, liens), et **les sorties sur le bus doivent être identiques avant et après**. Les seuls accès logiques hors chaînes écrivent `RUNLEVEL`, non centré.
+
+**Channels** :
+- à centrer (`zeroAt: neutral`), ensemble : `THROTTLE_STICK`, `STEERING_STICK`, `DUMP_STICK`, `THROTTLE_BUS`, `STEERING_BUS`, `DUMP_BUS`, `ESC_SPEED_BUS` (`BRAKE_STICK` est fait). Ensemble parce qu'une chaîne sans processor recopie un stick vers son bus : l'un centré sans l'autre écrirait une valeur fausse ;
+- restent non centrés : `BRAKE_BUS`, `ESC_RPM_BUS`, `GEAR_BUS`, `SUBGEAR_BUS`, `DRIVE_STATE_BUS`, `RUNLEVEL`.
+
+**Processors** :
+
+| Groupe | Fonctions | Travail |
+|---|---|---|
+| Compatibles tels quels (booléens, bornes, niveaux) | `cb_bypass`, `cb_in`, `cb_out`, `cb_reset`, `cb_runlevel*` (3), `cb_btn*` (4), `cb_delay`, `cb_or` | aucun |
+| Calcul signé | `cb_abs` (relit en `int16_t`), `cb_center` (sort un signé tassé), `cb_scale` (déjà en 32 bits, à relire pour un négatif) | à réécrire en `int32_t` |
+| Raisonnent autour de 32767 | `cb_dir`, `cb_sym_ramp`, `cb_rev_brake`, `cb_cruise*`, `gear_dir` | raisonner autour de 0 ; états `currentPos` et `heldValue` en signé ; `CbDirCfg::neutral`, `CbCenterCfg::neutral` deviennent 0 |
+| Grandeurs positives, à garder contre un négatif | `cb_uni_ramp`, `cb_brake`, `gear_fsm`, `gear_ratio_inv`, `gear_ratio` (transtypent en `uint32_t` : un négatif devient énorme), `gear_subgear_cap`, `gear_dyn_ramp`, `gear_upshift_damp`, `gear_upshift_rpm_fade` | vérifier l'entrée, borner |
+
+**Moteur** : `cbRead` rend la vraie valeur signée d'un channel centré ; `cbWrite` **écrête** à 0..65535 au lieu de tronquer.
+
+**Preuve** : avant toute modification, un **filet de bout en bout** : les vraies chaînes de la Volvo, du bus au bus, sur des balayages d'entrées avec l'heure truquée, sorties enregistrées avec le code actuel. Après la migration elles doivent être identiques (à 1 unité près sur les arrondis). C'est lui qui permet de tout changer d'un coup.
+
+**Ordre** : (1) filet de bout en bout ; (2) moteur, math, traction et déclaration des channels, ensemble ; (3) doc « Values in a chain » ; (4) essai sur la Volvo par le propriétaire. À vérifier : `zeroAt` entre probablement dans l'empreinte des liens (reflasher télécommande et machine ensemble).
+
+**Filet de bout en bout : fait (2026-12-10)** : suite `test_chains_volvo`. Les vraies chaînes d'entrée et de simulation de la Volvo, dans l'ordre de la boucle, heure truquée (20 ms par tour), sur un scénario de conduite (direction, benne, petites vitesses, marche arrière, frein, conduite directe, marche avant avec montées de rapport, régulateur, inversion) ; 9 channels relevés tous les 10 tours, 396 relevés (`golden.h`), comparés à 1 unité près. Régénérer : compiler avec `-D E2E_RECORD`. Vérifié : passe sur le code actuel ; un pas de rampe modifié le fait échouer.
+
+**Défaut existant trouvé par le filet, non corrigé** : en marche avant normale, la boîte oscille entre deux rapports à chaque tour (`shiftGuardMs = 0` dans le réglage Volvo) ; `gear_dyn_ramp_fn` demande alors à la rampe de redémarrer son chronomètre à chaque tour (`resetRamp`), et la vitesse **reste figée** ; `extAccelSteps` reste aussi à `INT16_MIN`. Invisible sur le camion, qui démarre en conduite directe (`DIRECT_DRIVE_AT_BOOT`). À traiter avec le module de traction ; le filet fige ce comportement tel quel.
+
+**Processors hors Volvo** (tous ont des tests dans `test_processors`) : `cb_or`, `cb_reset` (chaînes failsafe), `cb_delay`, `cb_btn_toggle` (coupleur d'essai) ; **sans aucun utilisateur** : `cb_in`, `cb_out`, `cb_uni_ramp`, `gear_ratio`. Les deux derniers transtypent leur entrée en non signé : à protéger contre un négatif dans la migration.
