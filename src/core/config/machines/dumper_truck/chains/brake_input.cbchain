@@ -1,0 +1,26 @@
+# brake_input.cbchain — the brake input chain of the dumper truck
+#
+# Turns the brake input into the brake level the rest of the machine reads.
+#
+#   BRAKE_STICK -> center -> abs -> scale -> BRAKE_BUS
+#
+#   BRAKE_STICK  an analog input like any other: at the neutral when released, moved toward
+#                one end of its range when pressed.
+#   center       subtracts the neutral, so that "released" becomes 0 and a movement of the
+#                input becomes a signed deviation.
+#   abs          drops the sign: a movement on either side brakes as much.
+#   scale        stretches the magnitude [0..32768] over the whole range of BRAKE_BUS [0..65535].
+#   BRAKE_BUS    the brake level: 0 = released, max = full brake.  Read by the brake of the
+#                throttle chain (cb_brake).
+#
+# Stateless processors only.
+
+chain: brake_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  BRAKE_STICK
+out: BRAKE_BUS
+steps:
+  - { name: brake_center, fn: cb_center_fn, cfg: {} }                                # released = 0
+  - { name: brake_abs,    fn: cb_abs_fn }                                            # either side brakes
+  - { name: brake_scale,  fn: cb_scale_fn,  cfg: { inMax: CbusSide, outMax: CbusMaxVal } }   # to the range of BRAKE_BUS

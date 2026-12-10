@@ -55,7 +55,7 @@
 #include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off
 #include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + failsafe_soft + runlevel
 #include "cruise_input_config.h"   // kCruiseInputProcs — gate(SUBGEAR) + toggle(□)
-#include "brake_input_config.h"    // kBrakeInputProcs — center + abs + scale
+#include <combus_chain_brake_input.h>   // kBrakeInputChain: generated from brake_input.cbchain (core/config/machines/dumper_truck/chains/)
 
 
 // =============================================================================
@@ -133,12 +133,7 @@ CbChain kInputChains[INPUT_CH_COUNT] = {
 
   // INPUT_BRAKE — BRAKE_STICK (released at neutral) → [center, abs, scale] → BRAKE_BUS (released at 0).
   // The throttle chain (cb_brake) reads BRAKE_BUS and merges the reverse brake into it.
-  { .name       = "brake",
-    .inCh       = AnalogComBusID::BRAKE_STICK,
-    .outCh      = AnalogComBusID::BRAKE_BUS,
-    .procs      = kBrakeInputProcs,
-    .procCount  = static_cast<uint8_t>(std::size(kBrakeInputProcs)),
-  },
+  kBrakeInputChain,
 
 };
 

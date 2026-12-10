@@ -51,7 +51,7 @@
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_scale.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/brake_input_config.h>
+#include <combus_chain_brake_input.h>   // generated from brake_input.cbchain
 
 
 // =============================================================================
