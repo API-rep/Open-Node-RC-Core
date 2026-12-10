@@ -333,6 +333,9 @@ def _discover_cb_sources(buildroot: Path) -> list[str]:
     for ext in ("*.cb", "*.cbchain", "*.cbproc", "*.mtype"):   # *.cbproc: refused by the parser, but it must trigger the build
         for p in buildroot.rglob(ext):
             sources.append(str(p))
+    # The sheets of the processors are in their headers: a change there regenerates the chains.
+    for p in (buildroot / "core" / "system" / "combus" / "processors").rglob("*.h"):
+        sources.append(str(p))
     return sorted(sources)
 
 
@@ -522,6 +525,40 @@ def _generate_per_board(
         ) from e
 
     return _BoardResult(sel=sel, board_ctx=board_ctx, prefix=prefix)
+
+
+# =============================================================================
+# Processing chains (.cbchain)
+# =============================================================================
+
+def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | None,
+                 definitions, out_dir: Path) -> int:
+    """
+    Generate `combus_chain_<name>.h` for every `.cbchain` of the machine type.
+
+    The sheets of the processors are read from their headers (the folder of the
+    processors, plus the enumerations of `include/defs/machines_defs.h`).  The type of
+    a channel (analog or digital) comes from the canonical definitions.  Returns the
+    number of chains written.
+
+    Raises ChainError, ProcSheetError or ParseError: the caller turns them into a FATAL.
+    """
+    from scripts.combus_builder.chains import emit_chains, load_chains
+    from scripts.combus_builder.parser import discover_config_files
+    from scripts.combus_builder.proc_sheet import load_headers
+
+    chain_paths = [p for p in discover_config_files(Path(src_root), machine_type) if p.suffix == ".cbchain"]
+    if not chain_paths:
+        return 0
+
+    headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
+    if project_dir is not None:
+        defs = Path(project_dir) / "include" / "defs" / "machines_defs.h"
+        if defs.is_file():
+            headers.append(defs)
+    sheet = load_headers(headers)
+    kinds = {d.id: d.type for d in definitions}
+    return len(emit_chains(load_chains(chain_paths), sheet, kinds, Path(src_root), out_dir))
 
 
 # =============================================================================
@@ -957,6 +994,21 @@ def _generate_combus_action(target, source, env):
                 f"combus_base ({sel.base.ch_count} ch) "
                 f"-> {staging_dir}"
             )
+
+    # --- 7c. Processing chains (.cbchain) -----------------------------------
+    from scripts.combus_builder.chains import ChainError
+    from scripts.combus_builder.parser import resolve_buildroot
+    from scripts.combus_builder.proc_sheet import ProcSheetError
+    try:
+        n_chains = _emit_chains(resolve_buildroot(env), Path(project_dir) if project_dir else None,
+                                machine_type, canon.canonical_definitions, staging_dir)
+    except (ChainError, ProcSheetError, ParseError) as e:
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir)
+        sys.stderr.write(f"[combus_scons_action] FATAL: chains: {e}\n")
+        return 1
+    if n_chains:
+        print(f"[combus_scons_action] generated {n_chains} processing chain(s) -> {staging_dir}")
 
     # --- 8. Pre-publish completeness check ------------------------------
     expected = _expected_artifacts_for_node(boards, node.is_node, pio_env)
