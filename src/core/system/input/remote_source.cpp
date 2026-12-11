@@ -8,6 +8,7 @@
 #include <Arduino.h>   // millis()
 
 #include <core/system/combus/combus_access.h>   // combus_set_raw_analog(), combus_set_digital()
+#include <core/system/combus/combus_res.h>      // CbusSide
 #include <core/system/debug/logging/debug.h>
 
 #if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE)
@@ -139,6 +140,7 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  *      a break for kRemoteRestHoldMs, it drives, from this cycle on.  Otherwise the
  *      safe values again, the exempt inputs included: nothing of the source reaches
  *      the machine before it drives.  Nothing to find at rest: it drives at once.
+ *      A wait that lasts logs the inputs that hold it, every kRemoteHeldLogMs.
  *   4. Log the change of state, or of the source alive, once.
  *   5. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
@@ -185,7 +187,8 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 
 		if (!sameSource) {
 			takeBackSafeValues(sources.inputs, bus);
-			sources.watch.atRest = false;
+			sources.watch.atRest    = false;
+			sources.watch.heldLogMs = millis();
 		}
 
 		if (!sameSource && restToCheck) { state = RemoteSourceState::WAITING; }
@@ -204,6 +207,12 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 		if (atRest && !sources.watch.atRest) { sources.watch.restSinceMs = now; }
 
 		sources.watch.atRest = atRest;
+
+			// A long wait: say what holds it, before the safe values hide it
+		if (!atRest && (now - sources.watch.heldLogMs) >= kRemoteHeldLogMs) {
+			sources.watch.heldLogMs = now;
+			remote_sources_log_held(sources, bus);
+		}
 
 		if (atRest && (now - sources.watch.restSinceMs) >= kRemoteRestHoldMs) {
 			state = RemoteSourceState::ONE;
@@ -234,6 +243,41 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 #if defined(HAS_REMOTE)
 	combus_set_digital(bus, DigitalComBusID::INPUTS_SAFE_INIT, inputsAtRest(sources.rest, bus));
 #endif
+}
+
+
+/**
+ * @brief Inputs held. Logs each input of the rest list that is away from its safe value.
+ *
+ * @details An analog input is shown with its distance to rest, in percent of one side:
+ *   a few percent with nobody touching it is a drifting stick, or a deadband too narrow.
+ */
+
+uint8_t remote_sources_log_held( const RemoteSources& sources, const ComBus& bus )
+{
+	const RemoteInputs& rest = sources.rest;
+	uint8_t             held = 0u;
+
+		// Each analog input away from rest
+	for (uint8_t i = 0u; rest.analog.ids && i < rest.analog.count; ++i) {
+		const AnalogComBus& ch = bus.analogBus[static_cast<uint8_t>(rest.analog.ids[i])];
+		if (ch.value == ch.safe) { continue; }
+
+		const int32_t away = (static_cast<int32_t>(ch.value) - ch.safe) * 100 / static_cast<int32_t>(CbusSide);
+		sys_log_warn("[REMOTE_SOURCE]   not at rest: '%s' %+ld %%\n", ch.infoName, static_cast<long>(away));
+		++held;
+	}
+
+		// Each digital input away from rest
+	for (uint8_t i = 0u; rest.digital.ids && i < rest.digital.count; ++i) {
+		const DigitalComBus& ch = bus.digitalBus[static_cast<uint8_t>(rest.digital.ids[i])];
+		if (ch.value == ch.safe) { continue; }
+
+		sys_log_warn("[REMOTE_SOURCE]   not at rest: '%s' held\n", ch.infoName);
+		++held;
+	}
+
+	return held;
 }
 
 // EOF remote_source.cpp

@@ -402,6 +402,27 @@ void test_row8_a_source_back_with_a_command_held_waits( void )
 }
 
 
+void test_the_inputs_that_hold_a_start_are_counted( void )
+{
+	restOnThrottleAndHorn();
+	s_a.alive = true;                     // throttle 50000, horn held
+	cycle();                              // waiting: the bus is back to the safe values
+
+	TEST_ASSERT_EQUAL_UINT8(0u, remote_sources_log_held(s_sources, comBus));
+
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = false;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+	s_a.throttle = 50000u;                // driving: the throttle pushed, then the horn too
+	cycle();
+	TEST_ASSERT_EQUAL_UINT8(1u, remote_sources_log_held(s_sources, comBus));
+
+	s_a.horn = true;
+	cycle();
+	TEST_ASSERT_EQUAL_UINT8(2u, remote_sources_log_held(s_sources, comBus));
+}
+
+
 void test_row9_at_rest_at_the_same_time( void )
 {
 	restOnThrottleAndHorn();
@@ -1256,6 +1277,7 @@ void setup()
 	RUN_TEST(test_row6b_too_many_sources_is_a_loss);
 	RUN_TEST(test_row7_a_lost_link_to_another_node_counts);
 	RUN_TEST(test_row8_a_source_back_with_a_command_held_waits);
+	RUN_TEST(test_the_inputs_that_hold_a_start_are_counted);
 	RUN_TEST(test_row9_at_rest_at_the_same_time);
 	RUN_TEST(test_row10_a_break_in_the_rest_starts_the_hold_again);
 	RUN_TEST(test_row11_an_exempt_input_may_be_held);

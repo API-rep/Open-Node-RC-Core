@@ -94,6 +94,9 @@ inline constexpr uint8_t kRemoteSourceMaxCount = 8u;
 	/// (a corrupted report) is not enough.
 inline constexpr uint32_t kRemoteRestHoldMs = 100u;
 
+	/// A source that keeps waiting says what holds it, this often.
+inline constexpr uint32_t kRemoteHeldLogMs = 2000u;
+
 
 /**
  * @brief How many sources are alive, at the last update.
@@ -117,6 +120,7 @@ struct RemoteSourceWatch {
 	bool              started = false;                     ///< false until the first update: the first state is logged
 	bool              atRest  = false;                     ///< WAITING: its inputs were at rest at the last update
 	uint32_t          restSinceMs = 0u;                    ///< WAITING: since when they are at rest
+	uint32_t          heldLogMs   = 0u;                    ///< WAITING: start of the wait, then last log of what holds it
 };
 
 
@@ -156,5 +160,20 @@ struct RemoteSources {
  */
 
 void remote_sources_update( RemoteSources& sources, ComBus& bus );
+
+
+/**
+ * @brief Log what keeps the inputs from being at rest, one line per input.
+ *
+ * @details To call when a start is refused.  A source that waits logs it by itself,
+ *   every kRemoteHeldLogMs.
+ *
+ * @param sources  The sources of the board: their rest list.
+ * @param bus      ComBus the inputs are read from.
+ *
+ * @return How many inputs are away from their safe value.
+ */
+
+uint8_t remote_sources_log_held( const RemoteSources& sources, const ComBus& bus );
 
 // EOF remote_source.h
