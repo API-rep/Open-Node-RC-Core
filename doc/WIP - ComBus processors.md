@@ -489,3 +489,63 @@ Demande du propriétaire : reprendre **tous** les modules d'un coup, pas au fil 
 - tableau de bord : la position de la rampe s'affiche toujours en brut ;
 - doc : section « Values in a Chain » du README des processors.
 **Preuve** : `test_chains_volvo`, dont la référence a été enregistrée avec l'ancien code, passe à l'identique ; `test_processors` 75 (attentes converties en signé, cas négatifs ajoutés), `test_runlevel` 22, `test_remote_source` 35, `test_remote_link` 3, `test_peer_link` 102. **Reste** : essai sur la Volvo avec la manette (les empreintes des liens changent probablement : reflasher télécommande et machine ensemble).
+
+### 5.7 Le contrat des chaînes : deux niveaux sur le `BASE` (2026-12-11, propriétaire)
+
+- **Les commandes brutes restent dans les entrées** (`*_STICK`, `*_BTN`). **Le `BASE` porte les ordres de mouvement et les grandeurs associées** (un frein peut être un organe réel ou une grandeur virtuelle qui sert à calculer et mutualiser le freinage).
+- **Deux niveaux**, qui produisent les mêmes `BASE` ; un sélecteur choisit à l'exécution (la conduite directe d'aujourd'hui) :
+  - **minimal** (type) : recopie les entrées sur les `BASE`. Les entrées qu'il lit sont la manette minimale du type, que le builder peut déduire et vérifier ;
+  - **simulation** (type, par défaut : rampes, inertie, frein au stick inversé), **réécrite en entier par la machine** (boîte, régulateur…), qui peut alors s'appuyer sur ses modules et leurs channels.
+- La version du type ne lit que les entrées et les `BASE` : vérifiable au build.
+- Proposé (à confirmer à l'écriture) : les sorties reviennent à leur valeur sûre au début de chaque tour, puis les chaînes actives les écrivent ; un channel que personne n'écrit reste sûr.
+- **Sécurité du régulateur, à reprendre dans son module** : aujourd'hui le frein ne le coupe pas (mode `holdSpeed` : il abaisse la vitesse mémorisée), et rien ne remet `CRUISE_ACTIVE` à zéro à l'arrêt, donc il peut repartir au redémarrage (lu dans le code, pas essayé ; invisible en conduite directe). Il doit tomber au frein (`BRAKE_BUS` réunit pédale et stick inversé) et dès que la machine n'est plus en `RUNNING`.
+
+### 5.8 Trois étages de channels et ordre d'exécution (2026-12-11) — affine le §5.7
+
+Proposé par le propriétaire, qui y trouve l'articulation qu'il cherchait :
+
+| Étage | Channels | Contenu |
+|---|---|---|
+| 1. télécommande | `*_STICK`, `*_BTN` | ce que la manette envoie |
+| 2. poste de conduite (les demandes) | à nommer | ce qu'un humain à bord actionnerait : accélérateur, frein, inverseur, volant, leviers, interrupteurs |
+| 3. actionneurs | `*_BUS` | ce que la machine fait : mécanique, son, lumière |
+
+- **Traitement A** (1 → 2) : propre à la télécommande (un stick donne accélérateur, frein et inverseur ; un bouton bascule un interrupteur). Peut lire l'étage 3 du tour précédent (vitesse).
+- **Traitement B** (2 → 3) : la machine, **minimale** (recopie, niveau du §5.7) ou **simulée**.
+- Chaque channel a **un seul auteur** : A n'écrit que l'étage 2, B que l'étage 3.
+- **Ordre** : séquentiel entre étages (A puis B, puis la sécurité en ordre fixe, qui a le dernier mot) ; **aucun ordre garanti entre les chaînes d'un étage**. Règle : **une chaîne doit rester juste et sûre si ce qu'elle lit chez une voisine a un tour de retard** ; sinon c'est un module (il lui faut un ordre) ou une règle de sécurité (elle ne peut pas attendre). Le builder peut lister les lectures entre chaînes d'un même étage.
+- **À affiner** : l'inverseur comme channel de l'étage 2 ; la portée (proposé : étages 2 et 3 = contrat du type, `BASE` ; étage 1 = la carte qui reçoit la télécommande) ; le suffixe de l'étage 2 (`*_CTRL` ?).
+
+**Deux règles du propriétaire, validées (2026-12-11)** — la première remplace le « retard d'un tour entre voisines » ci-dessus :
+1. **Une chaîne ne lit jamais la sortie d'une voisine du même étage.** Elle lit les étages d'avant (ce tour), les étages d'après (tour précédent) et **sa propre sortie** (sa mémoire). Le builder le refuse. Cas à reprendre : le régulateur lit la petite vitesse ; le régler à l'étage d'après (la machine ignore le régulateur en petite vitesse), sinon un module.
+2. **Un module de même nom remplace une chaîne**, à **contrat égal** (au moins les mêmes sorties ; il peut lire davantage et avoir ses propres channels). C'est la réécriture type → machine, étendue.
+
+**Inverseur (tranché)** : channel de l'étage 2 ; le comportement d'aujourd'hui est gardé par les deux niveaux, par la règle 2 :
+
+| Nom | Minimal | Simulation |
+|---|---|---|
+| `traction_input` (A) | chaîne : accélérateur = grandeur du stick, inverseur = son signe (`cb_abs` donne les deux) ; inversion immédiate | module : frein d'abord, l'inverseur bascule 400 ms après l'arrêt |
+| `traction` (B) | chaîne : roues = accélérateur dans le sens de l'inverseur | module : inertie, boîte, frein moteur |
+
+Deux choix indépendants : **quel niveau tourne** (à l'exécution, conduite directe) et **qui le fournit** (le type, ou la machine qui le réécrit, au build).
+
+**Portée (validée par le propriétaire, 2026-12-11)** : étage 1 = `BOARD` (la carte qui reçoit la télécommande, comme aujourd'hui) ; étages 2 et 3 = `BASE`, dans le contrat du type (toutes les cartes du nœud, une remorque par son coupler). Les channels propres à une machine (ceux d'un module) n'y entrent pas. Reste à trancher : les **noms** (suffixe de l'étage 2, liste des channels du dumper).
+
+**Noms validés (2026-12-11)** : étage 2 = suffixe `_CTRL`, étage 3 = `_BUS`.
+
+| Étage 2, poste de conduite | Étage 3, actionneurs | Remplace |
+|---|---|---|
+| `ACCEL_CTRL` | `TRACTION_BUS` | `THROTTLE_BUS` et `ESC_SPEED_BUS` |
+| `DIRECTION_CTRL` (inverseur) | | nouveau |
+| `BRAKE_CTRL` | `BRAKE_BUS` | `BRAKE_BUS` faisait les deux |
+| `STEERING_CTRL` | `STEERING_BUS` | `STEERING_BUS` faisait les deux |
+| `DUMP_CTRL` | `DUMP_BUS` | `DUMP_BUS` faisait les deux |
+| `GEAR_CTRL` (rapport demandé, 0 = automatique) | `GEAR_BUS` (rapport engagé) | `GEAR_CTRL` nouveau (demande du propriétaire) |
+| `SUBGEAR_CTRL` | | `SUBGEAR_BUS` |
+| `CRUISE_CTRL` | | `CRUISE_ACTIVE` |
+| `LIGHTS_CTRL`, `HAZARDS_CTRL`, `INDICATOR_LEFT_CTRL`, `INDICATOR_RIGHT_CTRL` | (le module feux allume les lampes) | `LIGHTS`, `HAZARDS`, `INDICATOR_*` |
+| `HORN_CTRL` | | nouveau |
+| `SIM_ENABLE_CTRL` (sélecteur de niveau) | | `DIRECT_DRIVE` (sens inversé) |
+| | `ENGINE_RPM_BUS` | `ESC_RPM_BUS` |
+
+La clé reste au module clé + runlevel.
