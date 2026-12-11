@@ -54,7 +54,7 @@
 #include "direct_drive_config.h"   // kDirectDriveProcs — toggle
 #include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off
 #include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + failsafe_soft + runlevel
-#include "cruise_input_config.h"   // kCruiseInputProcs — gate(SUBGEAR) + toggle(□)
+#include <combus_chain_cruise_input.h>  // kCruiseInputChain: generated from cruise_input.cbchain
 #include <combus_chain_brake_input.h>   // kBrakeInputChain: generated from brake_input.cbchain (core/config/machines/dumper_truck/chains/)
 
 
@@ -95,12 +95,7 @@ CbChain kInputChains[INPUT_CH_COUNT] = {
     .procCount  = static_cast<uint8_t>(std::size(kRunlevelProcs)),
   },
 
-  { .name       = "cruise_normal",
-    .inCh       = DigitalComBusID::CRUISE_ACTIVE,   // seeds current toggle state into value
-    .outCh      = DigitalComBusID::CRUISE_ACTIVE,
-    .procs      = kCruiseInputProcs,
-    .procCount  = static_cast<uint8_t>(std::size(kCruiseInputProcs)),
-  },
+  kCruiseInputChain,
 
   // INPUT_THROTTLE — passthrough: THROTTLE_STICK (raw bipolar) → THROTTLE_BUS.
   // No procs yet — conditioning (center+abs+scale+dir) added in the next migration step.

@@ -1,0 +1,15 @@
+# cruise_input.cbchain — engages and releases the cruise control
+#
+#   CRUISE_ACTIVE -> subgear_gate -> toggle -> CRUISE_ACTIVE
+#
+#   subgear_gate  held off while a sub-gear is engaged
+#   toggle        a press of the button turns the cruise on, the next one off
+
+chain: cruise_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  CRUISE_ACTIVE
+out: CRUISE_ACTIVE
+steps:
+  - { name: subgear_gate, fn: cb_bypass_fn,     in: SUBGEAR_BUS,       cfg: { forceValue: 0 } }
+  - { name: toggle,       fn: cb_btn_toggle_fn, in: CRUISE_TOGGLE_BTN, cfg: { bound: 1, holdMs: 0, trigger: ON_PRESS } }
