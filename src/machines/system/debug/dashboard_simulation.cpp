@@ -13,6 +13,7 @@
 #include <core/system/combus/processors/base/cb_bypass.h>    // CbBypassCfg
 #include <core/system/combus/processors/modules/gear/gear_struct.h>    // GearProcCfg, GearFsmState
 #include <core/system/combus/combus_res.h>                   // CbusNeutral (RPM computation)
+#include <machines/system/chain_runner.h>                      // chains_active()
 
 #include <Arduino.h>
 #include <stdio.h>
@@ -65,27 +66,36 @@ static const char* dCh(DigitalComBusID id)
 	}
 }
 
-/// @brief Derive the primary input channel from first proc's inCh (analog).
-static AnalogComBusID simChanInCh(const CbChain& ch)
+/// @brief Name of the channel of a chain end, for the table.
+static const char* endName(const std::optional<std::variant<AnalogComBusID, DigitalComBusID>>& ch)
 {
-	if (ch.procCount > 0u && ch.procs != nullptr) {
-		const auto& ich = ch.procs[0].inCh;
-		if (ich.has_value() && std::holds_alternative<AnalogComBusID>(*ich))
-			return std::get<AnalogComBusID>(*ich);
-	}
-	return static_cast<AnalogComBusID>(0u);
+	if (!ch.has_value()) { return "-"; }
+
+	const char* name = std::holds_alternative<AnalogComBusID>(*ch)
+	                 ? s_bus->analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))].infoName
+	                 : s_bus->digitalBus[static_cast<uint8_t>(std::get<DigitalComBusID>(*ch))].infoName;
+
+	return name ? name : "?";
 }
 
-/// @brief Derive the primary output channel from last proc's outCh (analog).
-static AnalogComBusID simChanOutCh(const CbChain& ch)
+
+/// @brief Live value of a chain end: percent of one side for a centred analog, raw for another, ON / off for a digital.
+static void endValue(const std::optional<std::variant<AnalogComBusID, DigitalComBusID>>& ch, char* out, size_t n)
 {
-	if (ch.procCount > 0u && ch.procs != nullptr) {
-		const auto& och = ch.procs[ch.procCount - 1u].outCh;
-		if (och.has_value() && std::holds_alternative<AnalogComBusID>(*och))
-			return std::get<AnalogComBusID>(*och);
+	if (!ch.has_value()) { snprintf(out, n, "-"); return; }
+
+	if (std::holds_alternative<DigitalComBusID>(*ch)) {
+		const bool on = s_bus->digitalBus[static_cast<uint8_t>(std::get<DigitalComBusID>(*ch))].value;
+		snprintf(out, n, "%s", on ? "ON" : "off");
+		return;
 	}
-	return static_cast<AnalogComBusID>(0u);
+
+	const AnalogComBus& a = s_bus->analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))];
+
+	if (a.zeroAtNeutral) { snprintf(out, n, "%+d%%", (int)dashPctBipolar(a.value, s_bus->analogBusMaxVal)); }
+	else                 { snprintf(out, n, "%u", (unsigned)a.value); }
 }
+
 
 /**
  * @brief Render one proc slot as a single dLine().
@@ -173,12 +183,12 @@ static void render_proc_row(uint8_t idx, const CbProc* proc)
 
 
 // =============================================================================
-// 3. MAIN VIEW  (CbChain pipeline table)
+// 3. MAIN VIEW  (the chains that run)
 // =============================================================================
 
 static void render_sim_view()
 {
-	if (!s_bus || !s_mach) return;
+	if (!s_bus) return;
 
 	char upt[12];
 	fmtUptime(upt, sizeof(upt));
@@ -187,102 +197,58 @@ static void render_sim_view()
 	dTop();
 	{
 		char left[72], right[28];
-		int lLen = snprintf(left,  sizeof(left),  "  [ SIMULATION ]  pipeline — %u channel%s",
-		                    (unsigned)s_mach->simChainCount,
-		                    s_mach->simChainCount != 1u ? "s" : "");
-		lLen -= 2;  // '—' (U+2014) = 3 UTF-8 bytes, 1 display char → compensate 2 extra bytes
-		int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
+		const int lLen = snprintf(left, sizeof(left), "  [ CHAINS ]  level: %s  -  %u running",
+		                          chains_sim_level() ? "simulation" : "minimal", (unsigned)chains_active_count());
+		const int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
 		dLine("%s%*s%s", left, (int)DashInnerW - lLen - rLen, "", right);
 	}
 	dMid();
-	dLine("  %-2s  %-12s  %-10s  %-10s  %7s  %7s  %-7s  procs",
-	      "#", "name", "inCh", "outCh", "in %", "out %", "bypass");
+	dLine("  %-2s  %-6s  %-16s  %-20s %8s  %-20s %8s  steps",
+	      "#", "stage", "name", "in", "", "out", "");
 	dMid();
-	for (uint8_t i = 0; i < s_mach->simChainCount; ++i) {
-		const CbChain&  ch     = s_mach->simChain[i];
-		const AnalogComBusID chIn  = simChanInCh(ch);
-		const AnalogComBusID chOut = simChanOutCh(ch);
-		const uint16_t    inVal  = s_bus->analogBus[static_cast<uint8_t>(chIn)].value;
-		const uint16_t    outVal = s_bus->analogBus[static_cast<uint8_t>(chOut)].value;
-		const int16_t     inPct  = dashPctBipolar(inVal,  s_bus->analogBusMaxVal);
-		const int16_t     outPct = dashPctBipolar(outVal, s_bus->analogBusMaxVal);
+	for (uint8_t i = 0u; i < chains_active_count(); ++i) {
+		const CbChain& ch = chains_active(i);
 
-		//  out display: GEAR channel shows raw gear integer instead of %.
-		char outDisp[10];
-		if (chOut == AnalogComBusID::GEAR_BUS) {
-			snprintf(outDisp, sizeof(outDisp), "  G:%u    ", (unsigned)outVal);
-		} else {
-			snprintf(outDisp, sizeof(outDisp), "%+6d%%", (int)outPct);
+		char inVal[12], outVal[12];
+		endValue(ch.inCh,  inVal,  sizeof(inVal));
+		endValue(ch.outCh, outVal, sizeof(outVal));
+
+			// Step names, '+'-separated, truncated
+		char steps[28] = "";
+		for (uint8_t p = 0u; p < ch.procCount && ch.procs != nullptr && p < 4u; ++p) {
+			if (p > 0u) strncat(steps, "+", sizeof(steps) - strlen(steps) - 1u);
+			strncat(steps, ch.procs[p].name ? ch.procs[p].name : "?", sizeof(steps) - strlen(steps) - 1u);
 		}
+		if (ch.procCount == 0u) snprintf(steps, sizeof(steps), "(copy)");
 
-		//  Bypass state: scan for proc named "bypass" with digital inCh HIGH.
-		bool chBypass = false;
-		if (ch.procs != nullptr) {
-			for (uint8_t p = 0; p < ch.procCount; ++p) {
-				if (ch.procs[p].name && strcmp(ch.procs[p].name, "bypass") == 0) {
-					const auto& cond = ch.procs[p].inCh;
-					if (cond.has_value() && std::holds_alternative<DigitalComBusID>(*cond))
-						chBypass = s_bus->digitalBus[static_cast<uint8_t>(std::get<DigitalComBusID>(*cond))].value;
-					break;
-				}
-			}
-		}
-
-		//  Proc names — '+'-separated, up to 4 entries, truncated at 26 chars.
-		char procNames[28] = "";
-		if (ch.procCount == 0u || ch.procs == nullptr) {
-			snprintf(procNames, sizeof(procNames), "(none)");
-		} else {
-			for (uint8_t p = 0u; p < ch.procCount && p < 4u; ++p) {
-				if (p > 0u) strncat(procNames, "+", sizeof(procNames) - strlen(procNames) - 1u);
-				const char* pn = ch.procs[p].name ? ch.procs[p].name : "?";
-				strncat(procNames, pn, sizeof(procNames) - strlen(procNames) - 1u);
-			}
-		}
-
-		dLine("  %2u  %-12s  %-10s  %-10s  %+6d%%  %7s  %-7s  %s",
+		dLine("  %2u  %-6s  %-16.16s  %-20.20s %8s  %-20.20s %8s  %s",
 		      (unsigned)i,
+		      i < chains_active_input_count() ? "input" : "machine",
 		      ch.name ? ch.name : "?",
-		      aCh(chIn), aCh(chOut),
-		      (int)inPct, outDisp,
-		      chBypass ? "BYPASS" : "---",
-		      procNames);
+		      endName(ch.inCh), inVal,
+		      endName(ch.outCh), outVal,
+		      steps);
 	}
 	dBot();
 }
 
 
 // =============================================================================
-// 4. DETAIL VIEW  (one sub-item per CbChain)
+// 4. DETAIL VIEW  (one sub-item per chain)
 // =============================================================================
 
-/// Number of proc rows always rendered per detail sub-view (uniform height).
+/// Number of step rows always rendered per detail sub-view (uniform height).
 static constexpr uint8_t kMaxProcRows = 4u;
 
 static void render_channel_detail(uint8_t idx)
 {
-	if (!s_bus || !s_mach || idx >= s_mach->simChainCount) return;
+	if (!s_bus || idx >= chains_active_count()) return;
 
-	const CbChain& ch     = s_mach->simChain[idx];
-	const AnalogComBusID chIn  = simChanInCh(ch);
-	const AnalogComBusID chOut = simChanOutCh(ch);
-	const uint16_t    inVal  = s_bus->analogBus[static_cast<uint8_t>(chIn)].value;
-	const uint16_t    outVal = s_bus->analogBus[static_cast<uint8_t>(chOut)].value;
-	const int16_t     inPct  = dashPctBipolar(inVal,  s_bus->analogBusMaxVal);
-	const int16_t     outPct = dashPctBipolar(outVal, s_bus->analogBusMaxVal);
+	const CbChain& ch = chains_active(idx);
 
-	//  Bypass state for this channel.
-	bool chBypass = false;
-	if (ch.procs != nullptr) {
-		for (uint8_t p = 0; p < ch.procCount; ++p) {
-			if (ch.procs[p].name && strcmp(ch.procs[p].name, "bypass") == 0) {
-				const auto& cond = ch.procs[p].inCh;
-				if (cond.has_value() && std::holds_alternative<DigitalComBusID>(*cond))
-					chBypass = s_bus->digitalBus[static_cast<uint8_t>(std::get<DigitalComBusID>(*cond))].value;
-				break;
-			}
-		}
-	}
+	char inVal[12], outVal[12];
+	endValue(ch.inCh,  inVal,  sizeof(inVal));
+	endValue(ch.outCh, outVal, sizeof(outVal));
 
 	char upt[12];
 	fmtUptime(upt, sizeof(upt));
@@ -290,27 +256,21 @@ static void render_channel_detail(uint8_t idx)
 	dPre();
 	dTop();
 	{
-		char left[80], right[28];
-		int lLen = snprintf(left,  sizeof(left),  "  [ SIMULATION ]  #%u - %s  (%s \u2192 %s)",
-		                    (unsigned)(idx + 1u),
-		                    ch.name ? ch.name : "?",
-		                    aCh(chIn), aCh(chOut));
-		lLen -= 2;  // '→' (U+2192) = 3 UTF-8 bytes, 1 display char → compensate 2 extra bytes
-		int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
+		char left[96], right[28];
+		const int lLen = snprintf(left, sizeof(left), "  [ CHAINS ]  #%u - %s  (%s stage, %s)",
+		                          (unsigned)(idx + 1u),
+		                          ch.name ? ch.name : "?",
+		                          idx < chains_active_input_count() ? "input" : "machine",
+		                          chains_sim_level() ? "simulation" : "minimal");
+		const int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
 		dLine("%s%*s%s", left, (int)DashInnerW - lLen - rLen, "", right);
 	}
 	dMid();
-	//  Live row.
-	dLine("  in: %5u %+4d%%  |  out: %5u %+4d%%  |  bypass: %-3s   (live)",
-	      (unsigned)inVal, (int)inPct,
-	      (unsigned)outVal, (int)outPct,
-	      chBypass ? "ON " : "OFF");
-	dMidLabel("config");
-	//  Proc rows — always kMaxProcRows lines regardless of proc count (uniform height).
+	dLine("  in:  %-24.24s %8s", endName(ch.inCh),  inVal);
+	dLine("  out: %-24.24s %8s   (live)", endName(ch.outCh), outVal);
+	dMidLabel("steps");
 	for (uint8_t p = 0u; p < kMaxProcRows; ++p) {
-		const CbProc* proc = (ch.procs != nullptr && p < ch.procCount)
-		                      ? &ch.procs[p]
-		                      : nullptr;
+		const CbProc* proc = (ch.procs != nullptr && p < ch.procCount) ? &ch.procs[p] : nullptr;
 		render_proc_row(p, proc);
 	}
 	dBot();
@@ -318,12 +278,12 @@ static void render_channel_detail(uint8_t idx)
 
 static uint8_t sim_detail_count()
 {
-	return s_mach ? s_mach->simChainCount : 0u;
+	return chains_active_count();
 }
 
 static void render_sim_detail()
 {
-	if (!s_bus || !s_mach) return;
+	if (!s_bus) return;
 	render_channel_detail(dashboard_detail_index());
 }
 
@@ -335,7 +295,7 @@ static void render_sim_detail()
 void dashboard_simulation_register(const ComBus* bus, const EnvCfg* mach) {
 	s_bus  = bus;
 	s_mach = mach;
-	dashboard_register_slot('6', "simulation", render_sim_view);
+	dashboard_register_slot('6', "chains", render_sim_view);
 	dashboard_register_detail('6', sim_detail_count, render_sim_detail);
 }
 

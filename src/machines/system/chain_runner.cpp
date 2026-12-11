@@ -60,4 +60,31 @@ void chains_machine_update(ComBus& bus)
 	                  s_sim ? kMachineSimChainCount : kMachineMinimalChainCount, bus);
 }
 
+
+uint8_t chains_active_input_count(void)
+{
+	return s_sim ? kInputSimChainCount : kInputMinimalChainCount;
+}
+
+
+uint8_t chains_active_count(void)
+{
+	return static_cast<uint8_t>(chains_active_input_count()
+	                          + (s_sim ? kMachineSimChainCount : kMachineMinimalChainCount));
+}
+
+
+const CbChain& chains_active(uint8_t i)
+{
+	const uint8_t inputs = chains_active_input_count();
+
+		// The input stage first, then the machine stage
+	if (i < inputs) { return (s_sim ? kInputSimChains : kInputMinimalChains)[i]; }
+
+	return (s_sim ? kMachineSimChains : kMachineMinimalChains)[i - inputs];
+}
+
+
+bool chains_sim_level(void) { return s_sim; }
+
 // EOF chain_runner.cpp

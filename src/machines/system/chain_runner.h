@@ -10,6 +10,7 @@
 #pragma once
 
 #include <core/system/combus/combus_defs.h>  // ComBus
+#include <struct/combus_proc_struct.h>       // CbChain
 
 
 
@@ -36,5 +37,37 @@ void chains_input_update(ComBus& bus);
  */
 
 void chains_machine_update(ComBus& bus);
+
+
+/**
+ * @brief The chains that run now, for the dashboard: the input stage, then the machine stage.
+ *
+ * @return How many chains run, at the level of the last loop.
+ */
+
+uint8_t chains_active_count(void);
+
+
+/**
+ * @brief One of the chains that run now.
+ *
+ * @param i  Index below chains_active_count(), input chains first.
+ */
+
+const CbChain& chains_active(uint8_t i);
+
+
+/**
+ * @brief How many of the active chains belong to the input stage.
+ */
+
+uint8_t chains_active_input_count(void);
+
+
+/**
+ * @brief The level of the last loop: false = minimal, true = simulation.
+ */
+
+bool chains_sim_level(void);
 
 // EOF chain_runner.h
