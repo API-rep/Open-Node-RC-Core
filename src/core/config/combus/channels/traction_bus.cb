@@ -1,0 +1,15 @@
+# traction_bus.cb — the movement of the driving wheels
+#
+# Signed: positive = forward, negative = backward.  Written by the traction chain of
+# the machine, from the accelerator and the direction lever; read by the motors and
+# the reversing lights.
+
+channels:
+
+- id: TRACTION_BUS
+  infoName: "Traction"
+  type: analog
+  value: CbusNeutral
+  zeroAt: neutral
+  scope: BASE
+  theme: core

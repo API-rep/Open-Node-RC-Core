@@ -91,7 +91,7 @@ A layer adds channels; it never replaces a lower one.
 ### BASE (Machine Type)
 
 - **Purpose**: the profile of a machine type (truck, excavator, tractor...): the channels common to all its machines, and to all their boards.
-- **Example**: the commands the machine applies, computed from its inputs: `STEERING_BUS`, `THROTTLE_BUS`, `BRAKE_BUS`.
+- **Example**: the commands the machine applies, computed from its inputs: `STEERING_BUS`, `TRACTION_BUS`, `BRAKE_BUS`.
 - **Characteristics**:
   - each channel written once, as a model of the [catalogue](../../config/combus/channels/README.md), and picked by the machine type in its `.mtype`; identical for all its machines;
   - broadcast from the main board to the other boards of the node;

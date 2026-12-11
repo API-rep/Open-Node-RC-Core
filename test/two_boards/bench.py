@@ -408,19 +408,19 @@ def scenario_c(mb: Board, xb: Board) -> None:
     check_until("C1 contract STABLE and link alive on both", lambda: stable(mb) and stable(xb), 5.0)
 
     # Diffusion of SYSTEM channels
-    mb.a("ESC_RPM_BUS", 3333)
-    check_until("C2 ESC_RPM_BUS main -> extension (produced by the main board only)",
-                lambda: xb.ga("ESC_RPM_BUS") == 3333, 1.0)
+    mb.a("ENGINE_RPM_BUS", 3333)
+    check_until("C2 ENGINE_RPM_BUS main -> extension (produced by the main board only)",
+                lambda: xb.ga("ENGINE_RPM_BUS") == 3333, 1.0)
     xb.d("KEY_ACTIVE", True)
     check_until("C2 KEY_ACTIVE extension -> main (produced by the extension only)", lambda: mb.gd("KEY_ACTIVE"), 1.0)
     mb.a("RUNLEVEL", 2)
     check_until("C2 RUNLEVEL main -> extension (owned by the main board)", lambda: xb.ga("RUNLEVEL") == 2, 1.0)
 
     # Direction filter: what the main board produces is not overwritten
-    xb.a("ESC_RPM_BUS", 5)
+    xb.a("ENGINE_RPM_BUS", 5)
     time.sleep(0.3)
-    check("C3 the extension does not overwrite ESC_RPM_BUS of the main board", mb.ga("ESC_RPM_BUS") == 3333,
-          f"main ESC_RPM_BUS={mb.ga('ESC_RPM_BUS')}")
+    check("C3 the extension does not overwrite ENGINE_RPM_BUS of the main board", mb.ga("ENGINE_RPM_BUS") == 3333,
+          f"main ENGINE_RPM_BUS={mb.ga('ENGINE_RPM_BUS')}")
 
     # Shared fault
     mb.d("FAILSAFE_HARD", False)
@@ -500,7 +500,7 @@ MONKEY = {
     },
     "C": {
         "rx": [{}, {}],
-        "wa": [["ESC_RPM_BUS"], []],
+        "wa": [["ENGINE_RPM_BUS"], []],
         "wd": [["FAILSAFE_HARD"], ["KEY_ACTIVE", "FAILSAFE_HARD"]],
         "fail": ["BOARD_LINK_FAIL", "BOARD_LINK_FAIL"], "hitch": False,
     },
@@ -983,7 +983,7 @@ def monkey(sc: str, a: Board, b: Board, steps: int, seed: int) -> None:
     check_until(f"M{sc} recovery: STABLE and alive on both", lambda: stable(a) and stable(b), 8.0,
                 lambda: f"a ct={a.status()['ct']} st={a.status()['st']}, b ct={b.status()['ct']} st={b.status()['st']}")
     sender, receiver, name = {"A": (a, b, "TEST_BRAKE_BUS"), "B": (b, a, "STEERING_STICK"),
-                              "C": (a, b, "ESC_RPM_BUS")}[sc]
+                              "C": (a, b, "ENGINE_RPM_BUS")}[sc]
     sender.a(name, 4242)
     check_until(f"M{sc} recovery: data flows again ({name})", lambda: receiver.ga(name) == 4242, 1.5)
     for fail, bd in zip(cfg["fail"], boards):

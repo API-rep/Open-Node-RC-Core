@@ -13,7 +13,7 @@
  *   2. `gear_ratio_inv_fn` -- wheel_speed x 1000 / gearRatio[prevGear] = engine_rpm.
  *      Wheel-speed-primary inverse transform: converts wheel_speed to engine RPM.
  *      Placed FIRST in GEAR chain (before gear_fsm_fn).  Gear 0 -> passthrough.
- *      Writes engine_rpm to proc->outValue (committed to outCh = ESC_RPM_BUS).
+ *      Writes engine_rpm to proc->outValue (committed to outCh = ENGINE_RPM_BUS).
  *      Passes engine_rpm downstream in `value` for gear_fsm_fn.
  *      state = GearFsmState* (read-only; shared with gear_fsm_fn).
  *      cfg = GearProcCfg*.
@@ -58,18 +58,18 @@
  *      automatically — no stale rampTimeMs override on the THROTTLE chain.
  *      @todo winter 2026: promote GEAR_SHIFTING to WIRE region.
  *
- *   8. `gear_upshift_rpm_fade_fn` -- smoothly interpolate ESC_RPM_BUS rpmAtShift -> natural RPM.
+ *   8. `gear_upshift_rpm_fade_fn` -- smoothly interpolate ENGINE_RPM_BUS rpmAtShift -> natural RPM.
  *      Placed BETWEEN gear-inv-ratio and gear-fsm in GEAR chain.
  *      Every cycle: stores state->lastRpm = value (ref for rpmAtShift on next upshift).
- *      During damp window: linearly interpolates ESC_RPM_BUS from rpmAtShift to natural
+ *      During damp window: linearly interpolates ENGINE_RPM_BUS from rpmAtShift to natural
  *      engine_rpm over upshiftDampMs; passes `value` through unchanged for gear_fsm_fn.
  *      Outside window: write-through (proc->outValue = value).
- *      outCh = ESC_RPM_BUS,  cfg = GearProcCfg*,  state = GearDampState* (shared with 7).
+ *      outCh = ENGINE_RPM_BUS,  cfg = GearProcCfg*,  state = GearDampState* (shared with 7).
  *
  *   Pipeline pattern for GEAR chain (wheel-speed-primary mode):
  *      gear_ratio_inv_fn  ->  gear_upshift_rpm_fade_fn  ->  [claim cascade]  ->
  *      gear_fsm_fn  ->  gear_dyn_ramp_fn  ->  gear_upshift_damp_fn
- *      (wheel_speed in; engine_rpm -> ESC_RPM_BUS side-effect via fade fn;
+ *      (wheel_speed in; engine_rpm -> ENGINE_RPM_BUS side-effect via fade fn;
  *       gear -> GEAR out; GEAR_SHIFTING digital written by gear_upshift_damp_fn).
  *
  *   Pipeline pattern for TRACTION chain:
@@ -93,7 +93,7 @@ void gear_fsm_fn(CbProc* proc, int32_t& value, bool& claimed);
  * @brief Wheel-speed-primary inverse transform: wheel_speed / gearRatio = engine_rpm.
  *
  * @details Placed FIRST in GEAR chain.  Reads wheel_speed from `value`.
- *   Writes engine_rpm to proc->outValue (committed to outCh = ESC_RPM_BUS).
+ *   Writes engine_rpm to proc->outValue (committed to outCh = ENGINE_RPM_BUS).
  *   Passes engine_rpm downstream in `value` for gear_fsm_fn.
  *   Gear 0 (uninitialised) -> passthrough.
  *   state = GearFsmState* (read-only, shared with gear_fsm_fn).
@@ -158,15 +158,15 @@ void gear_dyn_ramp_fn(CbProc* proc, int32_t& value, bool& claimed);
 void gear_upshift_damp_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
- * @brief Progressive RPM interpolation on ESC_RPM_BUS during upshift damp window.
+ * @brief Progressive RPM interpolation on ENGINE_RPM_BUS during upshift damp window.
  *
  * @details Placed AFTER gear-inv-ratio, BEFORE gear-fsm in GEAR chain.
  *   Every cycle: stores `state->lastRpm = value` (natural engine_rpm from gear-inv-ratio).
- *   During damp window: linearly interpolates ESC_RPM_BUS from `state->rpmAtShift`
+ *   During damp window: linearly interpolates ENGINE_RPM_BUS from `state->rpmAtShift`
  *   (RPM at the upshift moment) to the current natural RPM over `profile->upshiftDampMs`.
  *   Outside window or when upshiftDampMs == 0: pass-through (proc->outValue = value).
  *   Does NOT modify `value` — gear_fsm_fn downstream sees true natural RPM.
- *   outCh = ESC_RPM_BUS,  cfg = GearProcCfg*,  state = GearDampState* (shared with
+ *   outCh = ENGINE_RPM_BUS,  cfg = GearProcCfg*,  state = GearDampState* (shared with
  *   gear_upshift_damp_fn; both procs must reference the same GearDampState instance).
  *
  * @cbproc gear_upshift_rpm_fade_fn  cfg=GearProcCfg  state=GearDampState

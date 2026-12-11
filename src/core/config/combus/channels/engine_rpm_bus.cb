@@ -1,0 +1,13 @@
+# engine_rpm_bus.cb — the engine speed
+#
+# 0 = engine at idle or stopped.  Written by the traction simulation (none for now);
+# read by the sound and the dashboard.
+
+channels:
+
+- id: ENGINE_RPM_BUS
+  infoName: "Engine RPM"
+  type: analog
+  value: 0
+  scope: BASE
+  theme: core

@@ -62,7 +62,7 @@ void cb_rev_brake_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	const auto* cfg    = static_cast<const CbBrakeCfg*>(proc->cfg);
 	auto*       st     = static_cast<CbBrakeState*>(proc->state);
 	const int32_t rampVal  = value;            // post-ramp, signed (vehicle speed proxy)
-	const int32_t stickVal = proc->inValue;    // throttle stick (THROTTLE_BUS), signed
+	const int32_t stickVal = proc->inValue;    // throttle stick (TRACTION_BUS), signed
 
 	// -----------------------------------------------------------------
 	// Step 1 — Compute reverse-brake magnitude.

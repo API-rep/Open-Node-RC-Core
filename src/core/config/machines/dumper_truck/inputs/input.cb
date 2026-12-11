@@ -5,7 +5,7 @@
 #     any INPUT/SIM processor conditions them.  The three other inputs are in
 #     combus/ (KEY_BTN, DIRECT_DRIVE_BTN, CRUISE_TOGGLE_BTN).
 #   - They are the target side of the mapper of a source (ps4_map.cpp)
-#     and the INPUT side of subsequent processors (THROTTLE_BUS, etc.).
+#     and the INPUT side of subsequent processors (TRACTION_BUS, etc.).
 #   - The remote link carries them (kRemoteLink): the remote sends them.
 #
 # Scope: BOARD, requires: [HAS_REMOTE]
@@ -26,7 +26,7 @@
 # Runtime source chain:
 #   command source (remote_source.h: PS4 module, remote of the project...)
 #                → its mapper → these inputs (uint16_t)
-#                → INPUT chains (THROTTLE_BUS, BRAKE_BUS, etc.) or direct consumers
+#                → INPUT chains (TRACTION_BUS, BRAKE_BUS, etc.) or direct consumers
 #                → consumer (sim_brake, INPUT_SUBGEAR, etc.)
 
 channels:

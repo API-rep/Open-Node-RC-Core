@@ -74,7 +74,7 @@ The secondary input (`inCh`, `inValue`) and output (`outCh`, `outValue`) of a st
 
 ### Crossing Between a Centred and an Uncentred Channel
 
-A chain that copies a centred channel to an uncentred one loses the negative half, unless a step adds the neutral. The bypass does it on claim (`offsetOnClaim`): the direct drive of the dumper truck uses it, since `ESC_RPM_BUS`, an engine speed, then carries the raw position of the stick.
+A chain that copies a centred channel to an uncentred one loses the negative half, unless a step adds the neutral. The bypass does it on claim (`offsetOnClaim`).
 
 ---
 

@@ -21,6 +21,7 @@ base:
   # the movements and what goes with them
   - BRAKE_BUS
   - DUMP_BUS
+  - ENGINE_RPM_BUS
   - GEAR_BUS
   - HAZARDS
   - INDICATOR_LEFT
@@ -28,4 +29,4 @@ base:
   - LIGHTS
   - STEERING_BUS
   - SUBGEAR_BUS
-  - THROTTLE_BUS
+  - TRACTION_BUS

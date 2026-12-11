@@ -127,7 +127,7 @@ void test_minimal_the_wheels_get_exactly_what_the_stick_says(void)
 	for (uint16_t stick : positions) {
 		setA(AnalogComBusID::THROTTLE_STICK, stick);
 		loops(1u);
-		TEST_ASSERT_EQUAL_UINT16(stick, getA(AnalogComBusID::ESC_SPEED_BUS));
+		TEST_ASSERT_EQUAL_UINT16(stick, getA(AnalogComBusID::TRACTION_BUS));
 	}
 }
 
@@ -229,7 +229,7 @@ void test_sim_the_traction_is_still_direct(void)
 	pressSimButton();
 	setA(AnalogComBusID::THROTTLE_STICK, kFull);
 	loops(1u);
-	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::ESC_SPEED_BUS));
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::TRACTION_BUS));
 }
 
 

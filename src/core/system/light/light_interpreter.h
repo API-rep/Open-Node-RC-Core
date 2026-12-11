@@ -31,7 +31,7 @@ enum class DigitalComBusID : uint8_t;
  * @details Builds runtimeMask in 2 layers:
  *   - Layer 2 : RunLevel table — mod.runLevelMask[bus.runLevel] written to state.runLevelMask.
  *   - Layer 3 : ComBus channel parsing — all bits derived from bus values:
- *       ESC_SPEED_BUS < centre      → REVERSING (when engineRunning)
+ *       TRACTION_BUS < centre      → REVERSING (when engineRunning)
  *       DigitalComBusID::BRAKING    → BRAKING  (MotionOutput::isBraking)
  *       DigitalComBusID::LOW_BEAM   → LOW_BEAM_ON
  *       DigitalComBusID::HIGH_BEAM  + LOW_BEAM_ON set → HIGH_BEAM

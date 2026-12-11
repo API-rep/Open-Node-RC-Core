@@ -29,7 +29,7 @@ void gear_fsm_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 		gear_fsm_init(state);
 	}
 
-	// --- RPM magnitude from ESC_RPM_BUS + DRIVE_STATE_BUS gate -------------------
+	// --- RPM magnitude from ENGINE_RPM_BUS + DRIVE_STATE_BUS gate -------------------
 	//     inCh = DRIVE_STATE_BUS (analog). Runner pre-reads into inValue.
 	const int8_t ds = DriveStateBus::decode(proc->inValue);
 
@@ -61,12 +61,12 @@ void gear_fsm_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
  * @brief wheel_speed × 1000 / gearRatio[prevGear] = engine_rpm.
  *
  * @details Placed FIRST in the GEAR chain (before FSM) in wheel-speed-primary mode.
- *   Reads `value` = wheel_speed (seeded from ESC_RPM_BUS by the `in` proc).
+ *   Reads `value` = wheel_speed (seeded from ENGINE_RPM_BUS by the `in` proc).
  *   Reads `state->gear` (GearFsmState) from the PREVIOUS tick — 1-cycle latency,
  *   same as gear_dyn_ramp_fn.  Gear 0 (uninitialised) ? passthrough.
  *
  *   Side-effect: writes engine_rpm to `proc->outValue` so the chain runner
- *   commits it to `proc->outCh` (= ESC_RPM_BUS), where the RPM is published.
+ *   commits it to `proc->outCh` (= ENGINE_RPM_BUS), where the RPM is published.
  *
  *   Also passes engine_rpm downstream in `value` for gear_fsm_fn so RPM
  *   thresholds work in engine-RPM domain (unchanged from old model).
@@ -106,7 +106,7 @@ void gear_ratio_inv_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	                           ? uint16_t(0xFFFFu)
 	                           : static_cast<uint16_t>(engineRpm);
 
-	// Commit engine_rpm to outCh (ESC_RPM_BUS) — where the RPM is published.
+	// Commit engine_rpm to outCh (ENGINE_RPM_BUS) — where the RPM is published.
 	proc->outValue = result;
 
 	// Pass engine_rpm downstream so gear_fsm_fn compares against engine-RPM thresholds.
@@ -310,11 +310,11 @@ void gear_upshift_damp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 
 
 // =============================================================================
-// 8. RPM FADE  (upshift interpolation on ESC_RPM_BUS)
+// 8. RPM FADE  (upshift interpolation on ENGINE_RPM_BUS)
 // =============================================================================
 
 /**
- * @brief Smoothly interpolate ESC_RPM_BUS from rpmAtShift to natural engine_rpm
+ * @brief Smoothly interpolate ENGINE_RPM_BUS from rpmAtShift to natural engine_rpm
  *        over the upshift damp window.
  *
  * @details Placed AFTER gear-inv-ratio and BEFORE gear-fsm in the GEAR chain.
@@ -325,19 +325,19 @@ void gear_upshift_damp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
  *   When a damp window is active (`dampActive`):
  *     - Computes elapsed = now - dampStartMs.
  *     - If elapsed < upshiftDampMs: writes linearly interpolated RPM to
- *       proc->outValue ? runner commits to outCh = ESC_RPM_BUS, overriding
+ *       proc->outValue ? runner commits to outCh = ENGINE_RPM_BUS, overriding
  *       gear-inv-ratio's earlier write.  Does NOT modify `value` (gear_fsm_fn
  *       downstream needs the true natural engine_rpm for shift decisions).
  *     - If elapsed >= upshiftDampMs: window has ended — falls through to
  *       pass-through (gear_upshift_damp_fn will clear dampActive this cycle).
  *
  *   Outside any window: pass-through — writes `value` to proc->outValue so
- *   this proc remains the authoritative writer of ESC_RPM_BUS (gear-inv-ratio
+ *   this proc remains the authoritative writer of ENGINE_RPM_BUS (gear-inv-ratio
  *   still runs first but its outValue is superseded).
  *
  *   cfg   = GearProcCfg*   (needs profile->upshiftDampMs).
  *   state = GearDampState* (shared with gear_upshift_damp_fn).
- *   outCh = ESC_RPM_BUS.
+ *   outCh = ENGINE_RPM_BUS.
  */
 void gear_upshift_rpm_fade_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {

@@ -10,7 +10,7 @@
  *   @code
  *     // After cb_sym_ramp_fn + cb_dir_fn:
  *     { .name="b-in",   .inCh=BRAKE_BUS,    .fn=cb_brake_fn,  .state=&gBrakeState          },
- *     { .name="brake",  .inCh=THROTTLE_BUS, .fn=cb_rev_brake_fn, .cfg=&kBrakeCfg,
+ *     { .name="brake",  .inCh=TRACTION_BUS, .fn=cb_rev_brake_fn, .cfg=&kBrakeCfg,
  *                       .outCh=BRAKE_BUS,                         .state=&gBrakeState          },
  *     // ... cb_center_fn, cb_abs_fn, cb_scale_fn ... (no brake-sub needed)
  *   @endcode
@@ -93,7 +93,7 @@ void cb_brake_fn(CbProc* proc, int32_t& value, bool& claimed);
  * @brief Reverse-brake merger — compute and commit BRAKE_BUS.
  *
  * @details Reads `value` (post-ramp bipolar, vehicle speed proxy) and
- *   `proc->inValue` (THROTTLE_BUS, raw stick).  Computes reverse-brake
+ *   `proc->inValue` (TRACTION_BUS, raw stick).  Computes reverse-brake
  *   force proportional to opposing stick deflection, merges with
  *   CbBrakeState::brakeVal (set by cb_brake_fn this same cycle, scaled
  *   by CbBrakeCfg::brakeScalePct), applies post-brake hold timer, clamps to
@@ -103,7 +103,7 @@ void cb_brake_fn(CbProc* proc, int32_t& value, bool& claimed);
  *   Observer: does NOT modify `value` or `claimed`.
  *
  * @param proc   CbProc descriptor — `cfg` = `CbBrakeCfg*`, `state` = `CbBrakeState*`.
- *               `inCh` = THROTTLE_BUS.  `outCh` = BRAKE_BUS.
+ *               `inCh` = TRACTION_BUS.  `outCh` = BRAKE_BUS.
  * @param value   Not modified (post-ramp position, used as vehicle speed proxy).
  * @param claimed Not modified.
  * @param owner   Not used.

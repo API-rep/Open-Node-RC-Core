@@ -1,11 +1,11 @@
 # traction.cbchain — the wheels get the accelerator, in the direction of the lever
 #
-#   ACCEL_CTRL -> direction -> ESC_SPEED_BUS
+#   ACCEL_CTRL -> direction -> TRACTION_BUS
 
 chain: traction
 stage: machine
 requires: [HAS_SIM_PROC]
 in:  ACCEL_CTRL
-out: ESC_SPEED_BUS
+out: TRACTION_BUS
 steps:
   - { name: direction, fn: cb_apply_sign_fn, in: DIRECTION_CTRL }

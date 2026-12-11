@@ -64,7 +64,7 @@ A `BASE` channel is written **once**, in the catalogue `src/core/config/combus/c
 # machines/dumper_truck/dumper_truck.mtype
 base:
   - BRAKE_BUS
-  - THROTTLE_BUS
+  - TRACTION_BUS
 ```
 
 A coupler picks its models in `<name>/<name>.coupler`, with the direction it carries, seen from the socket:

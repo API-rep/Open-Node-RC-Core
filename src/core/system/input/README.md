@@ -9,7 +9,7 @@ A machine can be driven by the remote of the project, by a controller plugged in
 * **The inputs of the machine type** (`*_STICK`, `*_BTN`) are where the commands enter: the commands as the machine receives them, before its processing chains. They are `BOARD` channels, declared by the machine type under `requires: [HAS_REMOTE]`: they only exist on the board that acquires the commands, and never travel between boards.
 * **One source is one module**: the controller, the remote, a receiver. Each module says whether its source is alive, and its **mapper** writes the inputs from what the source gives.
 * **One source alive drives.** When none is alive, or when several are, no source drives: the inputs go back to their safe value (stick at neutral, button released) and the loss is raised (`NODE_LINK_FAIL`). Two sources alive at once never drive the machine: nobody can know which one the driver holds.
-* **The commands are processed where they are acquired.** The chains of the same board turn the inputs into the commands of the machine type (`STEERING_BUS`, `THROTTLE_BUS`...), which the other boards of the node receive.
+* **The commands are processed where they are acquired.** The chains of the same board turn the inputs into the commands of the machine type (`STEERING_BUS`, `TRACTION_BUS`...), which the other boards of the node receive.
 
 ```text
   PS4 controller ─► backend ─► reframer ─► mapper ─┐
