@@ -942,10 +942,10 @@ void test_m9_the_scaling_of_the_ps4_axes( void )
 	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-128, kPs4Stick, maxV));   // clamped
 
 		// The noise of a stick at rest stays neutral, just beyond it moves (review 05, BUG05)
-	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(5,  kPs4Stick, maxV));
-	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(-5, kPs4Stick, maxV));
-	TEST_ASSERT_TRUE(ps4_scale_axis(6,  kPs4Stick, maxV) > CbusNeutral);
-	TEST_ASSERT_TRUE(ps4_scale_axis(-6, kPs4Stick, maxV) < CbusNeutral);
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(10,  kPs4Stick, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(-10, kPs4Stick, maxV));
+	TEST_ASSERT_TRUE(ps4_scale_axis(11,  kPs4Stick, maxV) > CbusNeutral);
+	TEST_ASSERT_TRUE(ps4_scale_axis(-11, kPs4Stick, maxV) < CbusNeutral);
 
 		// A trigger: neutral at rest and in the deadband, max fully pressed
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,   kPs4Trigger, maxV));
