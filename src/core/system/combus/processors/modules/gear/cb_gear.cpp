@@ -151,7 +151,7 @@ void gear_ratio_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 /** @brief Cap RPM magnitude to maxSpeedPct when sub-gear is active. */
 void gear_subgear_cap_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
-	// inCh = SUBGEAR_BUS (0 = inactive, 1..N = sub-gear index).
+	// inCh = SUBGEAR_CTRL (0 = inactive, 1..N = sub-gear index).
 	const uint8_t subIdx = static_cast<uint8_t>(proc->inValue);
 	if (subIdx == 0u) return;  // Normal mode — passthrough.
 

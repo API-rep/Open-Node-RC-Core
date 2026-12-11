@@ -14,19 +14,22 @@ base:
   # the cockpit
   - ACCEL_CTRL
   - BRAKE_CTRL
+  - CRUISE_CTRL
   - DIRECTION_CTRL
   - DUMP_CTRL
+  - GEAR_CTRL
+  - HAZARDS_CTRL
+  - HORN_CTRL
+  - INDICATOR_LEFT_CTRL
+  - INDICATOR_RIGHT_CTRL
+  - LIGHTS_CTRL
   - SIM_ENABLE_CTRL
   - STEERING_CTRL
-  # the movements and what goes with them
+  - SUBGEAR_CTRL
+  # the movements
   - BRAKE_BUS
   - DUMP_BUS
   - ENGINE_RPM_BUS
   - GEAR_BUS
-  - HAZARDS
-  - INDICATOR_LEFT
-  - INDICATOR_RIGHT
-  - LIGHTS
   - STEERING_BUS
-  - SUBGEAR_BUS
   - TRACTION_BUS

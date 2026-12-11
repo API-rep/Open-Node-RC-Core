@@ -23,14 +23,14 @@
  *     - toggle:  val := (val > 0) ? 0 : cfg.bound
  *
  *   Placement: Multiple button procs chain on the same output channel
- *     (e.g., SUBGEAR_BUS or KEY_ACTIVE) — each reads the current value,
+ *     (e.g., SUBGEAR_CTRL or KEY_ACTIVE) — each reads the current value,
  *     modifies it, and passes it to the next proc.
  *
  *   Typical declaration (in combus_input_config.cpp):
  *   @code
  *     { .name  = "subgear_toggle",
  *       .inCh  = { DigitalComBusID::SUBGEAR_SET_BTN },
- *       .outCh = AnalogComBusID::SUBGEAR_BUS,
+ *       .outCh = AnalogComBusID::SUBGEAR_CTRL,
  *       .fn    = cb_btn_toggle_fn,
  *       .cfg   = &kSubGearToggleCfg,
  *       .state = &gSubGearToggleState },

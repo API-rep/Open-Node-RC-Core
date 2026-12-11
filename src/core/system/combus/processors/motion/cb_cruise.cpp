@@ -47,7 +47,7 @@ void cb_cruise_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	CbCruiseState*     state = static_cast<CbCruiseState*>(proc->state);
 
 	// Determine activation.
-	// holdSpeed: active when subgear inCh is nonzero OR state->active (set by cruise_sync from CRUISE_ACTIVE).
+	// holdSpeed: active when subgear inCh is nonzero OR state->active (set by cruise_sync from CRUISE_CTRL).
 	// normal: active from state->active only.
 	const bool isActive = cfg->holdSpeed ? ((proc->inValue != 0u) || state->active) : state->active;
 
@@ -116,7 +116,7 @@ void cb_cruise_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 // 3. HELPER PROCS (passthrough — sync state from ComBus channels)
 // =============================================================================
 
-/** @brief Sync state->active from CRUISE_ACTIVE ComBus channel — see cb_cruise.h. */
+/** @brief Sync state->active from CRUISE_CTRL ComBus channel — see cb_cruise.h. */
 void cb_cruise_sync_fn(CbProc* proc, int32_t& /*value*/, bool& /*claimed*/)
 {
 	CbCruiseState* state = static_cast<CbCruiseState*>(proc->state);

@@ -156,6 +156,18 @@ void test_minimal_the_steering_and_the_dump_follow_at_once(void)
 }
 
 
+void test_the_horn_follows_its_button(void)
+{
+	setD(DigitalComBusID::HORN_BTN, true);
+	loops(1u);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::HORN_CTRL));
+
+	setD(DigitalComBusID::HORN_BTN, false);
+	loops(1u);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::HORN_CTRL));
+}
+
+
 void test_the_brake_goes_from_released_to_full(void)
 {
 	loops(1u);
@@ -257,6 +269,7 @@ void setup()
 	RUN_TEST(test_the_cockpit_keeps_the_amount_and_the_direction_apart);
 	RUN_TEST(test_minimal_the_steering_and_the_dump_follow_at_once);
 	RUN_TEST(test_the_brake_goes_from_released_to_full);
+	RUN_TEST(test_the_horn_follows_its_button);
 
 	RUN_TEST(test_the_button_switches_the_simulation_on_and_off);
 	RUN_TEST(test_sim_the_steering_ram_takes_its_time_and_comes_back_at_once);

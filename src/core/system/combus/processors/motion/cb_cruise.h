@@ -6,13 +6,13 @@
  *
  *   **Normal mode** (`holdSpeed = false`):
  *     Activated via `state->active` — set each cycle by `cb_cruise_sync_fn` from
- *     `CRUISE_ACTIVE` ComBus channel (maintained by the INPUT cruise chain).
+ *     `CRUISE_CTRL` ComBus channel (maintained by the INPUT cruise chain).
  *     Rising edge: latches `heldValue = value`.
  *     Floor hold: if value < held → clamp to held; if value > held → pass through + update held.
  *     Braking (`extBrakeSteps > 0`): deactivates + syncs ramp `currentPos` to heldValue.
  *
  *   **holdSpeed mode** (`holdSpeed = true`):
- *     Activated by `inCh` (SUBGEAR_BUS != 0) **OR** `state->active` (□ button via CRUISE_ACTIVE).
+ *     Activated by `inCh` (SUBGEAR_CTRL != 0) **OR** `state->active` (□ button via CRUISE_CTRL).
  *     Both activation sources share the same holdSpeed (adaptive watermark) behaviour:
  *       rising edge: latches `heldValue = value`.
  *       braking: follows speed downward; holds at braked-to speed (no deactivation).
@@ -25,9 +25,9 @@
  *     `heldValue ← current value`.
  *
  *   **Placement in chain** (SIM throttle):
- *     5.3  `cb_cruise_sync_fn` — CRUISE_ACTIVE → `state->active` (passthrough).
+ *     5.3  `cb_cruise_sync_fn` — CRUISE_CTRL → `state->active` (passthrough).
  *     5.4  `cb_cruise_upd_fn`  — CRUISE_UPDATE_BTN → `state->updateReq` (passthrough).
- *     5.5  `cb_cruise_fn`      — holdSpeed via SUBGEAR_BUS / normal via `state->active`.
+ *     5.5  `cb_cruise_fn`      — holdSpeed via SUBGEAR_CTRL / normal via `state->active`.
  *     Must come after `brake` (extBrakeSteps already set) and before `center`
  *     (value still in bipolar domain — ramp sync is direct).
  *
@@ -87,7 +87,7 @@ struct CbCruiseState {
 /**
  * @brief Sync normal-cruise activation from ComBus — assigned to `CbProc::fn`.
  *
- * @details Passthrough helper: reads `proc->inValue` (expected `inCh = CRUISE_ACTIVE`)
+ * @details Passthrough helper: reads `proc->inValue` (expected `inCh = CRUISE_CTRL`)
  *   and writes it to `state->active`.  Must run in the SIM throttle chain BEFORE
  *   `cb_cruise_fn` so that the cruise proc sees the updated activation flag.
  *

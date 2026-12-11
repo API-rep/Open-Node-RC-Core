@@ -173,6 +173,6 @@ def test_generated_flag_compiles():
 
 
 def test_no_real_channel_uses_it_yet():
-    """The mechanism only: GEAR_BUS / SUBGEAR_BUS follow later (TODO(Simulation chain))."""
+    """The mechanism only: GEAR_BUS / SUBGEAR_CTRL follow later (TODO(Simulation chain))."""
     _, _, parsed = discover_and_parse(project_root=REPO_ROOT)
     assert not any(ch.zero_at_neutral for ch in canonize(parsed).canonical_definitions)

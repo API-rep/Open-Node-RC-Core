@@ -26,8 +26,8 @@
  *
  *   4. `gear_subgear_cap_fn` -- sub-gear speed cap (RPM domain).
  *      Caps magnitude to maxSpeedPct when sub-gear is active.
- *      Passthrough when SUBGEAR_BUS == 0 (normal mode).
- *      inCh = SUBGEAR_BUS (analog): active sub-gear index (0 = inactive).
+ *      Passthrough when SUBGEAR_CTRL == 0 (normal mode).
+ *      inCh = SUBGEAR_CTRL (analog): active sub-gear index (0 = inactive).
  *      cfg = GearProcCfg*, state = nullptr.
  *
  *   5. `gear_dir_fn` -- unsigned RPM magnitude to bipolar ComBus.
@@ -115,8 +115,8 @@ void gear_ratio_fn(CbProc* proc, int32_t& value, bool& claimed);
 /**
  * @brief Sub-gear speed cap — caps magnitude to maxSpeedPct when SUBGEAR active.
  *
- * @details Passthrough when SUBGEAR_BUS == 0.  Operates in RPM domain.
- *   inCh = SUBGEAR_BUS (analog).
+ * @details Passthrough when SUBGEAR_CTRL == 0.  Operates in RPM domain.
+ *   inCh = SUBGEAR_CTRL (analog).
  *
  * @cbproc gear_subgear_cap_fn  cfg=GearProcCfg  stateless
  */

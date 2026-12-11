@@ -1,6 +1,6 @@
 # light.cb — motion-derived light states (SYSTEM)
 #
-# The driver light channels (LIGHTS, INDICATOR_LEFT, INDICATOR_RIGHT, HAZARDS) are BASE models of
+# The driver light channels (LIGHTS_CTRL, INDICATOR_LEFT_CTRL, INDICATOR_RIGHT_CTRL, HAZARDS_CTRL) are BASE models of
 # the catalogue (core/config/combus/channels/light.cb), picked in dumper_truck.mtype.
 #
 # SYSTEM channels (motion-derived light states):

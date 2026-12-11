@@ -1,18 +1,13 @@
-# input.cb — states the input chains of a dumper truck compute from the buttons (SYSTEM)
+# input.cb — the state the input chains of a dumper truck compute from the buttons (SYSTEM)
 #
 # The command source writes the intent (the button, an input of the type,
 # BOARD under HAS_REMOTE); the machine computes the state:
 # - KEY_ACTIVE: engine on / off, toggled from KEY_BTN by the
 #   INPUT_KEY_RUNLEVEL chain.  Read by the runlevel chain (key -> STARTING),
 #   main loop, dashboards.
-# - DIRECT_DRIVE: direct-drive mode (raw passthrough, no simulation), toggled
-#   from DIRECT_DRIVE_BTN.  Read by the throttle, steering, dump, gear and
-#   traction chains, the dashboard.
-# - CRUISE_ACTIVE: cruise control engaged, toggled from CRUISE_TOGGLE_BTN.
-#   Read by the throttle chain (cb_cruise).
 #
 # SYSTEM, uplink on the board that runs the input chains (HAS_INPUT_PROC): the
-# other boards of the node receive them by diffusion.
+# other boards of the node receive it by diffusion.
 
 channels:
 
@@ -24,21 +19,3 @@ channels:
   boardDirection: uplink
   value: low
   requires: [HAS_INPUT_PROC, HAS_IGNIT_KEY]
-
-- id: DIRECT_DRIVE
-  infoName: "Direct-drive mode (1=raw passthrough, 0=normal sim)"
-  type: digital
-  theme: input
-  scope: SYSTEM
-  boardDirection: uplink
-  value: low
-  requires: [HAS_INPUT_PROC]
-
-- id: CRUISE_ACTIVE
-  infoName: "Cruise control active (1=normal cruise on, 0=off)"
-  type: digital
-  theme: input
-  scope: SYSTEM
-  boardDirection: uplink
-  value: low
-  requires: [HAS_INPUT_PROC]

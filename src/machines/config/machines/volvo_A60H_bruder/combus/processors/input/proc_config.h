@@ -7,12 +7,12 @@
  *   block) so that board-specific envCfg.h can reference kInputChains[] directly.
  *
  *   INPUT pipelines (optInCh → procs → outCh):
- *     INPUT_SUBGEAR        : SUBGEAR_BUS      → [toggle(SUBGEAR_SET_BTN),
+ *     INPUT_SUBGEAR        : SUBGEAR_CTRL      → [toggle(SUBGEAR_SET_BTN),
  *                                                inc(GEAR_UP_BTN),
- *                                                dec(GEAR_DOWN_BTN)] → SUBGEAR_BUS
+ *                                                dec(GEAR_DOWN_BTN)] → SUBGEAR_CTRL
  *     INPUT_DIRECT_DRIVE   : DIRECT_DRIVE_BTN → [toggle] → DIRECT_DRIVE
  *     INPUT_KEY_RUNLEVEL   : KEY_BTN          → [key_runlevel] → KEY_ACTIVE
- *     INPUT_CRUISE_NORMAL  : CRUISE_ACTIVE    → [gate(SUBGEAR), toggle(□)] → CRUISE_ACTIVE
+ *     INPUT_CRUISE_NORMAL  : CRUISE_CTRL    → [gate(SUBGEAR), toggle(□)] → CRUISE_CTRL
  *
  *   Each proc reads a digital button, modifies the channel value, and passes
  *   it to the next proc.  Final runner commits to the same output channel.

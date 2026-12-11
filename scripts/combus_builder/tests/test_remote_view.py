@@ -79,7 +79,7 @@ def test_row2_the_base_of_the_type_is_not_mirrored(direction):
 
 def test_row1_the_system_and_board_channels_of_the_type_stay_in_the_machine(dumper):
     ids = {c.id for c in remote_channels(dumper, "dumper_truck")}
-    assert not ids & {"BRAKE_BUS", "TRACTION_BUS", "LIGHTS"}                # BASE of the type: no mirror
+    assert not ids & {"BRAKE_BUS", "TRACTION_BUS", "LIGHTS_CTRL"}                # BASE of the type: no mirror
     assert {"THROTTLE_STICK", "KEY_BTN"} <= ids                             # the inputs of the type
     assert not ids & {"KEY_ACTIVE", "ENGINE_RPM_BUS"}                          # SYSTEM of the type
     assert "RUNLEVEL" in ids                                                # the core stays

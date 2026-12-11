@@ -525,7 +525,7 @@ static void test_rx_base_link_refuses_system_channels(void) {
 //   - BRAKE_BUS (BASE analog, id=0): present in all 3 views.
 //   - RUNLEVEL (SYSTEM analog): present in combus + combus_system, absent
 //     from combus_base (BASE-only view).
-//   - LIGHTS (BASE digital): present in all 3 views.
+//   - LIGHTS_CTRL (BASE digital): present in all 3 views.
 //   - BRAKING (SYSTEM digital): present in combus + combus_system, absent
 //     from combus_base.
 //   The inputs of the type (*_STICK, *_BTN) are BOARD under HAS_REMOTE: not
@@ -575,9 +575,9 @@ static void test_same_memory_object_analog_system_only(void) {
 
 /** Digital: a BASE channel must be the same object in all 3 views. */
 static void test_same_memory_object_digital_base(void) {
-    DigitalComBus& via_full   = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::LIGHTS)];
-    DigitalComBus& via_base = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS)];
-    DigitalComBus& via_system  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS)];
+    DigitalComBus& via_full   = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::LIGHTS_CTRL)];
+    DigitalComBus& via_base = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS_CTRL)];
+    DigitalComBus& via_system  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS_CTRL)];
 
     TEST_ASSERT_EQUAL_PTR(&via_full, &via_base);
     TEST_ASSERT_EQUAL_PTR(&via_full, &via_system);
@@ -623,14 +623,14 @@ static void test_id_prefix_alignment_analog(void) {
 /** Prefix alignment: digital counterpart. */
 static void test_id_prefix_alignment_digital(void) {
     // BASE channels.
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS),
-                            static_cast<uint8_t>(DigitalComBusBaseID::HAZARDS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS),
-                            static_cast<uint8_t>(DigitalComBusSystemID::HAZARDS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS),
-                            static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS),
-                            static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS_CTRL),
+                            static_cast<uint8_t>(DigitalComBusBaseID::HAZARDS_CTRL));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS_CTRL),
+                            static_cast<uint8_t>(DigitalComBusSystemID::HAZARDS_CTRL));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS_CTRL),
+                            static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS_CTRL));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS_CTRL),
+                            static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS_CTRL));
 
     // SYSTEM-only channels.
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::BRAKING),

@@ -1,0 +1,8 @@
+# horn_input.cbchain — the button is the horn
+
+chain: horn_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  HORN_BTN
+out: HORN_CTRL
+steps: []

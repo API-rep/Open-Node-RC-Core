@@ -58,3 +58,35 @@ channels:
   scope: BASE
   theme: core
   value: low
+
+# Gear asked for: 1..N, 0 = automatic.
+- id: GEAR_CTRL
+  infoName: "Gear asked for"
+  type: analog
+  scope: BASE
+  theme: core
+  value: 0
+
+# Sub-gear: 0 = none, 1..N = the index of the sub-gear.
+- id: SUBGEAR_CTRL
+  infoName: "Sub-gear"
+  type: analog
+  scope: BASE
+  theme: core
+  value: 0
+
+# Cruise control asked for.
+- id: CRUISE_CTRL
+  infoName: "Cruise control"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low
+
+# Horn: held while the button is.
+- id: HORN_CTRL
+  infoName: "Horn"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low

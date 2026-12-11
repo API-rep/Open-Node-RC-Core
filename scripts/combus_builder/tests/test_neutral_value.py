@@ -32,7 +32,7 @@ TYPES = sorted(p.name for p in (SRC / "core" / "config" / "machines").iterdir()
                if p.is_dir() and p.name != "common")
 
   # The living list: real analog channels whose chain is not safe at neutral yet.
-NOT_YET_NEUTRAL = {"BRAKE_BUS", "GEAR_BUS", "SUBGEAR_BUS", "ENGINE_RPM_BUS", "RUNLEVEL"}
+NOT_YET_NEUTRAL = {"BRAKE_BUS", "GEAR_BUS", "GEAR_CTRL", "SUBGEAR_CTRL", "ENGINE_RPM_BUS", "RUNLEVEL"}
 
 
 @pytest.fixture(autouse=True)

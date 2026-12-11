@@ -41,9 +41,9 @@ void light_interp_update(const ComBus& bus, const LightModuleCfg& mod, LightStat
     // --- 1. Capture ComBus inputs into local bools (readability, no repeated indexing)
   const bool highBeam       = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HIGH_BEAM)].value;
   const bool flasher        = false;  // TBD: no dedicated FLASHER channel yet
-  const bool indicatorLeft  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT)].value;
-  const bool indicatorRight = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT)].value;
-  const bool hazard         = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HAZARDS)].value;
+  const bool indicatorLeft  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT_CTRL)].value;
+  const bool indicatorRight = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT_CTRL)].value;
+  const bool hazard         = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HAZARDS_CTRL)].value;
   const bool roofLight      = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::ROOF_LIGHT)].value;
   // RL3: runLevel is now a plain analog channel — read from analogBus[RUNLEVEL].
   const bool engineRunning  = ((RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value == RunLevel::RUNNING || (RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value == RunLevel::TURNING_OFF);

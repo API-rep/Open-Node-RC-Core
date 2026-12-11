@@ -7,7 +7,7 @@ Rules validated by the owner (2026-10-25):
     safe (a brake pedal at mid-travel brakes): without `value:`, the build
     breaks, for BASE, SYSTEM and BOARD channels alike;
   - safe values chosen: BRAKE_BUS 0 (a pedal without action does not brake),
-    HAZARDS low, sticks CbusNeutral, buttons and states low.
+    HAZARDS_CTRL low, sticks CbusNeutral, buttons and states low.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def test_every_channel_of_the_project_has_a_value(machine_type):
 
 @pytest.mark.parametrize("cid,value", [
     ("BRAKE_BUS", 0),
-    ("HAZARDS", "low"),
+    ("HAZARDS_CTRL", "low"),
     ("THROTTLE_STICK", "CbusNeutral"),
     ("KEY_ACTIVE", "low"),
 ])

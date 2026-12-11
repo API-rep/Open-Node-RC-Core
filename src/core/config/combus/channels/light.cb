@@ -1,35 +1,35 @@
-# light.cb — driver light channels of the machines (BASE models)
+# light.cb — the light controls of the cockpit (BASE models)
 #
-# - LIGHTS: main lights toggle (head + tail).
-# - INDICATOR_LEFT / INDICATOR_RIGHT: turn signals.
-# - HAZARDS: hazard flashers (both indicators at once).
+# - LIGHTS_CTRL: main lights toggle (head + tail).
+# - INDICATOR_LEFT_CTRL / INDICATOR_RIGHT_CTRL: turn signals.
+# - HAZARDS_CTRL: hazard flashers (both indicators at once).
 #
 # Written by the input chain of the machine, read by the light module.
 
 channels:
 
-- id: LIGHTS
+- id: LIGHTS_CTRL
   infoName: "Main lights toggle"
   type: digital
   theme: light
   scope: BASE
   value: low
 
-- id: INDICATOR_LEFT
+- id: INDICATOR_LEFT_CTRL
   infoName: "Left turn indicator"
   type: digital
   theme: light
   scope: BASE
   value: low
 
-- id: INDICATOR_RIGHT
+- id: INDICATOR_RIGHT_CTRL
   infoName: "Right turn indicator"
   type: digital
   theme: light
   scope: BASE
   value: low
 
-- id: HAZARDS
+- id: HAZARDS_CTRL
   infoName: "Hazard flashers"
   type: digital
   theme: light

@@ -35,8 +35,8 @@ enum class DigitalComBusID : uint8_t;
  *       DigitalComBusID::BRAKING    → BRAKING  (MotionOutput::isBraking)
  *       DigitalComBusID::LOW_BEAM   → LOW_BEAM_ON
  *       DigitalComBusID::HIGH_BEAM  + LOW_BEAM_ON set → HIGH_BEAM
- *       DigitalComBusID::INDICATOR_LEFT / HAZARDS / batteryLow → IND_L / IND_R
- *       DigitalComBusID::INDICATOR_RIGHT / HAZARDS / batteryLow → IND_R
+ *       DigitalComBusID::INDICATOR_LEFT_CTRL / HAZARDS_CTRL / batteryLow → IND_L / IND_R
+ *       DigitalComBusID::INDICATOR_RIGHT_CTRL / HAZARDS_CTRL / batteryLow → IND_R
  *       DigitalComBusID::ROOF_LIGHT → ROOF
  *       (flasher: TBD — no dedicated channel yet)
  *

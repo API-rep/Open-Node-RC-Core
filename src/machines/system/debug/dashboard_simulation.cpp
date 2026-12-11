@@ -42,7 +42,7 @@ static const char* aCh(AnalogComBusID id)
 		case AnalogComBusID::GEAR_BUS:             return "GEAR";
 		case AnalogComBusID::DRIVE_STATE_BUS:      return "DRV_ST";
 		case AnalogComBusID::BRAKE_BUS:            return "BRAKE";
-		case AnalogComBusID::SUBGEAR_BUS:          return "SUBGEAR";
+		case AnalogComBusID::SUBGEAR_CTRL:          return "SUBGEAR";
 		case AnalogComBusID::THROTTLE_STICK:       return "THR_STK";
 		default:                                    return "?";
 	}
@@ -53,11 +53,10 @@ static const char* dCh(DigitalComBusID id)
 {
 	switch (id) {
 		case DigitalComBusID::HORN_BTN:      return "HORN_BTN";
-		case DigitalComBusID::LIGHTS:        return "LIGHTS";
+		case DigitalComBusID::LIGHTS_CTRL:   return "LIGHTS";
 		case DigitalComBusID::KEY_BTN:       return "KEY_BTN";
 		case DigitalComBusID::VBAT_FAIL:  return "FS_VBAT";
 		case DigitalComBusID::BRAKING:       return "BRAKING";
-		case DigitalComBusID::DIRECT_DRIVE:     return "DIR_DRV";
 		case DigitalComBusID::DIRECT_DRIVE_BTN: return "DIR_BTN";
 		case DigitalComBusID::SUBGEAR_SET_BTN: return "SG_SET";
 		case DigitalComBusID::GEAR_UP_BTN:     return "GR_UP";

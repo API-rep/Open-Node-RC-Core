@@ -7,7 +7,7 @@ Rules validated by the owner:
   - the command source writes the intent (the button), the machine computes
     the state: the inputs (*_STICK, *_BTN) are BOARD under HAS_REMOTE, on the
     board that acquires the commands only (model B, 2026-11-24);
-    KEY_ACTIVE, DIRECT_DRIVE, CRUISE_ACTIVE are SYSTEM uplink;
+    KEY_ACTIVE is SYSTEM uplink;
   - the values computed by the processor chains are SYSTEM uplink:
     DRIVE_STATE_BUS;
   - GEAR_SHIFTING is removed (no reader);
@@ -66,14 +66,14 @@ def test_the_inputs_are_all_the_stick_and_btn_channels(channels):
     assert left == []
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DIRECT_DRIVE", "CRUISE_ACTIVE",
-                                 "DRIVE_STATE_BUS"])
+@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DRIVE_STATE_BUS"])
 def test_computed_states_are_system_uplink(channels, cid):
     assert (channels[cid].scope, _dir(channels[cid])) == ("SYSTEM", "uplink")
 
 
-@pytest.mark.parametrize("cid", ["TRACTION_BUS", "ENGINE_RPM_BUS"])
-def test_the_movements_are_in_the_base_of_the_type(channels, cid):
+@pytest.mark.parametrize("cid", ["TRACTION_BUS", "ENGINE_RPM_BUS", "GEAR_CTRL", "SUBGEAR_CTRL", "CRUISE_CTRL",
+                                 "HORN_CTRL", "LIGHTS_CTRL", "HAZARDS_CTRL", "INDICATOR_LEFT_CTRL", "INDICATOR_RIGHT_CTRL"])
+def test_the_controls_and_movements_are_in_the_base_of_the_type(channels, cid):
     assert channels[cid].scope == "BASE"
 
 
@@ -81,8 +81,7 @@ def test_gear_shifting_is_removed(channels):
     assert "GEAR_SHIFTING" not in channels
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DIRECT_DRIVE", "CRUISE_ACTIVE",
-                                 "DRIVE_STATE_BUS"])
+@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DRIVE_STATE_BUS"])
 def test_computed_states_live_in_the_type_profile(channels, cid):
     parts = channels[cid].source_path.parts
     assert ("core", "config", "machines", "dumper_truck", "processors") == \
@@ -96,8 +95,6 @@ def test_generic_core_holds_no_dumper_channel():
 
 @pytest.mark.parametrize("cid,requires,theme", [
     ("KEY_ACTIVE", {"HAS_INPUT_PROC", "HAS_IGNIT_KEY"}, "input"),
-    ("DIRECT_DRIVE", {"HAS_INPUT_PROC"}, "input"),
-    ("CRUISE_ACTIVE", {"HAS_INPUT_PROC"}, "input"),
     ("DRIVE_STATE_BUS", {"HAS_SIM_PROC"}, "sim"),
 ])
 def test_computed_states_are_produced_by_their_processing_board(channels, cid, requires, theme):
