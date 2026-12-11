@@ -11,6 +11,7 @@
 #include <core/system/output/output_manager.h>
 #include <core/system/combus/combus_access.h>
 #include <core/system/combus/processors/proc_chain.h>
+#include <machines/system/chain_runner.h>          // chains_input_update(), chains_machine_update()
 #include <core/system/vbat/vbat_sense.h>
 
 #include <machines/system/sys_manager.h>
@@ -53,8 +54,9 @@ void loop() {
 // 2. INPUT CHAIN (always — before RunLevel FSM)
 // =============================================================================
 
-  proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // btn → KEY_ACTIVE + counters (subgear, direct-drive)
-  proc_chain_update(machine.simChain,   machine.simChainCount,   comBus);  // physics (gear, ramp, bypass, …) — runs unconditionally so inertia converges to neutral during IDLE
+  chains_input_update(comBus);                                             // stage 1: remote -> cockpit
+  proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // the key and the run level
+  chains_machine_update(comBus);                                           // stage 2: cockpit -> actuators, also in IDLE
 
 // =============================================================================
 // 3. RUNLEVEL STATE MACHINE

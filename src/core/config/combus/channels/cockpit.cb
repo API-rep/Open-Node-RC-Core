@@ -1,0 +1,60 @@
+# cockpit.cb — the controls of the cockpit: what a person on board would act on
+#
+# Written by the input chains, from what the remote sends (*_STICK, *_BTN); read by the
+# chains of the machine, which turn them into the movements (*_BUS).  A machine with
+# real controls on board writes them directly.
+
+channels:
+
+# Accelerator: 0 = released, +CbusSide = floored.  Never negative: the direction is apart.
+- id: ACCEL_CTRL
+  infoName: "Accelerator"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+# Direction lever: +1 forward, 0 neutral, -1 backward.
+- id: DIRECTION_CTRL
+  infoName: "Direction lever"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+# Brake pedal: 0 = released, +CbusSide = fully pressed.
+- id: BRAKE_CTRL
+  infoName: "Brake pedal control"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+# Steering wheel: signed, 0 = straight.
+- id: STEERING_CTRL
+  infoName: "Steering wheel"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+# Dump lever: signed, 0 = held.
+- id: DUMP_CTRL
+  infoName: "Dump lever"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral
+
+# The level that drives: false = minimal (the controls move the machine directly), true = simulation.
+- id: SIM_ENABLE_CTRL
+  infoName: "Simulation switch"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low

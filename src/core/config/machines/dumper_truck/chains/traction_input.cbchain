@@ -1,0 +1,15 @@
+# traction_input.cbchain — one stick gives two controls of the cockpit
+#
+#                    backwards     released    forwards
+#   THROTTLE_STICK   -CbusSide     0           +CbusSide
+#   DIRECTION_CTRL   -1            0           +1
+#   ACCEL_CTRL       +CbusSide     0           +CbusSide
+
+chain: traction_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  THROTTLE_STICK
+out: ACCEL_CTRL
+steps:
+  - { name: direction, fn: cb_sign_fn, out: DIRECTION_CTRL }
+  - { name: amount,    fn: cb_abs_fn }

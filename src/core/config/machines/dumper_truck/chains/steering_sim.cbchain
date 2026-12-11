@@ -1,0 +1,12 @@
+# steering_sim.cbchain — the steering ram takes its time
+#
+#   ramp  5 % of one side every 20 ms away from straight; back to straight at once
+
+chain: steering
+stage: machine
+level: sim
+requires: [HAS_SIM_PROC]
+in:  STEERING_CTRL
+out: STEERING_BUS
+steps:
+  - { name: ramp, fn: cb_sym_ramp_fn, cfg: { rampTimeMs: 20, accelSteps: 1638, brakeSteps: CbusNeutral, neutralBand: 0 } }

@@ -1,0 +1,11 @@
+# brake.cbchain — the brake of the machine follows the pedal
+#
+#   scale  one side [0..CbusSide] over the range of BRAKE_BUS [0..CbusMaxVal]
+
+chain: brake
+stage: machine
+requires: [HAS_SIM_PROC]
+in:  BRAKE_CTRL
+out: BRAKE_BUS
+steps:
+  - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }

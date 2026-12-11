@@ -1,0 +1,9 @@
+# sim_switch.cbchain — a press of the button switches the simulation on, the next one off
+
+chain: sim_switch
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  SIM_ENABLE_CTRL
+out: SIM_ENABLE_CTRL
+steps:
+  - { name: toggle, fn: cb_btn_toggle_fn, in: DIRECT_DRIVE_BTN, cfg: { bound: 1, holdMs: 0, trigger: ON_PRESS } }

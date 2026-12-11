@@ -32,6 +32,7 @@
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_scale.h>
+#include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/modules/gear/cb_gear.h>
 #include <core/system/combus/processors/modules/gear/gear_fsm.h>
 #include <core/system/combus/processors/motion/cb_brake.h>
@@ -1197,6 +1198,26 @@ void test_the_magnitude_processors_take_a_negative_value_as_zero(void)
 }
 
 
+void test_sign_gives_the_direction_on_its_side_output(void)
+{
+	CbProc p { .fn = cb_sign_fn };
+
+	expect(call(p, 0u, 0, 12000),  12000,  false, 1);    // the value passes through
+	expect(call(p, 0u, 0, 0),      0,      false, 0);
+	expect(call(p, 0u, 0, -32767), -32767, false, -1);
+}
+
+
+void test_apply_sign_gives_the_magnitude_the_direction_of_its_input(void)
+{
+	CbProc p { .fn = cb_apply_sign_fn };
+
+	expect(call(p, 0u, 1,  32768), 32768,  false, 0);    // forward
+	expect(call(p, 0u, -1, 32767), -32767, false, 0);    // backward
+	expect(call(p, 0u, 0,  12000), 0,      false, 0);    // neutral: nothing moves
+}
+
+
 // =============================================================================
 // 11. RUNNER
 // =============================================================================
@@ -1289,6 +1310,8 @@ void setup()
 
 	RUN_TEST(test_bypass_crosses_between_a_centred_and_an_uncentred_channel);
 	RUN_TEST(test_the_magnitude_processors_take_a_negative_value_as_zero);
+	RUN_TEST(test_sign_gives_the_direction_on_its_side_output);
+	RUN_TEST(test_apply_sign_gives_the_magnitude_the_direction_of_its_input);
 
 	UNITY_END();
 }

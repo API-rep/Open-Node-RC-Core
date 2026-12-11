@@ -1,58 +1,39 @@
 /******************************************************************************
  * @file  test_chains_volvo.cpp
- * @brief The real chains of the Volvo, from the bus to the bus, on a driving scenario.
+ * @brief The chains of the dumper truck, from the remote to the actuators.
  *
- * @details The net of the move of the pipeline to signed values (WIP ComBus processors,
- *   section 5.6).  The input chains then the simulation chains run as in the main loop,
- *   on a hand-made clock (20 ms per pass), while a scripted driver moves the inputs:
- *   drive, brake, reverse while rolling, steering, dump, sub-gears, cruise, direct
- *   drive.  Every 10 passes, the outputs on the bus are compared with what the code
- *   gave when the net was made (golden.h).  The raw content of the bus must not change
- *   when the processors change what they see.
- *
- *   To make golden.h again: build with `-D E2E_RECORD` and read the `E2E,` lines.
+ * @details The real chains generated from the `.cbchain` files run through the
+ *   real runner of the machine (chain_runner.cpp), stage by stage, on a hand-made
+ *   clock (20 ms per loop).  The tests write what the remote sends and read what
+ *   the actuators get:
+ *   - minimal level: the controls move the machine directly;
+ *   - simulation level: the steering and dump rams take their time;
+ *   - the switch between the two.
  *
  *   No jumper needed.  Run: pio test -e test_chains_volvo
  *****************************************************************************/
 
 #include <Arduino.h>
 #include <unity.h>
-#include <iterator>   // std::size
 
 #include <combus.h>
 #include <core/system/combus/combus_res.h>
 #include <core/system/combus/processors/cb_time.h>
-#include <core/system/combus/processors/proc_chain.h>
-#include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/proc_config.h>
-#include <machines/config/machines/volvo_A60H_bruder/combus/processors/sim/proc_config.h>
+#include <machines/system/chain_runner.h>
 
-#if !defined(E2E_RECORD)
-#include "golden.h"
-#endif
 
 
 // =============================================================================
 // 1. FIXTURE
 // =============================================================================
 
-	/// The outputs watched, in the order of the columns of golden.h.
-static const AnalogComBusID kOutputs[] = {
-	AnalogComBusID::THROTTLE_BUS,    AnalogComBusID::ESC_RPM_BUS,  AnalogComBusID::ESC_SPEED_BUS,
-	AnalogComBusID::STEERING_BUS,    AnalogComBusID::DUMP_BUS,     AnalogComBusID::BRAKE_BUS,
-	AnalogComBusID::GEAR_BUS,        AnalogComBusID::SUBGEAR_BUS,  AnalogComBusID::DRIVE_STATE_BUS,
-};
+static constexpr uint16_t kRest    = CbusNeutral;
+static constexpr uint16_t kFull    = CbusMaxVal;
+static constexpr uint16_t kBack    = 0u;
+static constexpr uint16_t kHalfFwd = CbusNeutral + CbusSide / 2u;
+static constexpr uint16_t kHalfRev = CbusNeutral - CbusSide / 2u;
 
-static const char* const kOutputNames[] = {
-	"THROTTLE_BUS", "ESC_RPM_BUS", "ESC_SPEED_BUS", "STEERING_BUS", "DUMP_BUS",
-	"BRAKE_BUS", "GEAR_BUS", "SUBGEAR_BUS", "DRIVE_STATE_BUS",
-};
-
-static constexpr uint32_t kPassMs      = 20u;
-static constexpr uint32_t kSampleEvery = 10u;
-
-static uint32_t s_now    = 1000u;
-static uint32_t s_pass   = 0u;
-static uint32_t s_sample = 0u;
+static uint32_t s_now = 1000u;
 
 
 static uint32_t fakeNow(void)
@@ -67,210 +48,64 @@ static void setA(AnalogComBusID id, uint16_t v)
 }
 
 
+static uint16_t getA(AnalogComBusID id)
+{
+	return comBus.analogBus[static_cast<uint8_t>(id)].value;
+}
+
+
 static void setD(DigitalComBusID id, bool v)
 {
 	comBus.digitalBus[static_cast<uint8_t>(id)].value = v;
 }
 
 
-/** @brief Compare (or record) the outputs of this pass. */
-
-static void sample(void)
+static bool getD(DigitalComBusID id)
 {
-#if defined(E2E_RECORD)
-	Serial.print("E2E");
-
-		// One value per watched output
-	for (AnalogComBusID id : kOutputs) {
-		Serial.print(',');
-		Serial.print(comBus.analogBus[static_cast<uint8_t>(id)].value);
-	}
-	Serial.println();
-#else
-	TEST_ASSERT_TRUE_MESSAGE(s_sample < std::size(kGolden), "more samples than recorded");
-
-		// Each watched output against what was recorded, to one unit
-	for (size_t i = 0; i < std::size(kOutputs); ++i) {
-		char msg[64];
-		snprintf(msg, sizeof(msg), "sample %u (pass %u) %s", (unsigned)s_sample, (unsigned)s_pass, kOutputNames[i]);
-		TEST_ASSERT_UINT16_WITHIN_MESSAGE(1u, kGolden[s_sample][i],
-		                                  comBus.analogBus[static_cast<uint8_t>(kOutputs[i])].value, msg);
-	}
-#endif
-	++s_sample;
+	return comBus.digitalBus[static_cast<uint8_t>(id)].value;
 }
 
 
-/** @brief Run `passes` passes of the loop: input chains, then simulation chains. */
+/** @brief `n` loops: the input stage, then the machine stage. */
 
-static void run(uint32_t passes)
+static void loops(uint32_t n)
 {
-	for (uint32_t i = 0; i < passes; ++i) {
-		s_now += kPassMs;
-		proc_chain_update(kInputChains, INPUT_CH_COUNT, comBus);
-		proc_chain_update(kSimChannels, SIM_CH_COUNT, comBus);
-
-			// Sample now and then
-		if (++s_pass % kSampleEvery == 0u) {
-			sample();
-		}
+	for (uint32_t i = 0u; i < n; ++i) {
+		s_now += 20u;
+		chains_input_update(comBus);
+		chains_machine_update(comBus);
 	}
 }
 
 
-/** @brief A short press of a button: down for 5 passes, then up for 5. */
+/** @brief A short press of the simulation button. */
 
-static void press(DigitalComBusID id)
+static void pressSimButton(void)
 {
-	setD(id, true);
-	run(5u);
-	setD(id, false);
-	run(5u);
+	setD(DigitalComBusID::DIRECT_DRIVE_BTN, true);
+	loops(3u);
+	setD(DigitalComBusID::DIRECT_DRIVE_BTN, false);
+	loops(3u);
 }
 
-
-// =============================================================================
-// 2. SCENARIO
-// =============================================================================
-
-static constexpr uint16_t kRest    = CbusNeutral;
-static constexpr uint16_t kFull    = CbusMaxVal;                       // stick fully forward
-static constexpr uint16_t kBack    = 0u;                               // stick fully back
-static constexpr uint16_t kHalfFwd = CbusNeutral + CbusSide / 2u;
-static constexpr uint16_t kHalfRev = CbusNeutral - CbusSide / 2u;
-
-
-static void throttle(uint16_t v) { setA(AnalogComBusID::THROTTLE_STICK, v); }
-static void steering(uint16_t v) { setA(AnalogComBusID::STEERING_STICK, v); }
-static void dump(uint16_t v)     { setA(AnalogComBusID::DUMP_STICK, v); }
-static void brake(uint16_t v)    { setA(AnalogComBusID::BRAKE_STICK, v); }
-
-
-void test_the_driving_scenario_gives_the_recorded_outputs(void)
-{
-		// 1. At rest
-	throttle(kRest);
-	steering(kRest);
-	dump(kRest);
-	brake(kRest);
-	setD(DigitalComBusID::DIRECT_DRIVE, false);
-	setD(DigitalComBusID::INPUTS_SAFE_INIT, true);
-	run(30u);
-
-		// 2. Steering and dump, both ways, at standstill
-	steering(kFull);
-	run(80u);
-	steering(kBack);
-	run(120u);
-	steering(kHalfFwd);
-	run(60u);
-	steering(kRest);
-	run(80u);
-	dump(kFull);
-	run(100u);
-	dump(kBack);
-	run(120u);
-	dump(kRest);
-	run(80u);
-
-		// 3. Sub-gears, engaged at standstill: forward, up, down, backwards, stop, out
-	press(DigitalComBusID::SUBGEAR_SET_BTN);
-	throttle(kFull);
-	run(100u);
-	press(DigitalComBusID::GEAR_UP_BTN);
-	run(60u);
-	press(DigitalComBusID::GEAR_DOWN_BTN);
-	run(60u);
-	throttle(kBack);
-	run(200u);
-	throttle(kRest);
-	run(250u);
-	press(DigitalComBusID::SUBGEAR_SET_BTN);
-	run(40u);
-
-		// 4. Backwards from rest
-	throttle(kBack);
-	run(200u);
-	throttle(kHalfRev);
-	run(80u);
-	throttle(kRest);
-	run(250u);
-
-		// 5. The brake pedal while driving backwards
-	throttle(kHalfRev);
-	run(150u);
-	brake(kFull);
-	run(60u);
-	brake(kHalfFwd);
-	run(30u);
-	brake(kRest);
-	throttle(kRest);
-	run(250u);
-
-		// 6. Direct drive: no simulation
-	press(DigitalComBusID::DIRECT_DRIVE_BTN);
-	throttle(kFull);
-	steering(kHalfRev);
-	dump(kHalfFwd);
-	brake(kHalfFwd);
-	run(50u);
-	throttle(kBack);
-	run(50u);
-	throttle(kRest);
-	steering(kRest);
-	dump(kRest);
-	brake(kRest);
-	run(40u);
-	press(DigitalComBusID::DIRECT_DRIVE_BTN);
-	run(250u);
-
-		// From here, normal driving forward.  The gearbox hunts between two gears and the
-		// ramp stalls (a known flaw of the simulation, pinned as it is): what follows runs
-		// on that behaviour.
-
-		// 7. Forward from rest: the upshifts, then the brake pedal
-	throttle(kFull);
-	run(250u);
-	brake(kFull);
-	run(60u);
-	brake(kRest);
-	run(60u);
-
-		// 8. Cruise: engage while driving, release the stick, update, brake
-	throttle(kHalfFwd);
-	run(100u);
-	press(DigitalComBusID::CRUISE_TOGGLE_BTN);
-	throttle(kRest);
-	run(80u);
-	throttle(kFull);
-	run(40u);
-	press(DigitalComBusID::CRUISE_UPDATE_BTN);
-	throttle(kRest);
-	run(60u);
-	brake(kFull);
-	run(60u);
-	brake(kRest);
-	run(80u);
-
-		// 9. Reverse stick while rolling forward: reverse brake and hold
-	throttle(kBack);
-	run(200u);
-	throttle(kRest);
-	run(100u);
-
-#if !defined(E2E_RECORD)
-	TEST_ASSERT_EQUAL_UINT32(std::size(kGolden), s_sample);
-#endif
-}
-
-
-// =============================================================================
-// 3. RUNNER
-// =============================================================================
 
 void setUp(void)
 {
 	cb_time_set_source(fakeNow);
+
+		// The remote at rest, the minimal level
+	setA(AnalogComBusID::THROTTLE_STICK, kRest);
+	setA(AnalogComBusID::STEERING_STICK, kRest);
+	setA(AnalogComBusID::DUMP_STICK,     kRest);
+	setA(AnalogComBusID::BRAKE_STICK,    kRest);
+	setD(DigitalComBusID::DIRECT_DRIVE_BTN, false);
+
+		// Check that the previous test did not leave the simulation on
+	if (getD(DigitalComBusID::SIM_ENABLE_CTRL)) {
+		pressSimButton();
+	}
+
+	loops(100u);
 }
 
 
@@ -280,11 +115,155 @@ void tearDown(void)
 }
 
 
+
+// =============================================================================
+// 2. MINIMAL LEVEL
+// =============================================================================
+
+void test_minimal_the_wheels_get_exactly_what_the_stick_says(void)
+{
+	const uint16_t positions[] = { kBack, kHalfRev, kRest, kHalfFwd, kFull };
+
+	for (uint16_t stick : positions) {
+		setA(AnalogComBusID::THROTTLE_STICK, stick);
+		loops(1u);
+		TEST_ASSERT_EQUAL_UINT16(stick, getA(AnalogComBusID::ESC_SPEED_BUS));
+	}
+}
+
+
+void test_the_cockpit_keeps_the_amount_and_the_direction_apart(void)
+{
+	setA(AnalogComBusID::THROTTLE_STICK, kHalfRev);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral - 1u, getA(AnalogComBusID::DIRECTION_CTRL));    // -1
+	TEST_ASSERT_EQUAL_UINT16(kHalfFwd, getA(AnalogComBusID::ACCEL_CTRL));                // the amount, positive
+
+	setA(AnalogComBusID::THROTTLE_STICK, kRest);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::DIRECTION_CTRL));
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::ACCEL_CTRL));
+}
+
+
+void test_minimal_the_steering_and_the_dump_follow_at_once(void)
+{
+	setA(AnalogComBusID::STEERING_STICK, kFull);
+	setA(AnalogComBusID::DUMP_STICK,     kHalfRev);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(kFull,    getA(AnalogComBusID::STEERING_BUS));
+	TEST_ASSERT_EQUAL_UINT16(kHalfRev, getA(AnalogComBusID::DUMP_BUS));
+}
+
+
+void test_the_brake_goes_from_released_to_full(void)
+{
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
+
+	setA(AnalogComBusID::BRAKE_STICK, kHalfFwd);
+	loops(1u);
+	TEST_ASSERT_UINT16_WITHIN(2u, 32767u, getA(AnalogComBusID::BRAKE_BUS));
+
+	setA(AnalogComBusID::BRAKE_STICK, kFull);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(65535u, getA(AnalogComBusID::BRAKE_BUS));
+}
+
+
+
+// =============================================================================
+// 3. SIMULATION LEVEL
+// =============================================================================
+
+void test_the_button_switches_the_simulation_on_and_off(void)
+{
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::SIM_ENABLE_CTRL));
+	pressSimButton();
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::SIM_ENABLE_CTRL));
+	pressSimButton();
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::SIM_ENABLE_CTRL));
+}
+
+
+void test_sim_the_steering_ram_takes_its_time_and_comes_back_at_once(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::STEERING_STICK, kFull);
+	loops(3u);
+
+		// On its way: moved, not there yet
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::STEERING_BUS) > kRest);
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::STEERING_BUS) < kHalfFwd);
+
+		// 5 % of one side every 20 ms: there in about 20 steps
+	loops(40u);
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::STEERING_BUS));
+
+	setA(AnalogComBusID::STEERING_STICK, kRest);
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::STEERING_BUS));
+}
+
+
+void test_sim_the_dump_lifts_slower_than_it_lowers(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::DUMP_STICK, kFull);
+	loops(20u);
+	const int32_t lifted = static_cast<int32_t>(getA(AnalogComBusID::DUMP_BUS)) - CbusNeutral;
+
+	setA(AnalogComBusID::DUMP_STICK, kRest);
+	loops(3u);
+	setA(AnalogComBusID::DUMP_STICK, kBack);
+	loops(20u);
+	const int32_t lowered = static_cast<int32_t>(CbusNeutral) - getA(AnalogComBusID::DUMP_BUS);
+
+	TEST_ASSERT_TRUE(lifted > 0);
+	TEST_ASSERT_TRUE(lowered > lifted);
+}
+
+
+void test_sim_the_traction_is_still_direct(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, kFull);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::ESC_SPEED_BUS));
+}
+
+
+void test_back_to_minimal_the_steering_is_immediate_again(void)
+{
+	pressSimButton();
+	pressSimButton();
+	setA(AnalogComBusID::STEERING_STICK, kFull);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::STEERING_BUS));
+}
+
+
+
+// =============================================================================
+// 4. RUNNER
+// =============================================================================
+
 void setup()
 {
 	delay(2000u);
 	UNITY_BEGIN();
-	RUN_TEST(test_the_driving_scenario_gives_the_recorded_outputs);
+
+	RUN_TEST(test_minimal_the_wheels_get_exactly_what_the_stick_says);
+	RUN_TEST(test_the_cockpit_keeps_the_amount_and_the_direction_apart);
+	RUN_TEST(test_minimal_the_steering_and_the_dump_follow_at_once);
+	RUN_TEST(test_the_brake_goes_from_released_to_full);
+
+	RUN_TEST(test_the_button_switches_the_simulation_on_and_off);
+	RUN_TEST(test_sim_the_steering_ram_takes_its_time_and_comes_back_at_once);
+	RUN_TEST(test_sim_the_dump_lifts_slower_than_it_lowers);
+	RUN_TEST(test_sim_the_traction_is_still_direct);
+	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
+
 	UNITY_END();
 }
 

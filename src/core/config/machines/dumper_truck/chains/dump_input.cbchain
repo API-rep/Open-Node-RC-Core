@@ -1,0 +1,8 @@
+# dump_input.cbchain — the stick is the dump lever
+
+chain: dump_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  DUMP_STICK
+out: DUMP_CTRL
+steps: []

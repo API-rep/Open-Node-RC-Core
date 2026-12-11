@@ -79,7 +79,6 @@
     extern SigDevice sigDevArray[SIG_COUNT];
 
     #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/proc_config.h>  ///< kInputChains[], InputCh enum
-    #include <machines/config/machines/volvo_A60H_bruder/combus/processors/sim/proc_config.h>    ///< kSimChannels[], SimCh enum
 
     // --- Board dispatch ---
       #include "board/mainboard/mainboard.h"

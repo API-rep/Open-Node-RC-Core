@@ -117,8 +117,8 @@
     .sigDevCount     = SIG_COUNT,
     .inputChain      = kInputChains,
     .inputChainCount = INPUT_CH_COUNT,
-    .simChain        = kSimChannels,
-    .simChainCount   = SIM_CH_COUNT
+    .simChain        = nullptr,
+    .simChainCount   = 0u
   };
   
   

@@ -1,0 +1,8 @@
+# steering.cbchain — the wheels follow the steering wheel at once
+
+chain: steering
+stage: machine
+requires: [HAS_SIM_PROC]
+in:  STEERING_CTRL
+out: STEERING_BUS
+steps: []

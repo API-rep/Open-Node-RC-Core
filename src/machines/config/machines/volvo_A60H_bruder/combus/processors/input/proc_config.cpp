@@ -5,29 +5,12 @@
  * @details Defines the INPUT CbChain array for the dumper-truck machine class.
  *   Compiled only in machine-node builds (IS_MAINBOARD guard).
  *
- *   INPUT pipelines:
- *     INPUT_SUBGEAR      : in(SUBGEAR_BUS) → neutral-gate(DRIVE_STATE_BUS),
- *                                              toggle(SUBGEAR_SET_BTN, bound=1),
- *                                              inc(GEAR_UP_BTN, bound=subGearCount),
- *                                              dec(GEAR_DOWN_BTN, bound=1)
- *                                            → out(SUBGEAR_BUS)
- *                          neutral-gate blocks toggle/inc/dec when driving
- *                          (DRIVE_STATE_BUS != 0 → claim, value unchanged).
- *     INPUT_DIRECT_DRIVE : in(DIRECT_DRIVE_BTN) → toggle(bound=1) → out(DIRECT_DRIVE)
- *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms)
- *                                         -> out(KEY_ACTIVE)
- *                          key_on fires on press-down; key_off fires WHILE held >= 3 s.
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe(FAILSAFE_HARD)
- *                                         -> failsafe_soft(FAILSAFE_SOFT) -> runlevel(KEY_ACTIVE)
- *                                         -> out(RUNLEVEL)
- *                          halt_hold keeps HALT until a reboot (claims chain).
- *                          failsafe forces RUNLEVEL=HALT when FAILSAFE_HARD=true (claims chain).
- *                          failsafe_soft forces RUNLEVEL=IDLE on FAILSAFE_SOFT rising edge.
- *                          runlevel drives STARTING/TURNING_OFF from KEY_ACTIVE.
- *     INPUT_CRUISE_NORMAL : in(CRUISE_ACTIVE) -> gate(SUBGEAR_BUS != 0 → force 0)
- *                                              -> toggle(CRUISE_TOGGLE_BTN)
- *                                            → out(CRUISE_ACTIVE)
- *                          gate forces CRUISE_ACTIVE=0 while in subgear/crawler mode.
+ *   INPUT pipelines left in C++ (the others are `.cbchain` files of the machine type):
+ *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> out(KEY_ACTIVE)
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> runlevel -> resume -> safe_init -> failsafe_soft
+ *                          -> out(RUNLEVEL)
+ *   Both belong to the future key and run level module.
+ *
  *   Read-modify-write pattern: each proc reads current value, modifies it,
  *   passes to next proc.  Last proc (cb_out_fn) commits to the output channel.
  *******************************************************************************
@@ -50,12 +33,8 @@
 
 // Chain configs — included in any order (no cross-dependencies between input chains).
 // All types and function pointers are resolved by the common includes above.
-#include "subgear_config.h"        // kSubGearProcs — neutral-gate + toggle + inc + dec
-#include "direct_drive_config.h"   // kDirectDriveProcs — toggle
 #include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off
 #include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + failsafe_soft + runlevel
-#include <combus_chain_cruise_input.h>  // kCruiseInputChain: generated from cruise_input.cbchain
-#include <combus_chain_brake_input.h>   // kBrakeInputChain: generated from brake_input.cbchain (core/config/machines/dumper_truck/chains/)
 
 
 // =============================================================================
@@ -64,20 +43,6 @@
 // =============================================================================
 
 CbChain kInputChains[INPUT_CH_COUNT] = {
-
-  { .name       = "subgear",
-    .inCh       = AnalogComBusID::SUBGEAR_BUS,
-    .outCh      = AnalogComBusID::SUBGEAR_BUS,
-    .procs      = kSubGearProcs,
-    .procCount  = static_cast<uint8_t>(std::size(kSubGearProcs)),
-  },
-
-  { .name       = "direct_drive",
-    .inCh       = DigitalComBusID::DIRECT_DRIVE,      // current mode state — seeded into value for toggle
-    .outCh      = DigitalComBusID::DIRECT_DRIVE,
-    .procs      = kDirectDriveProcs,
-    .procCount  = static_cast<uint8_t>(std::size(kDirectDriveProcs)),
-  },
 
 #if defined(HAS_IGNIT_KEY)
   { .name       = "key_runlevel",
@@ -94,41 +59,6 @@ CbChain kInputChains[INPUT_CH_COUNT] = {
     .procs      = kRunlevelProcs,
     .procCount  = static_cast<uint8_t>(std::size(kRunlevelProcs)),
   },
-
-  kCruiseInputChain,
-
-  // INPUT_THROTTLE — passthrough: THROTTLE_STICK (raw bipolar) → THROTTLE_BUS.
-  // No procs yet — conditioning (center+abs+scale+dir) added in the next migration step.
-  { .name       = "throttle",
-    .inCh       = AnalogComBusID::THROTTLE_STICK,
-    .outCh      = AnalogComBusID::THROTTLE_BUS,
-    .procs      = nullptr,
-    .procCount  = 0u,
-  },
-
-  // INPUT_STEERING — passthrough: STEERING_STICK (raw bipolar) → STEERING_BUS.
-  // No procs yet — conditioning (center+abs+scale+dir) added in the next migration step.
-  // The SIM_STEERING chain (ramp) reads STEERING_BUS and writes back to STEERING_BUS.
-  { .name       = "steering",
-    .inCh       = AnalogComBusID::STEERING_STICK,
-    .outCh      = AnalogComBusID::STEERING_BUS,
-    .procs      = nullptr,
-    .procCount  = 0u,
-  },
-
-  // INPUT_DUMP — passthrough: DUMP_STICK (raw bipolar) → DUMP_BUS.
-  // No procs yet — conditioning (center+abs+scale+dir) added in the next migration step.
-  // The SIM_DUMP chain (asymmetric ramp) reads DUMP_BUS and writes back to DUMP_BUS.
-  { .name       = "dump",
-    .inCh       = AnalogComBusID::DUMP_STICK,
-    .outCh      = AnalogComBusID::DUMP_BUS,
-    .procs      = nullptr,
-    .procCount  = 0u,
-  },
-
-  // INPUT_BRAKE — BRAKE_STICK (released at neutral) → [center, abs, scale] → BRAKE_BUS (released at 0).
-  // The throttle chain (cb_brake) reads BRAKE_BUS and merges the reverse brake into it.
-  kBrakeInputChain,
 
 };
 

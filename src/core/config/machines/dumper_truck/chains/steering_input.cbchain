@@ -1,0 +1,8 @@
+# steering_input.cbchain — the stick is the steering wheel
+
+chain: steering_input
+stage: input
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+in:  STEERING_STICK
+out: STEERING_CTRL
+steps: []

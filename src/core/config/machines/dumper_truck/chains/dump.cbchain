@@ -1,0 +1,8 @@
+# dump.cbchain — the bed follows the lever at once
+
+chain: dump
+stage: machine
+requires: [HAS_SIM_PROC]
+in:  DUMP_CTRL
+out: DUMP_BUS
+steps: []

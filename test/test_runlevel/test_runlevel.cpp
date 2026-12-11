@@ -28,8 +28,7 @@
  *        soft fault are unchanged.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
- *   Then the brake input chain of the Volvo (INPUT_BRAKE, kBrakeInputProcs):
- *   BRAKE_STICK released at neutral → BRAKE_BUS 0, full at max → max.
+ *   Then the runner: a centred channel comes back unchanged, a value beyond the bus is held.
  *
  *   No jumper needed.  Run: pio test -e test_runlevel
  *****************************************************************************/
@@ -42,16 +41,11 @@
 #include <core/system/combus/combus_defs.h>
 #include <core/system/combus/processors/proc_chain.h>
 #include <core/system/combus/processors/base/cb_runlevel.h>
+#include <core/system/combus/combus_res.h>   // CbusNeutral
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
 #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
 
-  // The brake input chain, with its context.
-#include <core/system/combus/processors/math/cb_center.h>
-#include <core/system/combus/processors/math/cb_abs.h>
-#include <core/system/combus/processors/math/cb_scale.h>
-#include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <combus_chain_brake_input.h>   // generated from brake_input.cbchain
 
 
 // =============================================================================
@@ -344,34 +338,8 @@ void test_row17_only_the_start_is_refused(void) {
 
 
 // =============================================================================
-// BRAKE INPUT CHAIN (INPUT_BRAKE: BRAKE_STICK -> BRAKE_BUS)
-// The input is released at neutral, BRAKE_BUS at 0: the real chain
-// (kBrakeInputChain) run by the real runner, from the bus to the bus.
+// THE RUNNER: CENTRED CHANNELS AND THE ENDS OF THE BUS
 // =============================================================================
-
-  /** One pass of the brake chain with `stick` (raw) on BRAKE_STICK; what it leaves on BRAKE_BUS. */
-static uint16_t brake(uint16_t stick) {
-    comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_STICK)].value = stick;
-    proc_chain_step(kBrakeInputChain, comBus);
-    return comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS)].value;
-}
-
-void test_brake_released_at_neutral(void) {
-    TEST_ASSERT_EQUAL_UINT16(0u, brake(CbusNeutral));
-}
-
-void test_brake_full_at_max(void) {
-    TEST_ASSERT_EQUAL_UINT16(65535u, brake(65535u));
-}
-
-void test_brake_half_way(void) {
-    TEST_ASSERT_UINT16_WITHIN(2u, 32767u, brake(CbusNeutral + 16384u));
-}
-
-void test_brake_below_neutral_brakes_too(void) {
-    // abs: a stick pulled below neutral brakes as much (a trigger never goes there)
-    TEST_ASSERT_UINT16_WITHIN(2u, 65533u, brake(0u));
-}
 
   /** A centred channel goes through the runner (logical in, logical out) and comes back unchanged. */
 void test_runner_gives_a_centred_channel_back_as_it_was(void) {
@@ -431,11 +399,6 @@ void setup() {
     RUN_TEST(test_row15_never_written_the_key_does_not_start);
     RUN_TEST(test_row16_key_and_rest_in_the_same_cycle_start);
     RUN_TEST(test_row17_only_the_start_is_refused);
-
-    RUN_TEST(test_brake_released_at_neutral);
-    RUN_TEST(test_brake_full_at_max);
-    RUN_TEST(test_brake_half_way);
-    RUN_TEST(test_brake_below_neutral_brakes_too);
     RUN_TEST(test_runner_gives_a_centred_channel_back_as_it_was);
     RUN_TEST(test_runner_holds_a_value_beyond_the_bus_at_its_end);
 
