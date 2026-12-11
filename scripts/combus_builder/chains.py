@@ -32,7 +32,8 @@ from pathlib import Path
 from .parser import parse_yaml_file
 from .proc_sheet import ProcSheetError, Sheet, constants_used, render_cfg
 
-CHAIN_KEYS = ("chain", "stage", "requires", "in", "out", "steps", "channels")
+CHAIN_KEYS = ("chain", "stage", "level", "requires", "in", "out", "steps", "channels")
+LEVELS = ("minimal", "sim")
 REQUIRED_KEYS = ("chain", "in", "out", "steps")
 STEP_KEYS = ("name", "fn", "cfg", "in", "out")
 
@@ -64,6 +65,7 @@ class Chain:
     out_ch: str
     steps: list[Step] = field(default_factory=list)
     path: Path = Path("?")
+    level: str = "minimal"
 
 
 # =============================================================================
@@ -91,8 +93,12 @@ def parse_chain(doc, path: Path) -> Chain:
         raise ChainError(f"{where}: `requires` is a list of flags")
 
     raw_steps = doc["steps"]
-    if not isinstance(raw_steps, list) or not raw_steps:
-        raise ChainError(f"{where}: `steps` is a non-empty list")
+    if not isinstance(raw_steps, list):
+        raise ChainError(f"{where}: `steps` is a list (empty for a plain copy)")
+
+    level = doc.get("level", "minimal")
+    if level not in LEVELS:
+        raise ChainError(f"{where}: the level is one of {', '.join(LEVELS)}, got {level!r}")
 
     steps: list[Step] = []
     seen: set[str] = set()
@@ -116,19 +122,20 @@ def parse_chain(doc, path: Path) -> Chain:
             raise ChainError(f"{where}: step '{sname}': `cfg` is a mapping of fields")
         steps.append(Step(sname, raw["fn"], cfg, raw.get("in"), raw.get("out")))
 
-    return Chain(name, doc.get("stage"), list(requires), doc["in"], doc["out"], steps, Path(path))
+    return Chain(name, doc.get("stage"), list(requires), doc["in"], doc["out"], steps, Path(path), level)
 
 
 def load_chains(paths: list[Path]) -> list[Chain]:
-    """Read several `.cbchain` files; a chain name is used once."""
+    """Read several `.cbchain` files; in a folder, a chain is written once per level."""
     chains: list[Chain] = []
-    where: dict[str, Path] = {}
+    where: dict[tuple, Path] = {}
     for path in paths:
         _p, _label, data = parse_yaml_file(Path(path))
         chain = parse_chain(data, Path(path))
-        if chain.name in where:
-            raise ChainError(f"the chain '{chain.name}' is written twice: {where[chain.name]} and {path}")
-        where[chain.name] = Path(path)
+        key = (chain.name, chain.level, Path(path).parent)
+        if key in where:
+            raise ChainError(f"the chain '{chain.name}' is written twice: {where[key]} and {path}")
+        where[key] = Path(path)
         chains.append(chain)
     return chains
 
@@ -139,6 +146,16 @@ def load_chains(paths: list[Path]) -> list[Chain]:
 
 def _camel(name: str) -> str:
     return "".join(part.capitalize() for part in name.split("_"))
+
+
+def symbol_base(chain: Chain) -> str:
+    """The base of the C++ names of a chain: `Steering`, or `SteeringSim` for its sim level."""
+    return _camel(chain.name) + ("Sim" if chain.level == "sim" else "")
+
+
+def header_name(chain: Chain) -> str:
+    """The generated header of a chain."""
+    return f"combus_chain_{chain.name}{'_sim' if chain.level == 'sim' else ''}.h"
 
 
 def _suggest(name: str, known) -> str:
@@ -159,7 +176,7 @@ def _channel(chain: Chain, role: str, name: str, kinds: dict[str, str]) -> str:
 def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Path) -> str:
     """The text of `combus_chain_<name>.h`."""
     where = chain.path.name
-    cname = _camel(chain.name)
+    cname = symbol_base(chain)
     in_id = _channel(chain, "the input", chain.in_ch, kinds)
     out_id = _channel(chain, "the output", chain.out_ch, kinds)
 
@@ -239,18 +256,29 @@ def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Pa
         out.append("\n".join(state_lines))
         out.append("")
     out.append("")
-    out.append(f"static CbProc k{cname}Procs[] = {{")
-    out.append("\n".join(proc_blocks))
-    out.append("};")
-    out.append("")
-    out.append("")
+    if proc_blocks:
+        out.append(f"static CbProc k{cname}Procs[] = {{")
+        out.append("\n".join(proc_blocks))
+        out.append("};")
+        out.append("")
+        out.append("")
     out.append(f"static CbChain k{cname}Chain = {{")
     out.append(f"\t.name      = \"{chain.name}\",")
     out.append(f"\t.inCh      = {in_id},")
     out.append(f"\t.outCh     = {out_id},")
-    out.append(f"\t.procs     = k{cname}Procs,")
-    out.append(f"\t.procCount = static_cast<uint8_t>(std::size(k{cname}Procs)),")
+    if proc_blocks:
+        out.append(f"\t.procs     = k{cname}Procs,")
+        out.append(f"\t.procCount = static_cast<uint8_t>(std::size(k{cname}Procs)),")
+    else:
+        out.append("\t.procs     = nullptr,")
+        out.append("\t.procCount = 0u,")
     out.append("};")
+    out.append("")
+    out.append(f"static inline void reset{cname}Chain()")
+    out.append("{")
+    for line in state_lines:
+        out.append(f"\t{line.split()[2]} = {{}};")
+    out.append("}")
     if chain.requires:
         out.append("")
         out.append("#endif")
@@ -262,7 +290,7 @@ def emit_chains(chains: list[Chain], sheet: Sheet, kinds: dict[str, str], src_ro
     from .generator import _safe_write   # local: generator imports this module
     written: list[Path] = []
     for chain in chains:
-        path = Path(out_dir) / f"combus_chain_{chain.name}.h"
+        path = Path(out_dir) / header_name(chain)
         _safe_write(path, render_chain(chain, sheet, kinds, src_root))
         written.append(path)
     return written

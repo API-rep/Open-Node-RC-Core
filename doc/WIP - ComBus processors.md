@@ -549,3 +549,5 @@ Deux choix indépendants : **quel niveau tourne** (à l'exécution, conduite dir
 | | `ENGINE_RPM_BUS` | `ESC_RPM_BUS` |
 
 La clé reste au module clé + runlevel.
+
+**Layering dans le builder : fait (2026-12-11)** (`chain_layers.py`, 22 tests) : clés `stage` (`input` = traitement A, `machine` = traitement B) et `level` (`minimal` par défaut, ou `sim`) d'un `.cbchain` ; une chaîne sans étape est une recopie. Réécriture par nom : cœur (`core/config/combus/chains/`), type, machine (`machines/`), la plus proche gagne et doit écrire au moins les mêmes channels ; un auteur par channel et par étage ; aucune lecture d'une voisine. Génère `combus_chains.h` : `kInput{Minimal,Sim}Chains`, `kMachine{Minimal,Sim}Chains`, leurs comptes, et `combus_chains_reset(sim)`. **Pas encore utilisé par la boucle principale.** Reste : les channels des trois étages, les chaînes du niveau minimal, le sélecteur `SIM_ENABLE_CTRL` dans `main.cpp`, le retrait de l'ancienne simulation de traction.

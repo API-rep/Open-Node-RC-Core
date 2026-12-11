@@ -532,9 +532,11 @@ def _generate_per_board(
 # =============================================================================
 
 def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | None,
-                 definitions, out_dir: Path) -> int:
+                 definitions, out_dir: Path, flags: set[str]) -> int:
     """
-    Generate `combus_chain_<name>.h` for every `.cbchain` of the machine type.
+    Generate `combus_chain_<name>.h` for every `.cbchain` of the machine type, then
+    `combus_chains.h`, the arrays of chains of each stage and level (chain_layers.py),
+    resolved with the flags of the board.
 
     The sheets of the processors are read from their headers (the folder of the
     processors, plus the enumerations of `include/defs/machines_defs.h`).  The type of
@@ -543,12 +545,15 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
 
     Raises ChainError, ProcSheetError or ParseError: the caller turns them into a FATAL.
     """
-    from scripts.combus_builder.chains import emit_chains, load_chains
+    from scripts.combus_builder.chain_layers import render_stages, resolve_layers
+    from scripts.combus_builder.chains import emit_chains, header_name, load_chains
+    from scripts.combus_builder.generator import _safe_write
     from scripts.combus_builder.parser import discover_config_files
     from scripts.combus_builder.proc_sheet import load_headers
 
     chain_paths = [p for p in discover_config_files(Path(src_root), machine_type) if p.suffix == ".cbchain"]
     if not chain_paths:
+        _safe_write(Path(out_dir) / "combus_chains.h", render_stages({}))
         return 0
 
     headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
@@ -558,7 +563,16 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
             headers.append(defs)
     sheet = load_headers(headers)
     kinds = {d.id: d.type for d in definitions}
-    return len(emit_chains(load_chains(chain_paths), sheet, kinds, Path(src_root), out_dir))
+    chains = load_chains(chain_paths)
+    layers = resolve_layers(chains, Path(src_root), flags)
+
+    # One header per chain; a chain replaced by a closer one gives its place to the winner.
+    by_header = {header_name(c): c for c in chains}
+    for winners in layers.values():
+        by_header.update({header_name(c): c for c in winners})
+    written = emit_chains(list(by_header.values()), sheet, kinds, Path(src_root), out_dir)
+    _safe_write(Path(out_dir) / "combus_chains.h", render_stages(layers))
+    return len(written)
 
 
 # =============================================================================
@@ -1000,8 +1014,9 @@ def _generate_combus_action(target, source, env):
     from scripts.combus_builder.parser import resolve_buildroot
     from scripts.combus_builder.proc_sheet import ProcSheetError
     try:
+        from scripts.combus_builder.generator import _flag_names
         n_chains = _emit_chains(resolve_buildroot(env), Path(project_dir) if project_dir else None,
-                                machine_type, canon.canonical_definitions, staging_dir)
+                                machine_type, canon.canonical_definitions, staging_dir, _flag_names(ctx))
     except (ChainError, ProcSheetError, ParseError) as e:
         if staging_dir.exists():
             shutil.rmtree(staging_dir)

@@ -125,9 +125,16 @@ def test_k1_step_names_are_unique():
         _chain(steps=steps)
 
 
-def test_k1_a_chain_without_steps_is_refused():
+def test_k1_a_chain_without_steps_is_a_plain_copy(sheet):
+    text = _render(sheet, steps=[])
+    assert ".procs     = nullptr," in text
+    assert ".procCount = 0u," in text
+    assert "CbProc kBrakeInputProcs" not in text
+
+
+def test_k1_steps_must_be_a_list():
     with pytest.raises(ChainError, match="steps"):
-        _chain(steps=[])
+        _chain(steps="none")
 
 
 def test_k1_the_stage_key_is_accepted():
