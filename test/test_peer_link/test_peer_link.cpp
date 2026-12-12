@@ -45,7 +45,7 @@
  *   the link never spoke, rules R1 to R7 in their section.
  *
  *   What the trailer would send is forged.  Requires the TX<->RX jumper on
- *   Serial2 (GPIO 17 <-> 16) for rows 6 and 7.  Run: pio test -e test_peer_link
+ *   Serial2 (GPIO 18 <-> 19) for rows 6 and 7.  Run: pio test -e test_peer_link
  *****************************************************************************/
 
 #include <Arduino.h>
@@ -79,8 +79,8 @@ using combus::peer::TestCoupler::kLink;
 // FIXTURES
 // =============================================================================
 
-static constexpr int      kTxPin    = 17;
-static constexpr int      kRxPin    = 16;
+static constexpr int      kTxPin    = 18;
+static constexpr int      kRxPin    = 19;
 static constexpr uint32_t kRxPollMs = 50u;
 
 static constexpr uint8_t kAxle     = static_cast<uint8_t>(AnalogComBusID::TEST_AXLE_LOAD);

@@ -113,7 +113,7 @@
  *   their aggregation into FAILSAFE_SOFT belongs to the failsafe chains.
  *
  * @note Runs on the ESP32 board. Group B requires a physical TX↔RX jumper
- *   on the Serial2 pins (GPIO 17 ↔ 16). Run via: pio test -e test_combus_loopback
+ *   on the Serial2 pins (GPIO 18 ↔ 19). Run via: pio test -e test_combus_loopback
  *****************************************************************************/
 
 #include <Arduino.h>
@@ -150,8 +150,8 @@
 
 static constexpr uint32_t kLoopbackBaud = 115200u;
 
-static constexpr int      kTxPin        = 17;     ///< Serial2 TX — connect to kRxPin
-static constexpr int      kRxPin        = 16;     ///< Serial2 RX — connect to kTxPin
+static constexpr int      kTxPin        = 18;     ///< Serial2 TX — connect to kRxPin
+static constexpr int      kRxPin        = 19;     ///< Serial2 RX — connect to kTxPin
 static constexpr uint32_t kRxPollMs     = 50u;    ///< poll budget per frame (ms)
 static constexpr uint8_t  kMonkeyPasses = 8u;     ///< number of random frames to send
 

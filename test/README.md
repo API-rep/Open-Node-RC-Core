@@ -22,16 +22,16 @@ One suite is one folder under `test/` and one env of the same name in `platformi
 
 | Suite | What it tests | Wiring |
 |---|---|---|
-| `test_combus_loopback` | the frame codec, the UART loopback, link health, the contract, modes, filters | TX↔RX jumper on the UART of the link |
+| `test_combus_loopback` | the frame codec, the UART loopback, link health, the contract, modes, filters | TX↔RX jumper, GPIO 18 ↔ 19 |
 | `test_peer_link` | a link between two nodes through the generated tables, coupling, pairing | same jumper |
 | `test_remote_link` | the link of a remote to the machine it drives | same jumper |
 | `test_one_type` | a node without any analog channel: its bus, a link, its loss | same jumper |
-| `test_runlevel` | the runlevel chain of the Volvo, `HALT` held until a reboot; its brake input chain (`BRAKE_STICK` → `BRAKE_BUS`) | none |
+| `test_runlevel` | the runlevel chain of the Volvo, `HALT` held until a reboot; the runner of the chains: centred channels, the ends of the bus, the snapshot of the previous loop, a module | none |
 | `test_remote_source` | the source manager, with scripted fake sources: one drives, loss, two alive, return; a source module with a fake backend: tables of the type and of the instance, their checks, the reframer, the read rhythm, the scaling of the PS4 axes | none |
 | `test_processors` | the processors one by one, each with its configuration and a fixed input (value, claim, side output), with a hand-made clock that plays the wrap-around of `millis()` to zero | none |
-| `test_chains_volvo` | the real input and simulation chains of the Volvo, from the bus to the bus, on a scripted driving scenario: the outputs must stay what they were (`golden.h`) | none |
+| `test_chains_volvo` | the real chains of the dumper truck run by the real runner of the machine, stage by stage, on a hand-made clock: the minimal level, the simulation level, the switch between them, a machine that is not running, the traction module | none |
 
-With the jumper, the board talks to itself: what it sends on TX comes back on RX, so a single board plays both ends of a link. The pins are those of the link in the configuration of the test env.
+With the jumper, the board talks to itself: what it sends on TX comes back on RX, so a single board plays both ends of a link. The jumper of the bench is on **GPIO 18 and 19**; GPIO 17 and 16 are kept for the wires crossed between two boards (the two-board bench below). The pins are set in the test, or in the test env for the link of the remote (`REMOTE_MACHINE_TX_PIN`, `REMOTE_MACHINE_RX_PIN`).
 
 ### Running a Suite
 

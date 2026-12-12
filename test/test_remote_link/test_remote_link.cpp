@@ -6,7 +6,7 @@
  *   ComBus holds the inputs of that type (sticks and buttons) and no mirror
  *   of the BASE, which the machine computes.  The link carries only what the remote sends,
  *   with its own table and MD5: each end announces its side
- *   and expects the other.  On the TX<->RX jumper (GPIO 17 <-> 16) the remote
+ *   and expects the other.  On the TX<->RX jumper (GPIO 18 <-> 19, set by the env) the remote
  *   hears its own side and refuses it; made to announce the machine side, the
  *   handshake becomes STABLE and its frames make the link alive.  This does
  *   not prove the agreement with a real machine (pytest does, on the MD5).

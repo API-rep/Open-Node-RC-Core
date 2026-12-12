@@ -3,8 +3,8 @@
  * @brief Two-board bench: the echo board, a TX <-> RX jumper made of a board.
  *
  * @details The loopback suites (test_combus_loopback, test_peer_link,
- *   test_remote_link) need a jumper between GPIO 17 and 16 of their board.  On the
- *   two-board bench, the wires are crossed between the boards: this firmware, on the
+ *   test_remote_link) need a jumper between GPIO 18 and 19 of their board.  On the
+ *   two-board bench, the wires are crossed between the boards, on GPIO 17 and 16: this firmware, on the
  *   other board, sends back on its TX every byte received on its RX.  The delay it
  *   adds is about one byte (87 us at 115200 baud).
  *
