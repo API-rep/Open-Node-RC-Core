@@ -8,7 +8,7 @@ Ce que cela remplace : la simulation retirée le 2026-12-11 (gaz, traction, boî
 
 ## 1. Découpage en sous-systèmes
 
-Chaque ligne est un `.cbchain` (une chaîne, un `in`, un `out`). `minimal` ne fait tourner que le traitement ; `sim` y ajoute la simulation.
+Chaque ligne est un `.cbchain` (une chaîne, un `in`, un `out`). `minimal` ne fait tourner que le traitement (section `processing`) ; `sim` y ajoute la simulation (section `simulation`).
 
 | Sous-système | `in` → `out` | Traitement (tous niveaux) | Simulation (`sim` seulement) |
 |---|---|---|---|

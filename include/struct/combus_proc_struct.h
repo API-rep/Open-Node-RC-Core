@@ -103,6 +103,8 @@ struct CbProc {
     // --- Bus input (injected by runner before fn call) -------------------------
     /// Input channel — nullopt = no read.
     std::optional<std::variant<AnalogComBusID, DigitalComBusID>> inCh;
+    /// true: `inCh` is read as it was at the end of the previous loop (the snapshot), not as it is now.
+    bool         inPrev = false;
     int32_t      inValue = 0;      ///< Populated by runner from inCh before fn call.
 
     // --- Proc output (committed by runner after fn call) ----------------------

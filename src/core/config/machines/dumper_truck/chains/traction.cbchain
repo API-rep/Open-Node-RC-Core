@@ -1,11 +1,14 @@
-# traction.cbchain — the wheels get the accelerator, in the direction of the lever
+# traction.cbchain — the wheels get what the stick says
 #
-#   ACCEL_CTRL -> direction -> TRACTION_BUS
+#                    backwards     released    forwards
+#   THROTTLE_STICK   -CbusSide     0           +CbusSide
+#   TRACTION_BUS     -CbusSide     0           +CbusSide
+#
+#   processing   the stick, signed, is the demand: the sign is the direction, the size is the throttle
 
 chain: traction
-stage: machine
-requires: [HAS_SIM_PROC]
-in:  ACCEL_CTRL
+in:  THROTTLE_STICK
 out: TRACTION_BUS
-steps:
-  - { name: direction, fn: cb_apply_sign_fn, in: DIRECTION_CTRL }
+
+processing:
+  requires: [HAS_INPUT_PROC, HAS_REMOTE]

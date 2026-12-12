@@ -1,29 +1,45 @@
 #!/usr/bin/env python3
 """
-combus_builder/chain_layers.py — the layers of the chains.
+combus_builder/chain_layers.py — the stack of the chains.
 
-A chain belongs to a STAGE (`input`: from the remote to the cockpit; `machine`: from the
-cockpit to the actuators) and to a LEVEL (`minimal`, or `sim`).  The `sim` level of a
-stage is its `minimal` level where the chains of the same name are replaced.
+A chain (one subsystem) has a section per STAGE: `processing` runs at every level,
+`simulation` only at the `sim` level.  The identity of a piece is (chain name, stage).
 
 The same chain may be written again closer to the machine: core
 (`core/config/combus/chains/`), then machine type (`core/config/machines/<type>/`), then
-machine (`machines/`).  The closest one wins, whole.
+machine (`machines/`).  The closest piece wins, section by section: a file of the machine
+may hold the `simulation` section only.
 
-The rules are checked here, and written out as `combus_chains.h`: one array of chains per
-stage and per level.  See doc/WIP - ComBus processors.md, sections 5.7 and 5.8.
+The rules are checked here, and written out as `combus_chains.h`: one array of sections
+per stage.  See doc/WIP - ComBus processors.md, section 5.9.
+
+  - A bus has ONE author: the chain whose `out` it is, or that writes it from a step.
+  - A chain reads, "this loop", the inputs, the buses of the EARLIER stages, and its own;
+    never the bus another chain writes at the same stage.
+  - To read what a bus held at the end of the previous loop, a step writes `in: BUS@prev`.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
-from .chains import LEVELS, Chain, ChainError, header_name, symbol_base
-
-STAGES = ("input", "machine")
+from .chains import STAGES, Chain, ChainError, Section, header_name, symbol_base
 
 # Where a chain is written, the closest to the machine last: it wins.
 _ORIGINS = (("core/config/combus/chains/", 0), ("core/config/machines/", 1), ("machines/", 2))
+
+
+@dataclass(frozen=True)
+class Unit:
+    """A section that runs on the board: the file that provides it, its stage, where it starts from."""
+    chain: Chain
+    stage: str
+    in_name: str
+
+    @property
+    def section(self) -> Section:
+        return self.chain.sections[self.stage]
 
 
 def _rank(chain: Chain, src_root: Path) -> int:
@@ -37,115 +53,129 @@ def _rank(chain: Chain, src_root: Path) -> int:
     raise ChainError(f"{rel}: a chain lives in core/config/combus/chains/, core/config/machines/<type>/ or machines/")
 
 
-def outputs(chain: Chain) -> set[str]:
-    """The channels a chain writes."""
-    return {chain.out_ch} | {s.out_ch for s in chain.steps if s.out_ch}
+def outputs(unit: Unit) -> set[str]:
+    """The buses a section writes."""
+    return {unit.chain.out_ch} | {s.out_ch for s in unit.section.steps if s.out_ch}
 
 
-def reads(chain: Chain) -> set[str]:
-    """The channels a chain reads."""
-    return {chain.in_ch} | {s.in_ch for s in chain.steps if s.in_ch}
+def reads_now(unit: Unit) -> set[str]:
+    """The buses a section reads as they are at its point of the stack (not `@prev`)."""
+    return {unit.in_name} | {s.in_ch for s in unit.section.steps if s.in_ch and not s.in_prev}
 
 
-def _check_replaces(new: Chain, old: Chain) -> None:
-    lost = sorted(outputs(old) - outputs(new))
+def _step_outputs(section: Section) -> set[str]:
+    return {s.out_ch for s in section.steps if s.out_ch}
+
+
+def _check_replaces(new: Chain, old: Chain, stage: str) -> None:
+    lost = sorted(_step_outputs(old.sections[stage]) - _step_outputs(new.sections[stage]))
     if lost:
-        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}') but does not write "
-                         f"{', '.join(lost)}: a replacement writes at least what it replaces")
+        raise ChainError(f"{new.path.name} replaces the section '{stage}' of {old.path.name} ('{old.name}') but does "
+                         f"not write {', '.join(lost)}: a replacement writes at least what it replaces")
 
 
-def _check_stage_set(stage: str, level: str, chains: list[Chain]) -> None:
-    author: dict[str, Chain] = {}
-    for c in chains:
-        for channel in sorted(outputs(c)):
-            if channel in author:
-                raise ChainError(f"stage '{stage}', level '{level}': {channel} is written by '{author[channel].name}' "
-                                 f"and by '{c.name}': a channel has one author")
-            author[channel] = c
-    for c in chains:
-        for channel in sorted(reads(c) - outputs(c)):
-            if channel in author and author[channel] is not c:
-                raise ChainError(f"stage '{stage}', level '{level}': '{c.name}' reads {channel}, which its neighbour "
-                                 f"'{author[channel].name}' writes: a chain never reads a neighbour of its stage")
-
-
-def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str]) -> dict[tuple[str, str], list[Chain]]:
-    """The chains of each (stage, level), after replacements and checks, sorted by name."""
-    active = [c for c in chains if all(r in flags for r in c.requires)]
-
-    written: dict[tuple[str, str, str], list[tuple[int, Chain]]] = {}
-    stage_of: dict[str, str] = {}
-    for c in active:
-        if c.stage not in STAGES:
-            raise ChainError(f"{c.path.name}: the stage of a chain is one of {', '.join(STAGES)}, got {c.stage!r}")
-        if stage_of.setdefault(c.name, c.stage) != c.stage:
-            raise ChainError(f"{c.path.name}: the chain '{c.name}' is in two stages")
-        written.setdefault((c.stage, c.level, c.name), []).append((_rank(c, src_root), c))
-
-    winners: dict[tuple[str, str, str], Chain] = {}
-    for key, candidates in written.items():
-        candidates.sort(key=lambda rc: rc[0])
-        top_rank, top = candidates[-1]
-        same = [c for r, c in candidates if r == top_rank]
-        if len(same) > 1:
-            raise ChainError(f"the chain '{key[2]}' (level {key[1]}) is written twice at the same place: "
-                             f"{same[0].path} and {same[1].path}")
-        for _rank_, lower in candidates[:-1]:
-            _check_replaces(top, lower)
-        winners[key] = top
-
-    result: dict[tuple[str, str], list[Chain]] = {}
+def _check_authors_and_reads(units: dict[str, list[Unit]]) -> None:
+    """One author per bus; no read of the bus another chain writes at the same stage."""
+    author: dict[str, str] = {}
+    written_at: dict[str, set[str]] = {}
     for stage in STAGES:
-        minimal = {name: c for (s, lvl, name), c in winners.items() if s == stage and lvl == "minimal"}
-        sim = dict(minimal)
-        for (s, lvl, name), c in winners.items():
-            if s == stage and lvl == "sim":
-                if name in minimal:
-                    _check_replaces(c, minimal[name])
-                sim[name] = c
-        for level, table in zip(LEVELS, (minimal, sim)):
-            ordered = [table[name] for name in sorted(table)]
-            _check_stage_set(stage, level, ordered)
-            result[(stage, level)] = ordered
-    return result
+        for u in units[stage]:
+            for bus in sorted(outputs(u)):
+                if author.setdefault(bus, u.chain.name) != u.chain.name:
+                    raise ChainError(f"{bus} is written by the chains '{author[bus]}' and '{u.chain.name}': "
+                                     f"a bus has one author")
+                written_at.setdefault(bus, set()).add(stage)
+
+    for stage in STAGES:
+        for u in units[stage]:
+            for bus in sorted(reads_now(u)):
+                by = author.get(bus)
+                if by is None or by == u.chain.name:
+                    continue
+                stages = written_at[bus]
+                if stage in stages:
+                    raise ChainError(f"stage '{stage}': '{u.chain.name}' reads {bus}, which the chain '{by}' writes at "
+                                     f"the same stage: a chain never reads the bus of a neighbour of its stage")
+                if not any(STAGES.index(s) < STAGES.index(stage) for s in stages):
+                    raise ChainError(f"stage '{stage}': '{u.chain.name}' reads {bus} before the chain '{by}' writes it: "
+                                     f"read it as it was at the end of the previous loop (`in: {bus}@prev`)")
 
 
-def render_stages(layers: dict[tuple[str, str], list[Chain]]) -> str:
-    """The text of `combus_chains.h`: the arrays of chains of each stage and level."""
-    used: dict[str, Chain] = {}
-    for chains in layers.values():
-        for c in chains:
-            used[header_name(c)] = c
+def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str]) -> dict[str, list[Unit]]:
+    """The sections that run on the board, for each stage, after replacements and checks, sorted by name."""
+    # What does not depend on the flags: the first stage of a chain reads `in`, the next ones read `out`.
+    first_stage: dict[str, str] = {}
+    for c in chains:
+        for stage in STAGES:
+            known = first_stage.get(c.name)
+            if stage in c.sections and (known is None or STAGES.index(stage) < STAGES.index(known)):
+                first_stage[c.name] = stage
 
-    out = ["// GENERATED by the ComBus Builder: the chains of each stage and level. Do not edit.", "",
+    active = [c for c in chains if all(r in flags for r in c.requires)]
+    by_name: dict[str, list[tuple[int, Chain]]] = {}
+    for c in active:
+        by_name.setdefault(c.name, []).append((_rank(c, src_root), c))
+
+    for name, candidates in by_name.items():
+        candidates.sort(key=lambda rc: rc[0])
+        for (r1, c1), (r2, c2) in zip(candidates, candidates[1:]):
+            if r1 == r2:
+                raise ChainError(f"the chain '{name}' is written twice at the same place: {c1.path} and {c2.path}")
+            if (c1.in_ch, c1.out_ch) != (c2.in_ch, c2.out_ch):
+                raise ChainError(f"{c2.path.name} replaces {c1.path.name} ('{name}') with another in/out "
+                                 f"({c2.in_ch} -> {c2.out_ch}, was {c1.in_ch} -> {c1.out_ch}): "
+                                 f"a replacement keeps the in and out of the chain")
+
+    units: dict[str, list[Unit]] = {}
+    for stage in STAGES:
+        found: list[Unit] = []
+        for name in sorted(by_name):
+            pieces = [(r, c) for r, c in by_name[name]
+                      if stage in c.sections and all(f in flags for f in c.sections[stage].requires)]
+            if not pieces:
+                continue
+            for _r, lower in pieces[:-1]:
+                _check_replaces(pieces[-1][1], lower, stage)
+            top = pieces[-1][1]
+            in_name = top.in_ch if stage == first_stage[name] else top.out_ch
+            if top.sections[stage].is_copy and in_name == top.out_ch:
+                continue                                     # a copy of a bus onto itself: nothing to run
+            found.append(Unit(top, stage, in_name))
+        units[stage] = found
+
+    _check_authors_and_reads(units)
+    return units
+
+
+def render_stages(layers: dict[str, list[Unit]]) -> str:
+    """The text of `combus_chains.h`: the array of sections of each stage."""
+    used = {header_name(u.chain, u.stage) for units in layers.values() for u in units}
+
+    out = ["// GENERATED by the ComBus Builder: the chains of each stage. Do not edit.", "",
            "#pragma once", "", "#include <cstdint>", "", "#include <struct/combus_proc_struct.h>  // CbChain"]
     out += [f"#include <{name}>" for name in sorted(used)]
     out += ["", ""]
 
     for stage in STAGES:
-        for level in LEVELS:
-            chains = layers.get((stage, level), [])
-            name = f"k{stage.capitalize()}{level.capitalize()}Chain"
-            if chains:
-                out.append(f"static CbChain {name}s[] = {{")
-                out += [f"\tk{symbol_base(c)}Chain," for c in chains]
-                out.append("};")
-            else:
-                out.append(f"static CbChain* const {name}s = nullptr;")
-            out.append(f"static constexpr uint8_t {name}Count = {len(chains)}u;")
-            out.append("")
+        units = layers.get(stage, [])
+        name = f"k{stage.capitalize()}Chain"
+        if units:
+            out.append(f"static CbChain {name}s[] = {{")
+            out += [f"\tk{symbol_base(u.chain, u.stage)}Chain," for u in units]
+            out.append("};")
+        else:
+            out.append(f"static CbChain* const {name}s = nullptr;")
+        out.append(f"static constexpr uint8_t {name}Count = {len(units)}u;")
+        out.append("")
 
-    out += ["", "/** @brief Give the chains of the level being entered a fresh state. */", "",
-            "inline void combus_chains_reset(bool sim)", "{"]
-    for entered, left, test in (("sim", "minimal", "sim"), ("minimal", "sim", "!sim")):
-        calls = []
-        for stage in STAGES:
-            other = {header_name(c) for c in layers.get((stage, left), [])}
-            calls += [f"\t\treset{symbol_base(c)}Chain();" for c in layers.get((stage, entered), [])
-                      if header_name(c) not in other]
-        if calls:
-            out += [f"\tif ({test}) {{"] + calls + ["\t}"]
-    out += ["\t(void)sim;", "}"]
+    out += ["", "/** @brief Give the simulation sections a fresh state (zero): the level is entered, or the machine is not running. */",
+            "", "inline void combus_simulation_reset()", "{"]
+    out += [f"\treset{symbol_base(u.chain, u.stage)}Chain();" for u in layers.get("simulation", [])]
+    out += ["}", "",
+            "/** @brief Give every section a fresh state. */", "",
+            "inline void combus_chains_reset()", "{"]
+    out += [f"\treset{symbol_base(u.chain, u.stage)}Chain();" for stage in STAGES for u in layers.get(stage, [])]
+    out += ["}"]
     return "\n".join(out) + "\n"
 
 # EOF chain_layers.py

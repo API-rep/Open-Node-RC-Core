@@ -534,19 +534,19 @@ def _generate_per_board(
 def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | None,
                  definitions, out_dir: Path, flags: set[str]) -> int:
     """
-    Generate `combus_chain_<name>.h` for every `.cbchain` of the machine type, then
-    `combus_chains.h`, the arrays of chains of each stage and level (chain_layers.py),
-    resolved with the flags of the board.
+    Generate `combus_chain_<name>_<stage>.h` for every section of a `.cbchain` that runs on
+    the board, then `combus_chains.h`, the array of sections of each stage
+    (chain_layers.py), resolved with the flags of the board.
 
     The sheets of the processors are read from their headers (the folder of the
     processors, plus the enumerations of `include/defs/machines_defs.h`).  The type of
     a channel (analog or digital) comes from the canonical definitions.  Returns the
-    number of chains written.
+    number of sections written.
 
     Raises ChainError, ProcSheetError or ParseError: the caller turns them into a FATAL.
     """
     from scripts.combus_builder.chain_layers import render_stages, resolve_layers
-    from scripts.combus_builder.chains import emit_chains, header_name, load_chains
+    from scripts.combus_builder.chains import emit_sections, load_chains
     from scripts.combus_builder.generator import _safe_write
     from scripts.combus_builder.parser import discover_config_files
     from scripts.combus_builder.proc_sheet import load_headers
@@ -566,11 +566,9 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
     chains = load_chains(chain_paths)
     layers = resolve_layers(chains, Path(src_root), flags)
 
-    # One header per chain; a chain replaced by a closer one gives its place to the winner.
-    by_header = {header_name(c): c for c in chains}
-    for winners in layers.values():
-        by_header.update({header_name(c): c for c in winners})
-    written = emit_chains(list(by_header.values()), sheet, kinds, Path(src_root), out_dir)
+    # One header per section that runs on the board; a section replaced by a closer one gives its place to it.
+    units = [(u.chain, u.stage, u.in_name) for stage_units in layers.values() for u in stage_units]
+    written = emit_sections(units, sheet, kinds, Path(src_root), out_dir)
     _safe_write(Path(out_dir) / "combus_chains.h", render_stages(layers))
     return len(written)
 

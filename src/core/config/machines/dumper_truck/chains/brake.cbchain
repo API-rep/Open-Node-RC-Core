@@ -1,11 +1,18 @@
 # brake.cbchain — the brake of the machine follows the pedal
 #
+#                  released      half travel     full travel
+#   BRAKE_STICK    0             +/-CbusSide/2   +/-CbusSide
+#   BRAKE_BUS      0             CbusMaxVal/2    CbusMaxVal
+#
+#   abs    a movement on either side brakes as much
 #   scale  one side [0..CbusSide] over the range of BRAKE_BUS [0..CbusMaxVal]
 
 chain: brake
-stage: machine
-requires: [HAS_SIM_PROC]
-in:  BRAKE_CTRL
+in:  BRAKE_STICK
 out: BRAKE_BUS
-steps:
-  - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+
+processing:
+  requires: [HAS_INPUT_PROC, HAS_REMOTE]
+  steps:
+    - { name: abs,   fn: cb_abs_fn }
+    - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }

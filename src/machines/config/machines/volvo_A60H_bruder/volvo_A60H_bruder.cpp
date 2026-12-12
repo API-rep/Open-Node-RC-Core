@@ -32,13 +32,13 @@
       .ID             = HORN_SIG,
       .infoName       = "horn",
       .usage          = DevUsage::SIG_HORN,
-      .digitalChannel = DigitalComBusID::HORN_CTRL
+      .digitalChannel = DigitalComBusID::HORN_BUS
     },
     {
       .ID             = LIGHTS_SIG,
       .infoName       = "lights",
       .usage          = DevUsage::SIG_LIGHT,
-      .digitalChannel = DigitalComBusID::LIGHTS_CTRL
+      .digitalChannel = DigitalComBusID::LIGHTS_BUS
     },
     {
       .ID             = KEY_SIG,
@@ -50,19 +50,19 @@
       .ID             = INDIC_L_SIG,
       .infoName       = "indicator left", ///< encoded into FUNCTION_L mux by sound_core
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::INDICATOR_LEFT_CTRL
+      .digitalChannel = DigitalComBusID::INDICATOR_LEFT_BUS
     },
     {
       .ID             = INDIC_R_SIG,
       .infoName       = "indicator right",
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::INDICATOR_RIGHT_CTRL
+      .digitalChannel = DigitalComBusID::INDICATOR_RIGHT_BUS
     },
     {
       .ID             = HAZARDS_SIG,
       .infoName       = "hazards",
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::HAZARDS_CTRL
+      .digitalChannel = DigitalComBusID::HAZARDS_BUS
     },
   };
   

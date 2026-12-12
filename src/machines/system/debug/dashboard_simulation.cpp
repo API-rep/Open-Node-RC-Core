@@ -54,7 +54,7 @@ static const char* dCh(DigitalComBusID id)
 {
 	switch (id) {
 		case DigitalComBusID::HORN_BTN:      return "HORN_BTN";
-		case DigitalComBusID::LIGHTS_CTRL:   return "LIGHTS";
+		case DigitalComBusID::LIGHTS_BUS:   return "LIGHTS";
 		case DigitalComBusID::KEY_BTN:       return "KEY_BTN";
 		case DigitalComBusID::VBAT_FAIL:  return "FS_VBAT";
 		case DigitalComBusID::BRAKING:       return "BRAKING";
@@ -223,7 +223,7 @@ static void render_sim_view()
 
 		dLine("  %2u  %-6s  %-16.16s  %-20.20s %8s  %-20.20s %8s  %s",
 		      (unsigned)i,
-		      i < chains_active_input_count() ? "input" : "machine",
+		      i < chains_active_processing_count() ? "process" : "simul.",
 		      ch.name ? ch.name : "?",
 		      endName(ch.inCh), inVal,
 		      endName(ch.outCh), outVal,
@@ -257,10 +257,10 @@ static void render_channel_detail(uint8_t idx)
 	dTop();
 	{
 		char left[96], right[28];
-		const int lLen = snprintf(left, sizeof(left), "  [ CHAINS ]  #%u - %s  (%s stage, %s)",
+		const int lLen = snprintf(left, sizeof(left), "  [ CHAINS ]  #%u - %s  (%s stage, %s level)",
 		                          (unsigned)(idx + 1u),
 		                          ch.name ? ch.name : "?",
-		                          idx < chains_active_input_count() ? "input" : "machine",
+		                          idx < chains_active_processing_count() ? "processing" : "simulation",
 		                          chains_sim_level() ? "simulation" : "minimal");
 		const int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
 		dLine("%s%*s%s", left, (int)DashInnerW - lLen - rLen, "", right);

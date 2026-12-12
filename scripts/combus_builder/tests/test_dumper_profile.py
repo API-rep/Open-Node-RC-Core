@@ -72,7 +72,7 @@ def test_computed_states_are_system_uplink(channels, cid):
 
 
 @pytest.mark.parametrize("cid", ["TRACTION_BUS", "ENGINE_RPM_BUS", "GEAR_CTRL", "SUBGEAR_CTRL", "CRUISE_CTRL",
-                                 "HORN_CTRL", "LIGHTS_CTRL", "HAZARDS_CTRL", "INDICATOR_LEFT_CTRL", "INDICATOR_RIGHT_CTRL"])
+                                 "HORN_BUS", "LIGHTS_BUS", "HAZARDS_BUS", "INDICATOR_LEFT_BUS", "INDICATOR_RIGHT_BUS"])
 def test_the_controls_and_movements_are_in_the_base_of_the_type(channels, cid):
     assert channels[cid].scope == "BASE"
 

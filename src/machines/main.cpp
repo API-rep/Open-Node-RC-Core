@@ -11,7 +11,7 @@
 #include <core/system/output/output_manager.h>
 #include <core/system/combus/combus_access.h>
 #include <core/system/combus/processors/proc_chain.h>
-#include <machines/system/chain_runner.h>          // chains_input_update(), chains_machine_update()
+#include <machines/system/chain_runner.h>          // the stack of the chains
 #include <core/system/vbat/vbat_sense.h>
 
 #include <machines/system/sys_manager.h>
@@ -54,9 +54,10 @@ void loop() {
 // 2. INPUT CHAIN (always — before RunLevel FSM)
 // =============================================================================
 
-  chains_input_update(comBus);                                             // stage 1: remote -> cockpit
+  chains_begin(comBus);                                                    // stage 0: snapshot of the previous loop
+  chains_processing_update(comBus);                                        // stage 2: processing, at every level
   proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // the key and the run level
-  chains_machine_update(comBus);                                           // stage 2: cockpit -> actuators, also in IDLE
+  chains_simulation_update(comBus);                                        // stage 3: simulation, at the sim level, also in IDLE
 
 // =============================================================================
 // 3. RUNLEVEL STATE MACHINE

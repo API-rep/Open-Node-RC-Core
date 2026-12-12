@@ -1,25 +1,38 @@
 #!/usr/bin/env python3
 """
-combus_builder/chains.py — a `.cbchain` file: one processing chain, generated as C++.
+combus_builder/chains.py — a `.cbchain` file: one subsystem, written as ONE chain with an
+`in`, an `out` and one section per stage; generated as C++.
 
-A chain is written in YAML: its input, its output and its steps (a processor and its
-configuration).  The builder checks it against the sheets of the processors
-(proc_sheet.py) and the channels of the node, then writes ONE self-contained header
-per chain, `combus_chain_<name>.h`: the configuration of each step, its own state, the
-array of processors and the descriptor of the chain.
+A chain is written in YAML.  Its bus `out` is read and written again at each stage, so
+that the value it carries is the one of the point of the stack where it is read:
 
-    chain: brake_input
-    requires: [HAS_REMOTE, HAS_INPUT_PROC]
+    chain: brake
     in:  BRAKE_STICK
     out: BRAKE_BUS
-    steps:
-      - { name: brake_center, fn: cb_center_fn, cfg: {} }
-      - { name: brake_abs,    fn: cb_abs_fn }
-      - { name: brake_scale,  fn: cb_scale_fn,  cfg: { inMax: 32768, outMax: 65535 } }
 
-The flags of `requires` guard the whole content of the header: the chain exists on the
+    processing:                          # runs at every level
+      requires: [HAS_REMOTE, HAS_INPUT_PROC]
+      steps:
+        - { name: abs,   fn: cb_abs_fn }
+        - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+
+    simulation:                          # runs at the `sim` level only
+      requires: [HAS_SIM_PROC]
+      steps: [...]                       # or `module: name`
+
+A section without `steps` is a plain copy.  The first section of the chain reads `in`,
+the next ones read `out` again.  A step may read a secondary channel (`in:`), either as
+it is at this point of the stack, or as it was at the end of the previous loop
+(`in: BUS@prev`).
+
+The builder checks the chain against the sheets of the processors (proc_sheet.py) and
+the channels of the node, then writes ONE self-contained header per chain and stage,
+`combus_chain_<name>_<stage>.h`: the configuration of each step, its own state, the array
+of processors and the descriptor of the section.
+
+The flags of `requires` guard the whole content of a header: the chain exists on the
 boards that define them, as the channels of a `.cb` do.  See doc/WIP - ComBus
-processors.md, sections 5.2 and 5.5.
+processors.md, section 5.9.
 """
 
 from __future__ import annotations
@@ -32,10 +45,12 @@ from pathlib import Path
 from .parser import parse_yaml_file
 from .proc_sheet import ProcSheetError, Sheet, constants_used, render_cfg
 
-CHAIN_KEYS = ("chain", "stage", "level", "requires", "in", "out", "steps", "channels")
-LEVELS = ("minimal", "sim")
-REQUIRED_KEYS = ("chain", "in", "out", "steps")
+STAGES = ("processing", "simulation")
+CHAIN_KEYS = ("chain", "requires", "in", "out", "channels") + STAGES
+SECTION_KEYS = ("requires", "steps", "module")
+REQUIRED_KEYS = ("chain", "in", "out")
 STEP_KEYS = ("name", "fn", "cfg", "in", "out")
+PREV_SUFFIX = "@prev"
 
 _IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
 _KIND_ENUM = {"analog": "AnalogComBusID", "digital": "DigitalComBusID"}
@@ -47,30 +62,94 @@ class ChainError(Exception):
 
 @dataclass(frozen=True)
 class Step:
-    """One step of a chain: a processor, its configuration, its secondary channels."""
+    """One step of a section: a processor, its configuration, its secondary channels."""
     name: str
     fn: str
     cfg: dict | None
     in_ch: str | None
     out_ch: str | None
+    in_prev: bool = False     # the input is read as it was at the end of the previous loop
+
+
+@dataclass(frozen=True)
+class Section:
+    """What a chain does at one stage: steps of processors, or a module."""
+    stage: str
+    requires: list[str] = field(default_factory=list)
+    steps: list[Step] = field(default_factory=list)
+    module: str | None = None
+
+    @property
+    def is_copy(self) -> bool:
+        """No step and no module: the value of the pipeline passes unchanged."""
+        return not self.steps and self.module is None
 
 
 @dataclass(frozen=True)
 class Chain:
     """A chain as written in its file."""
     name: str
-    stage: str | None
     requires: list[str]
     in_ch: str
     out_ch: str
-    steps: list[Step] = field(default_factory=list)
+    sections: dict[str, Section] = field(default_factory=dict)
     path: Path = Path("?")
-    level: str = "minimal"
 
 
 # =============================================================================
 # 1. READING
 # =============================================================================
+
+def _parse_step(raw, where: str, seen: set[str]) -> Step:
+    if not isinstance(raw, dict):
+        raise ChainError(f"{where}: a step is a mapping")
+    for key in raw:
+        if key not in STEP_KEYS:
+            raise ChainError(f"{where}: step: unknown key '{key}' (allowed: {', '.join(STEP_KEYS)})")
+    for key in ("name", "fn"):
+        if key not in raw:
+            raise ChainError(f"{where}: a step needs '{key}'")
+    sname = raw["name"]
+    if not isinstance(sname, str) or not _IDENT.match(sname):
+        raise ChainError(f"{where}: the step name '{sname}' is not an identifier")
+    if sname in seen:
+        raise ChainError(f"{where}: the step name '{sname}' is used twice")
+    seen.add(sname)
+    cfg = raw.get("cfg")
+    if cfg is not None and not isinstance(cfg, dict):
+        raise ChainError(f"{where}: step '{sname}': `cfg` is a mapping of fields")
+
+    in_ch, in_prev = raw.get("in"), False
+    if isinstance(in_ch, str) and in_ch.endswith(PREV_SUFFIX):
+        in_ch, in_prev = in_ch[:-len(PREV_SUFFIX)], True
+    return Step(sname, raw["fn"], cfg, in_ch, raw.get("out"), in_prev)
+
+
+def _parse_section(stage: str, raw, where: str, seen: set[str]) -> Section:
+    if raw is None:
+        return Section(stage)                       # `processing:` alone: a plain copy
+    if not isinstance(raw, dict):
+        raise ChainError(f"{where}: the section '{stage}' is a mapping")
+    for key in raw:
+        if key not in SECTION_KEYS:
+            raise ChainError(f"{where}: section '{stage}': unknown key '{key}' (allowed: {', '.join(SECTION_KEYS)})")
+
+    requires = raw.get("requires") or []
+    if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
+        raise ChainError(f"{where}: section '{stage}': `requires` is a list of flags")
+
+    module = raw.get("module")
+    if module is not None and (not isinstance(module, str) or not _IDENT.match(module)):
+        raise ChainError(f"{where}: section '{stage}': the module name '{module}' is not an identifier")
+    if module is not None and raw.get("steps"):
+        raise ChainError(f"{where}: section '{stage}': a section has `steps` or a `module`, not both")
+
+    raw_steps = raw.get("steps") or []
+    if not isinstance(raw_steps, list):
+        raise ChainError(f"{where}: section '{stage}': `steps` is a list")
+    steps = [_parse_step(s, where, seen) for s in raw_steps]
+    return Section(stage, list(requires), steps, module)
+
 
 def parse_chain(doc, path: Path) -> Chain:
     """Check the shape of a `.cbchain` document and return the chain."""
@@ -88,51 +167,33 @@ def parse_chain(doc, path: Path) -> Chain:
     if not isinstance(name, str) or not _IDENT.match(name):
         raise ChainError(f"{where}: the name of the chain '{name}' is not an identifier (lower case, digits, _)")
 
+    for key in ("in", "out"):
+        if not isinstance(doc[key], str) or doc[key].endswith(PREV_SUFFIX):
+            raise ChainError(f"{where}: `{key}` is the name of a channel (the previous loop is read by a step)")
+
     requires = doc.get("requires") or []
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
         raise ChainError(f"{where}: `requires` is a list of flags")
 
-    raw_steps = doc["steps"]
-    if not isinstance(raw_steps, list):
-        raise ChainError(f"{where}: `steps` is a list (empty for a plain copy)")
+    sections: dict[str, Section] = {}
+    seen: set[str] = set()                           # step names are unique in the whole chain
+    for stage in STAGES:
+        if stage in doc:
+            sections[stage] = _parse_section(stage, doc[stage], where, seen)
+    if not sections:
+        raise ChainError(f"{where}: a chain has at least one section ({', '.join(STAGES)})")
 
-    level = doc.get("level", "minimal")
-    if level not in LEVELS:
-        raise ChainError(f"{where}: the level is one of {', '.join(LEVELS)}, got {level!r}")
-
-    steps: list[Step] = []
-    seen: set[str] = set()
-    for raw in raw_steps:
-        if not isinstance(raw, dict):
-            raise ChainError(f"{where}: a step is a mapping")
-        for key in raw:
-            if key not in STEP_KEYS:
-                raise ChainError(f"{where}: step: unknown key '{key}' (allowed: {', '.join(STEP_KEYS)})")
-        for key in ("name", "fn"):
-            if key not in raw:
-                raise ChainError(f"{where}: a step needs '{key}'")
-        sname = raw["name"]
-        if not isinstance(sname, str) or not _IDENT.match(sname):
-            raise ChainError(f"{where}: the step name '{sname}' is not an identifier")
-        if sname in seen:
-            raise ChainError(f"{where}: the step name '{sname}' is used twice")
-        seen.add(sname)
-        cfg = raw.get("cfg")
-        if cfg is not None and not isinstance(cfg, dict):
-            raise ChainError(f"{where}: step '{sname}': `cfg` is a mapping of fields")
-        steps.append(Step(sname, raw["fn"], cfg, raw.get("in"), raw.get("out")))
-
-    return Chain(name, doc.get("stage"), list(requires), doc["in"], doc["out"], steps, Path(path), level)
+    return Chain(name, list(requires), doc["in"], doc["out"], sections, Path(path))
 
 
 def load_chains(paths: list[Path]) -> list[Chain]:
-    """Read several `.cbchain` files; in a folder, a chain is written once per level."""
+    """Read several `.cbchain` files; in a folder, a chain is written once."""
     chains: list[Chain] = []
     where: dict[tuple, Path] = {}
     for path in paths:
         _p, _label, data = parse_yaml_file(Path(path))
         chain = parse_chain(data, Path(path))
-        key = (chain.name, chain.level, Path(path).parent)
+        key = (chain.name, Path(path).parent)
         if key in where:
             raise ChainError(f"the chain '{chain.name}' is written twice: {where[key]} and {path}")
         where[key] = Path(path)
@@ -148,14 +209,21 @@ def _camel(name: str) -> str:
     return "".join(part.capitalize() for part in name.split("_"))
 
 
-def symbol_base(chain: Chain) -> str:
-    """The base of the C++ names of a chain: `Steering`, or `SteeringSim` for its sim level."""
-    return _camel(chain.name) + ("Sim" if chain.level == "sim" else "")
+def symbol_base(chain: Chain, stage: str) -> str:
+    """The base of the C++ names of a section: `BrakeProcessing`, `SteeringSimulation`."""
+    return _camel(chain.name) + _camel(stage)
 
 
-def header_name(chain: Chain) -> str:
-    """The generated header of a chain."""
-    return f"combus_chain_{chain.name}{'_sim' if chain.level == 'sim' else ''}.h"
+def header_name(chain: Chain, stage: str) -> str:
+    """The generated header of a section."""
+    return f"combus_chain_{chain.name}_{stage}.h"
+
+
+def guard_flags(chain: Chain, stage: str) -> list[str]:
+    """The flags a section needs: those of the chain, then those of the section."""
+    flags = list(chain.requires)
+    flags += [f for f in chain.sections[stage].requires if f not in flags]
+    return flags
 
 
 def _suggest(name: str, known) -> str:
@@ -173,12 +241,18 @@ def _channel(chain: Chain, role: str, name: str, kinds: dict[str, str]) -> str:
     return f"{enum}::{name}"
 
 
-def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Path) -> str:
-    """The text of `combus_chain_<name>.h`."""
+def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: dict[str, str],
+                   src_root: Path) -> str:
+    """The text of `combus_chain_<name>_<stage>.h`; `in_name` is the channel the section starts from."""
     where = chain.path.name
-    cname = symbol_base(chain)
-    in_id = _channel(chain, "the input", chain.in_ch, kinds)
+    section = chain.sections[stage]
+    cname = symbol_base(chain, stage)
+    in_id = _channel(chain, "the input", in_name, kinds)
     out_id = _channel(chain, "the output", chain.out_ch, kinds)
+
+    if section.module is not None:
+        raise ChainError(f"{where}: section '{stage}': the module '{section.module}' cannot be generated yet "
+                         f"(its sheet, `@cbmodule`, is not written)")
 
     includes: list[str] = []
     uses_norm = False
@@ -186,7 +260,7 @@ def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Pa
     state_lines: list[str] = []
     proc_blocks: list[str] = []
 
-    for step in chain.steps:
+    for step in section.steps:
         label = f"{where}: step '{step.name}'"
         info = sheet.procs.get(step.fn)
         if info is None:
@@ -204,6 +278,8 @@ def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Pa
         lines = [f"\t{{ .name = \"{step.name}\","]
         if step.in_ch is not None:
             lines.append(f"\t  .inCh  = {_channel(chain, f'the input of step {step.name}', step.in_ch, kinds)},")
+            if step.in_prev:
+                lines.append("\t  .inPrev = true,")
         if step.out_ch is not None:
             lines.append(f"\t  .outCh = {_channel(chain, f'the output of step {step.name}', step.out_ch, kinds)},")
         lines.append(f"\t  .fn    = {step.fn},")
@@ -230,13 +306,14 @@ def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Pa
         lines.append("\t},")
         proc_blocks.append("\n".join(lines))
 
+    flags = guard_flags(chain, stage)
     out: list[str] = []
-    out.append(f"// GENERATED by the ComBus Builder from {where}: do not edit.")
+    out.append(f"// GENERATED by the ComBus Builder from {where} (section {stage}): do not edit.")
     out.append("")
     out.append("#pragma once")
     out.append("")
-    if chain.requires:
-        out.append("#if " + " && ".join(f"defined({flag})" for flag in chain.requires))
+    if flags:
+        out.append("#if " + " && ".join(f"defined({flag})" for flag in flags))
         out.append("")
     out.append("#include <cstdint>")
     out.append("#include <iterator>   // std::size")
@@ -279,19 +356,19 @@ def render_chain(chain: Chain, sheet: Sheet, kinds: dict[str, str], src_root: Pa
     for line in state_lines:
         out.append(f"\t{line.split()[2]} = {{}};")
     out.append("}")
-    if chain.requires:
+    if flags:
         out.append("")
         out.append("#endif")
     return "\n".join(out) + "\n"
 
 
-def emit_chains(chains: list[Chain], sheet: Sheet, kinds: dict[str, str], src_root: Path, out_dir: Path) -> list[Path]:
-    """Write `combus_chain_<name>.h` for each chain into `out_dir`; return the paths."""
+def emit_sections(units, sheet: Sheet, kinds: dict[str, str], src_root: Path, out_dir: Path) -> list[Path]:
+    """Write `combus_chain_<name>_<stage>.h` for each (chain, stage, in_name) of `units`; return the paths."""
     from .generator import _safe_write   # local: generator imports this module
     written: list[Path] = []
-    for chain in chains:
-        path = Path(out_dir) / header_name(chain)
-        _safe_write(path, render_chain(chain, sheet, kinds, src_root))
+    for chain, stage, in_name in units:
+        path = Path(out_dir) / header_name(chain, stage)
+        _safe_write(path, render_section(chain, stage, in_name, sheet, kinds, src_root))
         written.append(path)
     return written
 

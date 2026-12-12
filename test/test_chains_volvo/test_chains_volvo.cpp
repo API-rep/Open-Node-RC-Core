@@ -6,9 +6,10 @@
  *   real runner of the machine (chain_runner.cpp), stage by stage, on a hand-made
  *   clock (20 ms per loop).  The tests write what the remote sends and read what
  *   the actuators get:
- *   - minimal level: the controls move the machine directly;
+ *   - minimal level: the processing alone, the controls move the machine directly;
  *   - simulation level: the steering and dump rams take their time;
- *   - the switch between the two.
+ *   - the switch between the two;
+ *   - a machine that is not running keeps no simulation state.
  *
  *   No jumper needed.  Run: pio test -e test_chains_volvo
  *****************************************************************************/
@@ -66,15 +67,22 @@ static bool getD(DigitalComBusID id)
 }
 
 
-/** @brief `n` loops: the input stage, then the machine stage. */
+/** @brief `n` loops: the snapshot, the processing stage, then the simulation stage. */
 
 static void loops(uint32_t n)
 {
 	for (uint32_t i = 0u; i < n; ++i) {
 		s_now += 20u;
-		chains_input_update(comBus);
-		chains_machine_update(comBus);
+		chains_begin(comBus);
+		chains_processing_update(comBus);
+		chains_simulation_update(comBus);
 	}
+}
+
+
+static void setRunLevel(RunLevel level)
+{
+	setA(AnalogComBusID::RUNLEVEL, static_cast<uint16_t>(level));
 }
 
 
@@ -92,6 +100,7 @@ static void pressSimButton(void)
 void setUp(void)
 {
 	cb_time_set_source(fakeNow);
+	setRunLevel(RunLevel::RUNNING);
 
 		// The remote at rest, the minimal level
 	setA(AnalogComBusID::THROTTLE_STICK, kRest);
@@ -132,20 +141,6 @@ void test_minimal_the_wheels_get_exactly_what_the_stick_says(void)
 }
 
 
-void test_the_cockpit_keeps_the_amount_and_the_direction_apart(void)
-{
-	setA(AnalogComBusID::THROTTLE_STICK, kHalfRev);
-	loops(1u);
-	TEST_ASSERT_EQUAL_UINT16(CbusNeutral - 1u, getA(AnalogComBusID::DIRECTION_CTRL));    // -1
-	TEST_ASSERT_EQUAL_UINT16(kHalfFwd, getA(AnalogComBusID::ACCEL_CTRL));                // the amount, positive
-
-	setA(AnalogComBusID::THROTTLE_STICK, kRest);
-	loops(1u);
-	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::DIRECTION_CTRL));
-	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::ACCEL_CTRL));
-}
-
-
 void test_minimal_the_steering_and_the_dump_follow_at_once(void)
 {
 	setA(AnalogComBusID::STEERING_STICK, kFull);
@@ -160,11 +155,11 @@ void test_the_horn_follows_its_button(void)
 {
 	setD(DigitalComBusID::HORN_BTN, true);
 	loops(1u);
-	TEST_ASSERT_TRUE(getD(DigitalComBusID::HORN_CTRL));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::HORN_BUS));
 
 	setD(DigitalComBusID::HORN_BTN, false);
 	loops(1u);
-	TEST_ASSERT_FALSE(getD(DigitalComBusID::HORN_CTRL));
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::HORN_BUS));
 }
 
 
@@ -255,6 +250,33 @@ void test_back_to_minimal_the_steering_is_immediate_again(void)
 }
 
 
+void test_sim_a_machine_that_is_not_running_keeps_no_simulation_state(void)
+{
+	pressSimButton();
+	setRunLevel(RunLevel::IDLE);
+	setA(AnalogComBusID::STEERING_STICK, kFull);
+	loops(40u);
+
+		// The ram never leaves the straight position while the machine is not running
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::STEERING_BUS));
+
+		// Running again: it starts from straight and takes its time
+	setRunLevel(RunLevel::RUNNING);
+	loops(3u);
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::STEERING_BUS) > kRest);
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::STEERING_BUS) < kHalfFwd);
+}
+
+
+void test_minimal_a_machine_that_is_not_running_still_follows_the_sticks(void)
+{
+	setRunLevel(RunLevel::IDLE);
+	setA(AnalogComBusID::STEERING_STICK, kFull);
+	loops(1u);
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::STEERING_BUS));
+}
+
+
 
 // =============================================================================
 // 4. RUNNER
@@ -266,7 +288,6 @@ void setup()
 	UNITY_BEGIN();
 
 	RUN_TEST(test_minimal_the_wheels_get_exactly_what_the_stick_says);
-	RUN_TEST(test_the_cockpit_keeps_the_amount_and_the_direction_apart);
 	RUN_TEST(test_minimal_the_steering_and_the_dump_follow_at_once);
 	RUN_TEST(test_the_brake_goes_from_released_to_full);
 	RUN_TEST(test_the_horn_follows_its_button);
@@ -276,6 +297,8 @@ void setup()
 	RUN_TEST(test_sim_the_dump_lifts_slower_than_it_lowers);
 	RUN_TEST(test_sim_the_traction_is_still_direct);
 	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
+	RUN_TEST(test_sim_a_machine_that_is_not_running_keeps_no_simulation_state);
+	RUN_TEST(test_minimal_a_machine_that_is_not_running_still_follows_the_sticks);
 
 	UNITY_END();
 }

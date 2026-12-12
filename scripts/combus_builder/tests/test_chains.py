@@ -1,18 +1,22 @@
-"""A `.cbchain` file: one processing chain, written in YAML, generated as C++.
+"""A `.cbchain` file: one subsystem, written in YAML as ONE chain with sections, generated as C++.
 
-Rules (doc/WIP - ComBus processors.md, 5.2 and 5.5):
-  K1  A chain has a name, an input, an output and steps; nothing else is accepted
-      (`requires` and `stage` aside).  Names are identifiers; step names are unique.
+Rules (doc/WIP - ComBus processors.md, 5.2, 5.5 and 5.9):
+  K1  A chain has a name, an `in`, an `out` and at least one section (`processing`,
+      `simulation`); nothing else is accepted (`requires` aside).  Names are identifiers;
+      step names are unique in the whole chain.
   K2  The input and the output of the chain, and the channels of a step, are channels
       that exist; the closest name is suggested.
   K3  A step names a processor of the sheets; the closest name is suggested.
   K4  The configuration of a step is written with the fields of its C++ structure
       (proc_sheet); it is required when the processor has one, refused when it has none.
   K5  A processor with a state gets its own state, one per step: never shared.
-  K6  The generated header is self-contained: includes, one configuration per step,
-      the array of processors, the descriptor of the chain.
-  K7  The flags of `requires` guard the whole content.
-  K8  Two chains of the same name are refused.
+  K6  The generated header of a section is self-contained: includes, one configuration
+      per step, the array of processors, the descriptor of the section.
+  K7  The flags of `requires` (the chain's, then the section's) guard the whole content.
+  K8  Two chains of the same name in a folder are refused.
+  K9  The constants of the bus norm keep their name.
+  K10 A section is a list of steps or a module, not both; a section without steps is a copy.
+  K11 A step reads a bus as it was at the end of the previous loop with `in: BUS@prev`.
 """
 
 import sys
@@ -25,7 +29,8 @@ REPO_ROOT = THIS_DIR.parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.combus_builder.chains import (ChainError, load_chains, parse_chain, render_chain)
+from scripts.combus_builder.chains import (ChainError, header_name, load_chains, parse_chain, render_section,
+                                           symbol_base)
 from scripts.combus_builder.proc_sheet import load_headers
 
 SRC = REPO_ROOT / "src"
@@ -54,16 +59,10 @@ struct CbBtnState {
 """,
 }
 
-CHAIN = {
-    "chain": "brake_input",
-    "requires": ["HAS_REMOTE", "HAS_INPUT_PROC"],
-    "in": "BRAKE_STICK",
-    "out": "BRAKE_BUS",
-    "steps": [
-        {"name": "brake_abs", "fn": "cb_abs_fn"},
-        {"name": "brake_scale", "fn": "cb_scale_fn", "cfg": {"inMax": 32768, "outMax": 65535}},
-    ],
-}
+STEPS = [
+    {"name": "brake_abs", "fn": "cb_abs_fn"},
+    {"name": "brake_scale", "fn": "cb_scale_fn", "cfg": {"inMax": 32768, "outMax": 65535}},
+]
 
 
 @pytest.fixture()
@@ -77,14 +76,22 @@ def sheet(tmp_path):
     return load_headers(paths), tmp_path / "src"
 
 
+def _doc(steps=STEPS, section_requires=("HAS_REMOTE", "HAS_INPUT_PROC"), **over):
+    """A chain with its `processing` section; `over` replaces top-level keys."""
+    section = {"requires": list(section_requires), "steps": steps}
+    doc = {"chain": "brake_input", "in": "BRAKE_STICK", "out": "BRAKE_BUS", "processing": section}
+    doc.update(over)
+    return doc
+
+
 def _chain(**over):
-    doc = {**CHAIN, **over}
-    return parse_chain(doc, Path("x.cbchain"))
+    return parse_chain(_doc(**over), Path("x.cbchain"))
 
 
-def _render(sheet, **over):
+def _render(sheet, stage="processing", in_name=None, **over):
     s, root = sheet
-    return render_chain(_chain(**over), s, KINDS, root)
+    chain = _chain(**over)
+    return render_section(chain, stage, in_name or chain.in_ch, s, KINDS, root)
 
 
 # --- K1 ---------------------------------------------------------------------
@@ -92,20 +99,38 @@ def _render(sheet, **over):
 def test_k1_a_minimal_chain_is_read():
     c = _chain()
     assert c.name == "brake_input"
-    assert [s.name for s in c.steps] == ["brake_abs", "brake_scale"]
-    assert c.requires == ["HAS_REMOTE", "HAS_INPUT_PROC"]
+    assert [s.name for s in c.sections["processing"].steps] == ["brake_abs", "brake_scale"]
+    assert c.sections["processing"].requires == ["HAS_REMOTE", "HAS_INPUT_PROC"]
+    assert c.requires == []
 
 
-@pytest.mark.parametrize("key", ["chain", "in", "out", "steps"])
+@pytest.mark.parametrize("key", ["chain", "in", "out"])
 def test_k1_a_missing_key_is_refused(key):
-    doc = {k: v for k, v in CHAIN.items() if k != key}
+    doc = {k: v for k, v in _doc().items() if k != key}
     with pytest.raises(ChainError, match=key):
+        parse_chain(doc, Path("x.cbchain"))
+
+
+def test_k1_a_chain_without_a_section_is_refused():
+    doc = {k: v for k, v in _doc().items() if k != "processing"}
+    with pytest.raises(ChainError, match="section"):
         parse_chain(doc, Path("x.cbchain"))
 
 
 def test_k1_an_unknown_key_of_the_chain_is_refused():
     with pytest.raises(ChainError, match="priority"):
         _chain(priority=3)
+
+
+def test_k1_the_old_keys_are_refused():
+    for key in ("stage", "level", "steps"):
+        with pytest.raises(ChainError, match=key):
+            _chain(**{key: "x"})
+
+
+def test_k1_an_unknown_key_of_a_section_is_refused():
+    with pytest.raises(ChainError, match="when"):
+        _chain(processing={"when": "x"})
 
 
 def test_k1_an_unknown_key_of_a_step_is_refused():
@@ -125,11 +150,18 @@ def test_k1_step_names_are_unique():
         _chain(steps=steps)
 
 
-def test_k1_a_chain_without_steps_is_a_plain_copy(sheet):
+def test_k1_step_names_are_unique_across_the_sections():
+    doc = _doc(steps=[{"name": "a", "fn": "cb_abs_fn"}])
+    doc["simulation"] = {"steps": [{"name": "a", "fn": "cb_abs_fn"}]}
+    with pytest.raises(ChainError, match="'a'"):
+        parse_chain(doc, Path("x.cbchain"))
+
+
+def test_k1_a_section_without_steps_is_a_plain_copy(sheet):
     text = _render(sheet, steps=[])
     assert ".procs     = nullptr," in text
     assert ".procCount = 0u," in text
-    assert "CbProc kBrakeInputProcs" not in text
+    assert "kBrakeInputProcessingProcs" not in text
 
 
 def test_k1_steps_must_be_a_list():
@@ -137,8 +169,9 @@ def test_k1_steps_must_be_a_list():
         _chain(steps="none")
 
 
-def test_k1_the_stage_key_is_accepted():
-    assert _chain(stage="input").name == "brake_input"
+def test_k1_in_and_out_are_channels_not_previous_loop_reads():
+    with pytest.raises(ChainError, match="in"):
+        _chain(**{"in": "BRAKE_STICK@prev"})
 
 
 # --- K2 ---------------------------------------------------------------------
@@ -164,6 +197,11 @@ def test_k2_a_channel_of_a_step_uses_its_own_kind(sheet):
     text = _render(sheet, steps=steps)
     assert ".inCh  = DigitalComBusID::KEY_BTN," in text
     assert ".outCh = AnalogComBusID::BRAKE_BUS," in text
+
+
+def test_k2_a_later_section_starts_from_the_output_of_the_chain(sheet):
+    text = _render(sheet, stage="processing", in_name="BRAKE_BUS")
+    assert ".inCh      = AnalogComBusID::BRAKE_BUS," in text
 
 
 # --- K3 / K4 ----------------------------------------------------------------
@@ -204,10 +242,10 @@ def test_k5_each_step_with_a_state_has_its_own(sheet):
     steps = [{"name": "key_on", "fn": "cb_btn_push_fn", "cfg": {"bound": 1, "holdMs": 0}},
              {"name": "key_off", "fn": "cb_btn_push_fn", "cfg": {"bound": 0, "holdMs": 3000}}]
     text = _render(sheet, steps=steps)
-    assert "static CbBtnState gBrakeInputKeyOnState {};" in text
-    assert "static CbBtnState gBrakeInputKeyOffState {};" in text
-    assert ".state = &gBrakeInputKeyOnState" in text
-    assert ".state = &gBrakeInputKeyOffState" in text
+    assert "static CbBtnState gBrakeInputProcessingKeyOnState {};" in text
+    assert "static CbBtnState gBrakeInputProcessingKeyOffState {};" in text
+    assert ".state = &gBrakeInputProcessingKeyOnState" in text
+    assert ".state = &gBrakeInputProcessingKeyOffState" in text
 
 
 def test_k5_a_stateless_step_has_no_state(sheet):
@@ -223,17 +261,17 @@ def test_k6_the_header_is_self_contained_and_complete(sheet):
     assert "#include <core/system/combus/processors/math/cb_scale.h>" in text
     assert "#include <core/system/combus/processors/math/cb_abs.h>" in text
     assert "#include <combus.h>" in text
-    assert "static constexpr CbScaleCfg kBrakeInputBrakeScaleCfg {" in text
+    assert "static constexpr CbScaleCfg kBrakeInputProcessingBrakeScaleCfg {" in text
     assert ".inMax = 32768u," in text
     assert ".outMax = 65535u," in text
-    assert "static CbProc kBrakeInputProcs[] = {" in text
+    assert "static CbProc kBrakeInputProcessingProcs[] = {" in text
     assert '{ .name = "brake_abs",' in text
     assert ".fn    = cb_abs_fn," in text
-    assert ".cfg   = &kBrakeInputBrakeScaleCfg," in text
-    assert "static CbChain kBrakeInputChain = {" in text
+    assert ".cfg   = &kBrakeInputProcessingBrakeScaleCfg," in text
+    assert "static CbChain kBrakeInputProcessingChain = {" in text
     assert ".inCh      = AnalogComBusID::BRAKE_STICK," in text
     assert ".outCh     = AnalogComBusID::BRAKE_BUS," in text
-    assert ".procCount = static_cast<uint8_t>(std::size(kBrakeInputProcs))," in text
+    assert ".procCount = static_cast<uint8_t>(std::size(kBrakeInputProcessingProcs))," in text
 
 
 def test_k6_the_steps_keep_their_order(sheet):
@@ -246,14 +284,31 @@ def test_k6_a_header_says_where_it_comes_from(sheet):
     assert "x.cbchain" in _render(sheet)
 
 
+def test_k6_a_section_has_its_own_symbols_and_header():
+    c = _chain()
+    assert symbol_base(c, "processing") == "BrakeInputProcessing"
+    assert symbol_base(c, "simulation") == "BrakeInputSimulation"
+    assert header_name(c, "simulation") == "combus_chain_brake_input_simulation.h"
+
+
 def test_k7_the_flags_guard_the_whole_content(sheet):
     text = _render(sheet)
     assert "#if defined(HAS_REMOTE) && defined(HAS_INPUT_PROC)" in text
     assert text.rstrip().endswith("#endif")
 
 
+def test_k7_the_flags_of_the_chain_come_before_those_of_the_section(sheet):
+    text = _render(sheet, requires=["HAS_BOARD"])
+    assert "#if defined(HAS_BOARD) && defined(HAS_REMOTE) && defined(HAS_INPUT_PROC)" in text
+
+
+def test_k7_a_flag_written_twice_is_asked_once(sheet):
+    text = _render(sheet, requires=["HAS_REMOTE"])
+    assert "#if defined(HAS_REMOTE) && defined(HAS_INPUT_PROC)" in text
+
+
 def test_k7_without_flags_there_is_no_guard(sheet):
-    text = _render(sheet, requires=[])
+    text = _render(sheet, section_requires=[])
     assert "#if defined" not in text
 
 
@@ -263,8 +318,8 @@ def test_k8_two_chains_of_the_same_name_are_refused(tmp_path):
     import yaml
     a = tmp_path / "a.cbchain"
     b = tmp_path / "b.cbchain"
-    a.write_text(yaml.safe_dump(CHAIN), encoding="utf-8")
-    b.write_text(yaml.safe_dump(CHAIN), encoding="utf-8")
+    a.write_text(yaml.safe_dump(_doc()), encoding="utf-8")
+    b.write_text(yaml.safe_dump(_doc()), encoding="utf-8")
     with pytest.raises(ChainError, match="brake_input"):
         load_chains([a, b])
 
@@ -288,3 +343,70 @@ def test_k9_a_constant_of_the_norm_keeps_its_name_and_its_header_is_included(she
 
 def test_k9_without_a_constant_the_norm_header_is_not_included(sheet):
     assert "combus_res.h" not in _render(sheet)
+
+
+# --- K10: sections ----------------------------------------------------------
+
+def test_k10_a_section_written_alone_is_a_copy():
+    doc = _doc()
+    doc["processing"] = None
+    c = parse_chain(doc, Path("x.cbchain"))
+    assert c.sections["processing"].is_copy
+
+
+def test_k10_the_two_sections_are_read():
+    doc = _doc()
+    doc["simulation"] = {"requires": ["HAS_SIM_PROC"], "steps": [{"name": "ramp", "fn": "cb_abs_fn"}]}
+    c = parse_chain(doc, Path("x.cbchain"))
+    assert list(c.sections) == ["processing", "simulation"]
+    assert c.sections["simulation"].requires == ["HAS_SIM_PROC"]
+
+
+def test_k10_steps_and_a_module_in_the_same_section_are_refused():
+    doc = _doc()
+    doc["simulation"] = {"module": "traction", "steps": [{"name": "a", "fn": "cb_abs_fn"}]}
+    with pytest.raises(ChainError, match="not both"):
+        parse_chain(doc, Path("x.cbchain"))
+
+
+def test_k10_a_module_is_read_but_not_generated_yet(sheet):
+    doc = _doc()
+    doc["simulation"] = {"module": "traction"}
+    c = parse_chain(doc, Path("x.cbchain"))
+    assert c.sections["simulation"].module == "traction"
+    s, root = sheet
+    with pytest.raises(ChainError, match="traction"):
+        render_section(c, "simulation", "BRAKE_BUS", s, KINDS, root)
+
+
+def test_k10_the_name_of_a_module_is_an_identifier():
+    doc = _doc()
+    doc["simulation"] = {"module": "Traction Module"}
+    with pytest.raises(ChainError, match="Traction Module"):
+        parse_chain(doc, Path("x.cbchain"))
+
+
+# --- K11: the previous loop -------------------------------------------------
+
+def test_k11_a_step_reads_the_previous_loop():
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS@prev"}]
+    step = _chain(steps=steps).sections["processing"].steps[0]
+    assert (step.in_ch, step.in_prev) == ("BRAKE_BUS", True)
+
+
+def test_k11_a_step_reads_the_bus_as_it_is_by_default():
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS"}]
+    step = _chain(steps=steps).sections["processing"].steps[0]
+    assert (step.in_ch, step.in_prev) == ("BRAKE_BUS", False)
+
+
+def test_k11_the_previous_loop_is_marked_in_the_generated_step(sheet):
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS@prev"}]
+    text = _render(sheet, steps=steps)
+    assert ".inCh  = AnalogComBusID::BRAKE_BUS," in text
+    assert ".inPrev = true," in text
+
+
+def test_k11_a_step_that_reads_the_bus_now_does_not_set_the_mark(sheet):
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS"}]
+    assert "inPrev" not in _render(sheet, steps=steps)

@@ -376,6 +376,75 @@ void test_runner_holds_a_value_beyond_the_bus_at_its_end(void) {
 
 
 // =============================================================================
+// THE RUNNER: THE SNAPSHOT OF THE PREVIOUS LOOP
+// =============================================================================
+
+  /** A processor that passes its secondary input on as the pipeline value. */
+static void takeSecondaryIn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
+    value = proc->inValue;
+}
+
+static uint16_t rawA(AnalogComBusID id) { return comBus.analogBus[static_cast<uint8_t>(id)].value; }
+static void     setRawA(AnalogComBusID id, uint16_t v) { comBus.analogBus[static_cast<uint8_t>(id)].value = v; }
+
+  /** A step that reads `@prev` sees the bus as it was when the snapshot was taken, not as a section has written it since. */
+void test_a_step_reads_the_previous_loop_from_the_snapshot(void) {
+    CbProc procs[] = { { .name = "prev", .inCh = AnalogComBusID::BRAKE_BUS, .inPrev = true, .fn = takeSecondaryIn } };
+    CbChain chain  = { .name = "c", .inCh = AnalogComBusID::TRACTION_BUS, .outCh = AnalogComBusID::BRAKE_BUS,
+                       .procs = procs, .procCount = 1u };
+    CbSnapshot snap = {};
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 1000u);
+    proc_chain_snapshot(comBus, snap);
+    setRawA(AnalogComBusID::BRAKE_BUS, 2000u);           // a section of this loop wrote the bus again
+
+    proc_chain_step(chain, comBus, &snap);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(1000u, rawA(AnalogComBusID::BRAKE_BUS), "the step did not read the snapshot");
+}
+
+  /** Without the mark, the step reads the bus as it is now. */
+void test_a_step_without_the_mark_reads_the_bus_now(void) {
+    CbProc procs[] = { { .name = "now", .inCh = AnalogComBusID::BRAKE_BUS, .fn = takeSecondaryIn } };
+    CbChain chain  = { .name = "c", .inCh = AnalogComBusID::TRACTION_BUS, .outCh = AnalogComBusID::BRAKE_BUS,
+                       .procs = procs, .procCount = 1u };
+    CbSnapshot snap = {};
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 1000u);
+    proc_chain_snapshot(comBus, snap);
+    setRawA(AnalogComBusID::BRAKE_BUS, 2000u);
+
+    proc_chain_step(chain, comBus, &snap);
+    TEST_ASSERT_EQUAL_UINT16(2000u, rawA(AnalogComBusID::BRAKE_BUS));
+}
+
+  /** A centred channel is read from the snapshot as its logical value, like from the bus. */
+void test_the_snapshot_gives_a_centred_channel_its_logical_value(void) {
+    CbProc procs[] = { { .name = "prev", .inCh = AnalogComBusID::BRAKE_STICK, .inPrev = true, .fn = takeSecondaryIn } };
+    CbChain chain  = { .name = "c", .inCh = AnalogComBusID::BRAKE_STICK, .outCh = AnalogComBusID::BRAKE_STICK,
+                       .procs = procs, .procCount = 1u };
+    CbSnapshot snap = {};
+
+    setRawA(AnalogComBusID::BRAKE_STICK, 40000u);
+    proc_chain_snapshot(comBus, snap);
+    setRawA(AnalogComBusID::BRAKE_STICK, 50000u);
+
+    proc_chain_step(chain, comBus, &snap);
+    TEST_ASSERT_EQUAL_UINT16(40000u, rawA(AnalogComBusID::BRAKE_STICK));
+}
+
+  /** Without a snapshot, a step that asked for the previous loop reads the bus: nothing breaks. */
+void test_without_a_snapshot_the_previous_loop_is_the_bus(void) {
+    CbProc procs[] = { { .name = "prev", .inCh = AnalogComBusID::BRAKE_BUS, .inPrev = true, .fn = takeSecondaryIn } };
+    CbChain chain  = { .name = "c", .inCh = AnalogComBusID::TRACTION_BUS, .outCh = AnalogComBusID::BRAKE_BUS,
+                       .procs = procs, .procCount = 1u };
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 2000u);
+    proc_chain_step(chain, comBus);
+    TEST_ASSERT_EQUAL_UINT16(2000u, rawA(AnalogComBusID::BRAKE_BUS));
+}
+
+
+// =============================================================================
 // RUNNER
 // =============================================================================
 
@@ -401,6 +470,10 @@ void setup() {
     RUN_TEST(test_row17_only_the_start_is_refused);
     RUN_TEST(test_runner_gives_a_centred_channel_back_as_it_was);
     RUN_TEST(test_runner_holds_a_value_beyond_the_bus_at_its_end);
+    RUN_TEST(test_a_step_reads_the_previous_loop_from_the_snapshot);
+    RUN_TEST(test_a_step_without_the_mark_reads_the_bus_now);
+    RUN_TEST(test_the_snapshot_gives_a_centred_channel_its_logical_value);
+    RUN_TEST(test_without_a_snapshot_the_previous_loop_is_the_bus);
 
     UNITY_END();
 }

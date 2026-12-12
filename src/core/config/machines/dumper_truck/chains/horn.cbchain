@@ -1,0 +1,8 @@
+# horn.cbchain — the button is the horn
+
+chain: horn
+in:  HORN_BTN
+out: HORN_BUS
+
+processing:
+  requires: [HAS_INPUT_PROC, HAS_REMOTE]

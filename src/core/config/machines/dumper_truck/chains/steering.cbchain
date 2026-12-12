@@ -1,8 +1,17 @@
-# steering.cbchain — the wheels follow the steering wheel at once
+# steering.cbchain — the wheels follow the steering wheel
+#
+#   processing   the stick is the steering wheel: STEERING_BUS follows it at once
+#   simulation   the steering ram takes its time
+#                  ramp  5 % of one side every 20 ms away from straight; back to straight at once
 
 chain: steering
-stage: machine
-requires: [HAS_SIM_PROC]
-in:  STEERING_CTRL
+in:  STEERING_STICK
 out: STEERING_BUS
-steps: []
+
+processing:
+  requires: [HAS_INPUT_PROC, HAS_REMOTE]
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  steps:
+    - { name: ramp, fn: cb_sym_ramp_fn, cfg: { rampTimeMs: 20, accelSteps: 1638, brakeSteps: CbusNeutral, neutralBand: 0 } }

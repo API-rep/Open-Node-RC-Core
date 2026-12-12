@@ -41,6 +41,29 @@ static int32_t cbRead(const ComBus& bus, const ChanOpt& ch)
 	return bus.digitalBus[idx].value ? 1u : 0u;
 }
 
+/**
+ * @brief Read a channel variant as it was at the end of the previous loop.
+ *
+ * @details Same conversion as cbRead(); without a snapshot, the bus itself is read.
+ */
+
+static int32_t cbReadPrev(const ComBus& bus, const CbSnapshot* prev, const ChanOpt& ch)
+{
+	if (prev == nullptr) return cbRead(bus, ch);
+	if (!ch.has_value()) return 0u;
+	if (std::holds_alternative<AnalogComBusID>(*ch)) {
+		const uint8_t idx = static_cast<uint8_t>(std::get<AnalogComBusID>(*ch));
+
+			// Check for a centred channel: the chain sees its logical value
+		if (bus.analogBus[idx].zeroAtNeutral) {
+			return static_cast<int32_t>(prev->analog[idx]) - static_cast<int32_t>(CbusNeutral);
+		}
+
+		return prev->analog[idx];
+	}
+	return prev->digital[static_cast<uint8_t>(std::get<DigitalComBusID>(*ch))] ? 1u : 0u;
+}
+
 /** @brief Write a pipeline value to a channel variant on the bus.
  *
  *  @note  Proc-chain outputs are internal computed values, not physical inputs:
@@ -75,6 +98,17 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, int32_t value)
 // 1. PUBLIC API
 // =============================================================================
 
+void proc_chain_snapshot(const ComBus& bus, CbSnapshot& snap)
+{
+	for (size_t i = 0; i < static_cast<size_t>(AnalogComBusID::CH_COUNT); ++i) {
+		snap.analog[i] = bus.analogBus[i].value;
+	}
+	for (size_t i = 0; i < static_cast<size_t>(DigitalComBusID::CH_COUNT); ++i) {
+		snap.digital[i] = bus.digitalBus[i].value;
+	}
+}
+
+
 /**
  * @brief Placeholder lifecycle init for the CbChain array.
  *
@@ -93,16 +127,18 @@ void proc_chain_init(CbChain* /*channels*/, uint8_t /*count*/)
  * @details Sequence:
  *   1. Seed value from chain.inCh (0 when inCh = nullopt).
  *   2. Proc loop — all procs, in order:
- *        a. Inject secondary input: `proc.inValue` ← bus[proc.inCh].
+ *        a. Inject secondary input: `proc.inValue` ← bus[proc.inCh], or the
+ *           snapshot of the previous loop when `proc.inPrev`.
  *        b. Skip when `claimed = true`.
  *        c. Call `proc.fn(&proc, value, claimed)`.
  *        d. Commit proc side-output: bus[proc.outCh] ← proc.outValue.
  *   3. Commit final value to chain.outCh.
  *
- * @param ch   Channel descriptor (procs).
- * @param bus  Shared ComBus for this cycle.
+ * @param ch    Channel descriptor (procs).
+ * @param bus   Shared ComBus for this cycle.
+ * @param prev  Snapshot of the previous loop; nullptr = every step reads the bus.
  */
-void proc_chain_step(CbChain& ch, ComBus& bus)
+void proc_chain_step(CbChain& ch, ComBus& bus, const CbSnapshot* prev)
 {
 	// --- 1. Seed pipeline from chain.inCh ------------------------------------
 	int32_t  value   = cbRead(bus, ch.inCh);
@@ -114,7 +150,7 @@ void proc_chain_step(CbChain& ch, ComBus& bus)
 		if (proc.fn == nullptr) continue;
 
 		//  a. Inject secondary input from proc.inCh.
-		proc.inValue = cbRead(bus, proc.inCh);
+		proc.inValue = proc.inPrev ? cbReadPrev(bus, prev, proc.inCh) : cbRead(bus, proc.inCh);
 
 		//  b. Skip when claimed.
 		if (claimed) continue;
@@ -137,11 +173,12 @@ void proc_chain_step(CbChain& ch, ComBus& bus)
  * @param channels  Channel array (may be nullptr when count == 0).
  * @param count     Number of channels.
  * @param bus       Shared ComBus — forwarded to each proc_chain_step().
+ * @param prev      Snapshot of the previous loop — forwarded as well.
  */
-void proc_chain_update(CbChain* channels, uint8_t count, ComBus& bus)
+void proc_chain_update(CbChain* channels, uint8_t count, ComBus& bus, const CbSnapshot* prev)
 {
 	for (uint8_t p = 0; p < count; ++p) {
-		proc_chain_step(channels[p], bus);
+		proc_chain_step(channels[p], bus, prev);
 	}
 }
 

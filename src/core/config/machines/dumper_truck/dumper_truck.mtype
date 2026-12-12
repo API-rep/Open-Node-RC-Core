@@ -11,25 +11,20 @@ couplers:
 
 # The BASE of the type: the models it picks in core/config/combus/channels/ (one definition, written once).
 base:
-  # the cockpit
-  - ACCEL_CTRL
-  - BRAKE_CTRL
+  # the requests between subsystems
   - CRUISE_CTRL
-  - DIRECTION_CTRL
-  - DUMP_CTRL
   - GEAR_CTRL
-  - HAZARDS_CTRL
-  - HORN_CTRL
-  - INDICATOR_LEFT_CTRL
-  - INDICATOR_RIGHT_CTRL
-  - LIGHTS_CTRL
   - SIM_ENABLE_CTRL
-  - STEERING_CTRL
   - SUBGEAR_CTRL
-  # the movements
+  # the movements: the final bus of each subsystem
   - BRAKE_BUS
   - DUMP_BUS
   - ENGINE_RPM_BUS
   - GEAR_BUS
+  - HAZARDS_BUS
+  - HORN_BUS
+  - INDICATOR_LEFT_BUS
+  - INDICATOR_RIGHT_BUS
+  - LIGHTS_BUS
   - STEERING_BUS
   - TRACTION_BUS
