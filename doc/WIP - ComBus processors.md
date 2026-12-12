@@ -625,7 +625,14 @@ simulation:
 
 **Ordre de mise en production, état au 2026-12-12**
 1. Fait : parseur du nouveau `.cbchain` (sections `processing` et `simulation`, `in` / `out` uniques, `module:` lu mais pas encore généré, `in: BUS@prev`).
-2. Fait : layering par (nom, étage), génération par étage, un seul auteur par bus, règles de lecture 2 (chaînes) et `@prev`. **Reste** : la règle 3 (un module lit les sorties des chaînes de son étage), avec la fiche `@cbmodule`.
+2. Fait : layering par (nom, étage), génération par étage, un seul auteur par bus, règles de lecture 2 (chaînes) et `@prev`. La règle 3 (un module lit les sorties des chaînes de son étage, jamais celles d'un autre module) est faite avec la fiche `@cbmodule` (2026-12-12).
 3. Fait : étage 0 (photo de **toutes** les valeurs, prise en tête de boucle), reset de la simulation hors `RUNNING`, `minimal` = traitement seul (`chain_runner`).
 4. Fait : migration du dumper (onze fichiers deviennent six : `steering`, `dump`, `brake`, `traction`, `horn`, `sim_switch`) et nettoyage des channels. **À faire** : essai sur le camion.
-5. À faire : fiche `@cbmodule`, puis le module de traction : [WIP Traction module](<WIP - Traction module.md>).
+5. Fait (2026-12-12) : la fiche `@cbmodule` (`/// @cbmodule fn cfg= state= io=`, puis `@reads field=BUS[@prev]` et `@writes field=BUS` ; chaque champ est un `int32_t` de la struct `io` du module), la section `module: fn` (+ `cfg:`) d'un `.cbchain`, `CbModule` et `proc_module_step()` dans le runner (les chaînes d'un étage tournent avant ses modules), les modules lus dans `modules/` du type ou de la machine. Le premier est le squelette de traction (`dumper_truck/modules/traction.{h,cpp}`, une recopie).
+6. À faire : le module de traction lui-même : [WIP Traction module](<WIP - Traction module.md>) ; les modules ne figurent pas encore dans la vue 6 du tableau de bord (seul leur nombre est exposé).
+
+**À reprendre en fin de rework : les drapeaux `HAS_INPUT_PROC` et `HAS_SIM_PROC`** (relevé du 2026-12-12, décidé avec le propriétaire). Ils servent : 6 sections du dumper les demandent, `KEY_ACTIVE` et `DRIVE_STATE_BUS` aussi, plus une garde C++ chacun (`proc_config.cpp:19`, `chain_runner.cpp:49`). Mais ils ne changent rien aujourd'hui : partout où le dumper tourne, les deux sont définis avec `HAS_REMOTE`, sur la carte principale.
+- **`HAS_INPUT_PROC` disparaît** : si les processors d'entrée sont définis, c'est que la machine en a besoin, il n'y a rien à borner.
+- **`HAS_SIM_PROC` devient un interrupteur du builder**, pas un `requires:` écrit à chaque section : défini, le builder génère les sections `simulation` ; absent, il ne génère que le traitement (un petit matériel qui ne compile que les processors de base).
+- Une section tourne là où son bus `out` est produit (la carte principale) et là où les channels qu'elle lit existent (le builder déduit `HAS_REMOTE` des entrées) ; `DRIVE_STATE_BUS` (personne ne l'écrit) part avec les processors de boîte.
+- On garde `HAS_REMOTE`, `HAS_REMOTE_PS4`, `HAS_IGNIT_KEY` et la famille failsafe : ils décrivent du matériel ou un module réel.

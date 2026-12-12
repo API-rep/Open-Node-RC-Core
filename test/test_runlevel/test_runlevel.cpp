@@ -36,6 +36,7 @@
 #include <Arduino.h>
 #include <unity.h>
 #include <iterator>   // std::size
+#include <stddef.h>   // offsetof
 
 #include "combus.h"
 #include <core/system/combus/combus_defs.h>
@@ -445,6 +446,73 @@ void test_without_a_snapshot_the_previous_loop_is_the_bus(void) {
 
 
 // =============================================================================
+// THE RUNNER: A MODULE
+// =============================================================================
+
+struct SumIo {
+    int32_t now;      ///< read: a centred bus, as it is now
+    int32_t before;   ///< read: an uncentred bus, as it was at the end of the previous loop
+    int32_t sum;      ///< written: an uncentred bus
+    int32_t back;     ///< written: a centred bus
+};
+
+  /** The module under test: the sum of what it reads, and the opposite of `now`. */
+static void sumModule(const void* /*cfg*/, void* /*state*/, void* io) {
+    SumIo* p = static_cast<SumIo*>(io);
+    p->sum  = p->now + p->before;
+    p->back = -p->now;
+}
+
+static const CbModuleBinding kSumReads[] = {
+    { offsetof(SumIo, now),    AnalogComBusID::BRAKE_STICK, false },    // centred: read signed
+    { offsetof(SumIo, before), AnalogComBusID::BRAKE_BUS,   true  },    // the previous loop
+};
+static const CbModuleBinding kSumWrites[] = {
+    { offsetof(SumIo, sum),  AnalogComBusID::BRAKE_BUS,   false },
+    { offsetof(SumIo, back), AnalogComBusID::BRAKE_STICK, false },
+};
+
+  /** The runner fills the module from the buses (the snapshot for `@prev`), then writes its fields back. */
+void test_a_module_is_filled_called_and_written_back(void) {
+    SumIo io {};
+    CbModule m = { .name = "sum", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &io,
+                   .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u };
+    CbSnapshot snap = {};
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 100u);
+    setRawA(AnalogComBusID::BRAKE_STICK, CbusNeutral + 5u);       // +5
+    proc_chain_snapshot(comBus, snap);
+    setRawA(AnalogComBusID::BRAKE_BUS, 9999u);                    // written again since
+
+    proc_module_step(m, comBus, &snap);
+
+    TEST_ASSERT_EQUAL_INT32(5, io.now);
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(100, io.before, "the module did not get the snapshot");
+    TEST_ASSERT_EQUAL_UINT16(105u, rawA(AnalogComBusID::BRAKE_BUS));                       // 5 + 100
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(CbusNeutral - 5u, rawA(AnalogComBusID::BRAKE_STICK),
+                                     "a centred bus must be written back as its raw value");
+}
+
+  /** Several modules run in order. */
+void test_modules_run_in_order(void) {
+    SumIo a {}, b {};
+    CbModule ms[] = {
+        { .name = "a", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &a,
+          .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u },
+        { .name = "b", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &b,
+          .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u },
+    };
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 10u);
+    setRawA(AnalogComBusID::BRAKE_STICK, CbusNeutral + 1u);       // +1
+    proc_module_update(ms, 2u, comBus);                           // no snapshot: the previous loop is the bus
+
+    TEST_ASSERT_EQUAL_INT32(1, a.now);
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, b.now, "the second module did not see what the first one wrote");
+}
+
+
+// =============================================================================
 // RUNNER
 // =============================================================================
 
@@ -474,6 +542,8 @@ void setup() {
     RUN_TEST(test_a_step_without_the_mark_reads_the_bus_now);
     RUN_TEST(test_the_snapshot_gives_a_centred_channel_its_logical_value);
     RUN_TEST(test_without_a_snapshot_the_previous_loop_is_the_bus);
+    RUN_TEST(test_a_module_is_filled_called_and_written_back);
+    RUN_TEST(test_modules_run_in_order);
 
     UNITY_END();
 }

@@ -168,6 +168,43 @@ void proc_chain_step(CbChain& ch, ComBus& bus, const CbSnapshot* prev)
 
 
 /**
+ * @brief Run one module.
+ *
+ * @details In order: 1. every read field of `io` is filled from its bus (or from the
+ *   snapshot when bound `@prev`); 2. the module is called; 3. every write field is
+ *   written to its bus.  A field the module does not set keeps its last value.
+ */
+void proc_module_step(CbModule& m, ComBus& bus, const CbSnapshot* prev)
+{
+	uint8_t* io = static_cast<uint8_t*>(m.io);
+
+		// 1. Read
+	for (uint8_t i = 0; i < m.readCount; ++i) {
+		const CbModuleBinding& r = m.reads[i];
+		const ChanOpt ch = r.ch;
+		*reinterpret_cast<int32_t*>(io + r.offset) = r.prev ? cbReadPrev(bus, prev, ch) : cbRead(bus, ch);
+	}
+
+		// 2. Call
+	m.fn(m.cfg, m.state, m.io);
+
+		// 3. Write
+	for (uint8_t i = 0; i < m.writeCount; ++i) {
+		const CbModuleBinding& w = m.writes[i];
+		cbWrite(bus, ChanOpt(w.ch), *reinterpret_cast<const int32_t*>(io + w.offset));
+	}
+}
+
+
+void proc_module_update(CbModule* modules, uint8_t count, ComBus& bus, const CbSnapshot* prev)
+{
+	for (uint8_t i = 0; i < count; ++i) {
+		proc_module_step(modules[i], bus, prev);
+	}
+}
+
+
+/**
  * @brief Update all channels — iterates the array and calls proc_chain_step().
  *
  * @param channels  Channel array (may be nullptr when count == 0).

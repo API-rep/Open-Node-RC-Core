@@ -58,8 +58,9 @@ void chains_processing_update(ComBus& bus)
 	}
 	s_sim = sim;
 
-		// 3. Processing sections
+		// 3. Processing sections: the chains, then the modules
 	proc_chain_update(kProcessingChains, kProcessingChainCount, bus, &s_prev);
+	proc_module_update(kProcessingModules, kProcessingModuleCount, bus, &s_prev);
 }
 
 
@@ -83,8 +84,15 @@ void chains_simulation_update(ComBus& bus)
 		combus_simulation_reset();
 	}
 
-		// 3. Simulation sections
+		// 3. Simulation sections: the chains, then the modules
 	proc_chain_update(kSimulationChains, kSimulationChainCount, bus, &s_prev);
+	proc_module_update(kSimulationModules, kSimulationModuleCount, bus, &s_prev);
+}
+
+
+uint8_t chains_active_module_count(void)
+{
+	return static_cast<uint8_t>(kProcessingModuleCount + (s_sim ? kSimulationModuleCount : 0u));
 }
 
 

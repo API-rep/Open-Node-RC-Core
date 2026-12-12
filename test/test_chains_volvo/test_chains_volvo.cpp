@@ -240,6 +240,25 @@ void test_sim_the_traction_is_still_direct(void)
 }
 
 
+void test_the_traction_module_runs_in_the_simulation_only(void)
+{
+	TEST_ASSERT_EQUAL_UINT8(0u, chains_active_module_count());
+	pressSimButton();
+	TEST_ASSERT_EQUAL_UINT8(1u, chains_active_module_count());
+
+		// It copies the demand to the wheels, both ways
+	const uint16_t positions[] = { kBack, kHalfRev, kRest, kHalfFwd, kFull };
+	for (uint16_t stick : positions) {
+		setA(AnalogComBusID::THROTTLE_STICK, stick);
+		loops(1u);
+		TEST_ASSERT_EQUAL_UINT16(stick, getA(AnalogComBusID::TRACTION_BUS));
+	}
+
+	pressSimButton();
+	TEST_ASSERT_EQUAL_UINT8(0u, chains_active_module_count());
+}
+
+
 void test_back_to_minimal_the_steering_is_immediate_again(void)
 {
 	pressSimButton();
@@ -296,6 +315,7 @@ void setup()
 	RUN_TEST(test_sim_the_steering_ram_takes_its_time_and_comes_back_at_once);
 	RUN_TEST(test_sim_the_dump_lifts_slower_than_it_lowers);
 	RUN_TEST(test_sim_the_traction_is_still_direct);
+	RUN_TEST(test_the_traction_module_runs_in_the_simulation_only);
 	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
 	RUN_TEST(test_sim_a_machine_that_is_not_running_keeps_no_simulation_state);
 	RUN_TEST(test_minimal_a_machine_that_is_not_running_still_follows_the_sticks);

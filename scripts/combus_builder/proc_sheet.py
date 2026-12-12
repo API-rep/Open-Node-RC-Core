@@ -6,6 +6,13 @@ A processor declares itself in its C++ header, with one annotation per function:
 
     /// @cbproc cb_btn_push_fn  cfg=CbBtnCfg  state=CbBtnState  [stateless]
 
+A module (code that holds a whole section of a chain) declares itself the same way, with the
+buses it reads and writes on the lines that follow; each name is a field of its `io` structure:
+
+    /// @cbmodule traction_update  cfg=TractionCfg  state=TractionState  io=TractionIo
+    /// @reads   demand=TRACTION_BUS  speed=TRACTION_BUS@prev
+    /// @writes  wheels=TRACTION_BUS
+
 The structure of its configuration is read from the same header (and the enumerations
 it uses from the headers that define them), so that a configuration written in YAML is
 named by the FIELDS of the C++ structure: no second lexicon to keep in step.
@@ -22,7 +29,7 @@ from __future__ import annotations
 
 import difflib
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 INT_TYPES: dict[str, tuple[int, int]] = {
@@ -81,12 +88,26 @@ class ProcInfo:
     path: Path | None = None
 
 
+@dataclass(frozen=True)
+class ModuleInfo:
+    """One module function: its structures, and the buses it reads and writes through `io`."""
+    fn: str
+    cfg: str | None
+    state: str | None
+    io: str
+    stateless: bool
+    reads: tuple[tuple[str, str, bool], ...] = ()    # (field of io, bus, read as it was at the end of the previous loop)
+    writes: tuple[tuple[str, str], ...] = ()         # (field of io, bus)
+    path: Path | None = None
+
+
 @dataclass
 class Sheet:
-    """What the headers say: the processors, their structures, the enumerations."""
+    """What the headers say: the processors, the modules, their structures, the enumerations."""
     procs: dict[str, ProcInfo]
     structs: dict[str, list[Field]]
     enums: dict[str, list[str]]
+    modules: dict[str, ModuleInfo] = field(default_factory=dict)
 
 
 # =============================================================================
@@ -94,6 +115,9 @@ class Sheet:
 # =============================================================================
 
 _PROC = re.compile(r"^\s*(?:///|\*)\s*@cbproc\s+(\w+)((?:\s+\w+=\w+)*)(\s+stateless)?\s*$", re.M)
+_MODULE = re.compile(r"^\s*(?:///|\*)\s*@cbmodule\s+(\w+)((?:\s+\w+=\w+)*)(\s+stateless)?\s*$")
+_DOC_LINE = re.compile(r"^\s*(?:///|\*)(.*)$")
+_BINDING = re.compile(r"^(\w+)=([A-Z][A-Z0-9_]*)(@prev)?$")
 _ENUM = re.compile(r"enum\s+class\s+(\w+)\s*(?::\s*\w+)?\s*\{(.*?)\}\s*;", re.S)
 _STRUCT = re.compile(r"^struct\s+(\w+)\s*\{\n(.*?)^\};", re.S | re.M)
 _FIELD = re.compile(r"^\s*(?P<type>(?:const\s+)?[\w:]+(?:<[^>]+>)?\s*\*?)\s*(?P<name>\w+)\s*(?P<default>=[^;]+)?;\s*(?P<doc>///<.*)?$")
@@ -111,6 +135,8 @@ def parse_header(text: str, path: Path | None = None) -> Sheet:
     for m in _PROC.finditer(text):
         attrs = dict(kv.split("=") for kv in m.group(2).split())
         procs[m.group(1)] = ProcInfo(m.group(1), attrs.get("cfg"), attrs.get("state"), m.group(3) is not None, path)
+
+    modules = _parse_modules(text, path)
 
     enums: dict[str, list[str]] = {}
     for m in _ENUM.finditer(_strip_comments(text)):
@@ -134,7 +160,47 @@ def parse_header(text: str, path: Path | None = None) -> Sheet:
                                 has_default=f.group("default") is not None,
                                 range=_range_of(doc)))
         structs[m.group(1)] = fields
-    return Sheet(procs, structs, enums)
+    return Sheet(procs, structs, enums, modules)
+
+
+def _parse_modules(text: str, path: Path | None) -> dict[str, ModuleInfo]:
+    """The `@cbmodule` fiches of a header, with the `@reads` and `@writes` lines that follow each."""
+    where = Path(path).name if path else "header"
+    modules: dict[str, ModuleInfo] = {}
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        m = _MODULE.match(line)
+        if m is None:
+            continue
+        attrs = dict(kv.split("=") for kv in m.group(2).split())
+        if "io" not in attrs:
+            raise ProcSheetError(f"{where}: module '{m.group(1)}' names no `io=` structure")
+        reads: list[tuple[str, str, bool]] = []
+        writes: list[tuple[str, str]] = []
+        for follow in lines[i + 1:]:
+            d = _DOC_LINE.match(follow)
+            if d is None:
+                break
+            body = d.group(1).strip()
+            kind = re.match(r"@(reads|writes)\b(.*)$", body)
+            if kind is None:
+                continue
+            for token in kind.group(2).split():
+                t = _BINDING.match(token)
+                if t is None:
+                    raise ProcSheetError(f"{where}: module '{m.group(1)}': '{token}' is not `field=BUS` "
+                                         f"(`field=BUS@prev` to read the previous loop)")
+                if kind.group(1) == "writes":
+                    if t.group(3):
+                        raise ProcSheetError(f"{where}: module '{m.group(1)}': a bus is written now, not `@prev` ({token})")
+                    writes.append((t.group(1), t.group(2)))
+                else:
+                    reads.append((t.group(1), t.group(2), t.group(3) is not None))
+        if m.group(1) in modules:
+            raise ProcSheetError(f"{where}: module '{m.group(1)}' is declared twice")
+        modules[m.group(1)] = ModuleInfo(m.group(1), attrs.get("cfg"), attrs.get("state"), attrs["io"],
+                                         m.group(3) is not None, tuple(reads), tuple(writes), path)
+    return modules
 
 
 def _range_of(doc: str) -> tuple[int, int] | None:
@@ -179,12 +245,13 @@ def load_headers(paths: list[Path]) -> Sheet:
     procs: dict[str, ProcInfo] = {}
     structs: dict[str, list[Field]] = {}
     enums: dict[str, list[str]] = {}
+    modules: dict[str, ModuleInfo] = {}
     where_of: dict[str, Path] = {}
 
     for path in paths:
         sheet = parse_header(Path(path).read_text(encoding="utf-8", errors="replace"), Path(path))
         for table, items, label in ((procs, sheet.procs, "processor"), (structs, sheet.structs, "structure"),
-                                    (enums, sheet.enums, "enumeration")):
+                                    (enums, sheet.enums, "enumeration"), (modules, sheet.modules, "module")):
             for name, value in items.items():
                 if name in table:
                     raise ProcSheetError(f"{path}: {label} '{name}' is already declared in {where_of.get(label + name)}")
@@ -199,7 +266,27 @@ def load_headers(paths: list[Path]) -> Sheet:
             if ref is not None and ref not in structs:
                 raise ProcSheetError(f"{info.path}: processor '{info.fn}' names the structure '{ref}', "
                                      f"which is not declared in the headers read")
-    return Sheet(procs, structs, enums)
+    for info in modules.values():
+        for ref in (info.cfg, info.state, info.io):
+            if ref is not None and ref not in structs:
+                raise ProcSheetError(f"{info.path}: module '{info.fn}' names the structure '{ref}', "
+                                     f"which is not declared in the headers read")
+        io_fields = {f.name: f for f in structs[info.io]}
+        for name in [r[0] for r in info.reads] + [w[0] for w in info.writes]:
+            f = io_fields.get(name)
+            if f is None:
+                raise ProcSheetError(f"{info.path}: module '{info.fn}': `{name}` is not a field of {info.io}")
+            if f.inner != "int32_t":
+                raise ProcSheetError(f"{info.path}: module '{info.fn}': {info.io}.{name} is {f.type}, "
+                                     f"a bus is carried by an int32_t")
+        seen: set[str] = set()
+        for name in [r[0] for r in info.reads] + [w[0] for w in info.writes]:
+            if name in seen:
+                raise ProcSheetError(f"{info.path}: module '{info.fn}': the field `{name}` is bound twice")
+            seen.add(name)
+        if not info.writes:
+            raise ProcSheetError(f"{info.path}: module '{info.fn}' writes no bus (`@writes`)")
+    return Sheet(procs, structs, enums, modules)
 
 
 # =============================================================================

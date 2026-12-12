@@ -5,6 +5,7 @@
 #   TRACTION_BUS     -CbusSide     0           +CbusSide
 #
 #   processing   the stick, signed, is the demand: the sign is the direction, the size is the throttle
+#   simulation   the traction module (a plain copy for now, the skeleton of the simulation)
 
 chain: traction
 in:  THROTTLE_STICK
@@ -12,3 +13,7 @@ out: TRACTION_BUS
 
 processing:
   requires: [HAS_INPUT_PROC, HAS_REMOTE]
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  module: traction_update

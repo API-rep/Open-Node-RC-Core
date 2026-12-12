@@ -94,6 +94,20 @@ void proc_chain_init(CbChain* channels, uint8_t count);
 void proc_chain_step(CbChain& ch, ComBus& bus, const CbSnapshot* prev = nullptr);
 
 /**
+ * @brief Run one module: fill its `io` from the buses, call it, write its `io` to the buses.
+ *
+ * @param m     The module.
+ * @param bus   Shared ComBus.
+ * @param prev  Snapshot of the previous loop, for the fields bound `@prev`; nullptr = the bus.
+ */
+void proc_module_step(CbModule& m, ComBus& bus, const CbSnapshot* prev = nullptr);
+
+/**
+ * @brief Run several modules, in order.
+ */
+void proc_module_update(CbModule* modules, uint8_t count, ComBus& bus, const CbSnapshot* prev = nullptr);
+
+/**
  * @brief Update all channels.
  *
  * @param channels  Channel array (may be nullptr when count == 0).

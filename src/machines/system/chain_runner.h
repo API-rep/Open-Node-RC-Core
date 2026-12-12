@@ -77,6 +77,13 @@ const CbChain& chains_active(uint8_t i);
 
 
 /**
+ * @brief How many modules run now (their sections are not listed by chains_active()).
+ */
+
+uint8_t chains_active_module_count(void);
+
+
+/**
  * @brief How many of the active sections belong to the processing stage.
  */
 

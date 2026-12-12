@@ -557,6 +557,9 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
         return 0
 
     headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
+    # The modules of a machine type or of a machine live in a `modules/` folder of theirs.
+    for folder in (Path(src_root) / "core" / "config" / "machines", Path(src_root) / "machines"):
+        headers += sorted(p for p in folder.rglob("*.h") if "modules" in p.relative_to(folder).parts)
     if project_dir is not None:
         defs = Path(project_dir) / "include" / "defs" / "machines_defs.h"
         if defs.is_file():
@@ -564,7 +567,7 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
     sheet = load_headers(headers)
     kinds = {d.id: d.type for d in definitions}
     chains = load_chains(chain_paths)
-    layers = resolve_layers(chains, Path(src_root), flags)
+    layers = resolve_layers(chains, Path(src_root), flags, sheet.modules)
 
     # One header per section that runs on the board; a section replaced by a closer one gives its place to it.
     units = [(u.chain, u.stage, u.in_name) for stage_units in layers.values() for u in stage_units]
