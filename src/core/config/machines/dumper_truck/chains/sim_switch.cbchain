@@ -3,8 +3,7 @@
 chain: sim_switch
 in:  SIM_ENABLE_CTRL
 out: SIM_ENABLE_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
-processing:
-  requires: [HAS_INPUT_PROC, HAS_REMOTE]
-  steps:
-    - { name: toggle, fn: cb_btn_toggle_fn, in: DIRECT_DRIVE_BTN, cfg: { bound: 1, holdMs: 0, trigger: ON_PRESS } }
+steps:
+  - { name: toggle, fn: cb_btn_toggle_fn, in: DIRECT_DRIVE_BTN, cfg: { bound: 1, holdMs: 0, trigger: ON_PRESS } }

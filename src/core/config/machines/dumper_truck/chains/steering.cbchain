@@ -1,15 +1,13 @@
 # steering.cbchain — the wheels follow the steering wheel
 #
-#   processing   the stick is the steering wheel: STEERING_BUS follows it at once
-#   simulation   the steering ram takes its time
-#                  ramp  5 % of one side every 20 ms away from straight; back to straight at once
+#   body        the stick is the steering wheel: STEERING_BUS follows it at once
+#   simulation  (sim) the steering ram takes its time
+#                 ramp  5 % of one side every 20 ms away from straight; back to straight at once
 
 chain: steering
 in:  STEERING_STICK
 out: STEERING_BUS
-
-processing:
-  requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
 simulation:
   requires: [HAS_SIM_PROC]

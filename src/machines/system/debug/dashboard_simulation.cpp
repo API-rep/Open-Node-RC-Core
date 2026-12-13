@@ -41,11 +41,21 @@ static const char* aCh(AnalogComBusID id)
 		case AnalogComBusID::DUMP_BUS:             return "DUMP_IN";
 		case AnalogComBusID::TRACTION_BUS:         return "TRACTION";
 		case AnalogComBusID::GEAR_BUS:             return "GEAR";
-		case AnalogComBusID::DRIVE_STATE_BUS:      return "DRV_ST";
+		case AnalogComBusID::DIRECTION_BUS:        return "DIRECTION";
 		case AnalogComBusID::BRAKE_BUS:            return "BRAKE";
 		case AnalogComBusID::SUBGEAR_CTRL:          return "SUBGEAR";
 		case AnalogComBusID::THROTTLE_STICK:       return "THR_STK";
 		default:                                    return "?";
+	}
+}
+
+/** @brief Name of a stage of the stack, for the table. */
+static const char* stageName(ChainStage stage)
+{
+	switch (stage) {
+		case ChainStage::BODY:       return "body";
+		case ChainStage::PROCESSING: return "process";
+		default:                     return "simul.";
 	}
 }
 
@@ -223,7 +233,7 @@ static void render_sim_view()
 
 		dLine("  %2u  %-6s  %-16.16s  %-20.20s %8s  %-20.20s %8s  %s",
 		      (unsigned)i,
-		      i < chains_active_processing_count() ? "process" : "simul.",
+		      stageName(chains_active_stage(i)),
 		      ch.name ? ch.name : "?",
 		      endName(ch.inCh), inVal,
 		      endName(ch.outCh), outVal,
@@ -260,7 +270,7 @@ static void render_channel_detail(uint8_t idx)
 		const int lLen = snprintf(left, sizeof(left), "  [ CHAINS ]  #%u - %s  (%s stage, %s level)",
 		                          (unsigned)(idx + 1u),
 		                          ch.name ? ch.name : "?",
-		                          idx < chains_active_processing_count() ? "processing" : "simulation",
+		                          stageName(chains_active_stage(idx)),
 		                          chains_sim_level() ? "simulation" : "minimal");
 		const int rLen = snprintf(right, sizeof(right), "uptime: %s  ", upt);
 		dLine("%s%*s%s", left, (int)DashInnerW - lLen - rLen, "", right);

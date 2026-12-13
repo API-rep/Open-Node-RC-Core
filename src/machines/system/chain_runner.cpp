@@ -6,7 +6,7 @@
 #include "chain_runner.h"
 
 #include <combus.h>          // AnalogComBusID, DigitalComBusID (generated)
-#include <combus_chains.h>   // the sections of each stage (generated)
+#include <combus_chains.h>   // the chains and the blocks of each stage (generated)
 
 #include <core/system/combus/processors/proc_chain.h>  // proc_chain_update(), the snapshot
 #include <defs/machines_defs.h>                         // RunLevel
@@ -35,15 +35,15 @@ void chains_begin(ComBus& bus)
 
 
 /**
- * @brief Stage 2: the level of this loop, then the processing sections.
+ * @brief The level of this loop, then the body of the chains.
  *
  * @details In order:
  *   1. The level, from the switch of the cockpit.
- *   2. A fresh simulation state when the `sim` level is entered.
- *   3. The processing sections.
+ *   2. A fresh state for the stages of the `sim` level when it is entered.
+ *   3. The body: the chains, then the blocks.
  */
 
-void chains_processing_update(ComBus& bus)
+void chains_body_update(ComBus& bus)
 {
 		// 1. Level
 #if defined(HAS_SIM_PROC)
@@ -58,22 +58,22 @@ void chains_processing_update(ComBus& bus)
 	}
 	s_sim = sim;
 
-		// 3. Processing sections: the chains, then the modules
-	proc_chain_update(kProcessingChains, kProcessingChainCount, bus, &s_prev);
-	proc_module_update(kProcessingModules, kProcessingModuleCount, bus, &s_prev);
+		// 3. Body: the chains, then the blocks
+	proc_chain_update(kBodyChains, kBodyChainCount, bus, &s_prev);
+	proc_block_update(kBodyBlocks, kBodyBlockCount, bus, &s_prev);
 }
 
 
 /**
- * @brief Stage 3: the simulation sections, at the `sim` level only.
+ * @brief The `processing` stage, then the `simulation` stage, at the `sim` level only.
  *
  * @details In order:
- *   1. Nothing at the `minimal` level: the bus holds the value of the processing.
- *   2. The machine is not running: the simulation starts again from zero.
- *   3. The simulation sections.
+ *   1. Nothing at the `minimal` level: the buses hold the value of the body.
+ *   2. The machine is not running: the stages start again from zero.
+ *   3. `processing`, then `simulation`: at each, the chains, then the blocks.
  */
 
-void chains_simulation_update(ComBus& bus)
+void chains_sim_update(ComBus& bus)
 {
 		// 1. Level
 	if (!s_sim) { return; }
@@ -84,36 +84,44 @@ void chains_simulation_update(ComBus& bus)
 		combus_simulation_reset();
 	}
 
-		// 3. Simulation sections: the chains, then the modules
+		// 3. Processing, then simulation
+	proc_chain_update(kProcessingChains, kProcessingChainCount, bus, &s_prev);
+	proc_block_update(kProcessingBlocks, kProcessingBlockCount, bus, &s_prev);
+
 	proc_chain_update(kSimulationChains, kSimulationChainCount, bus, &s_prev);
-	proc_module_update(kSimulationModules, kSimulationModuleCount, bus, &s_prev);
+	proc_block_update(kSimulationBlocks, kSimulationBlockCount, bus, &s_prev);
 }
 
 
-uint8_t chains_active_module_count(void)
+uint8_t chains_active_block_count(void)
 {
-	return static_cast<uint8_t>(kProcessingModuleCount + (s_sim ? kSimulationModuleCount : 0u));
-}
-
-
-uint8_t chains_active_processing_count(void)
-{
-	return kProcessingChainCount;
+	return static_cast<uint8_t>(kBodyBlockCount + (s_sim ? kProcessingBlockCount + kSimulationBlockCount : 0u));
 }
 
 
 uint8_t chains_active_count(void)
 {
-	return static_cast<uint8_t>(kProcessingChainCount + (s_sim ? kSimulationChainCount : 0u));
+	return static_cast<uint8_t>(kBodyChainCount + (s_sim ? kProcessingChainCount + kSimulationChainCount : 0u));
 }
 
 
 const CbChain& chains_active(uint8_t i)
 {
-		// The processing sections first, then the simulation ones
+		// The body first, then processing, then simulation
+	if (i < kBodyChainCount) { return kBodyChains[i]; }
+	i = static_cast<uint8_t>(i - kBodyChainCount);
+
 	if (i < kProcessingChainCount) { return kProcessingChains[i]; }
 
 	return kSimulationChains[i - kProcessingChainCount];
+}
+
+
+ChainStage chains_active_stage(uint8_t i)
+{
+	if (i < kBodyChainCount) { return ChainStage::BODY; }
+
+	return (i - kBodyChainCount) < kProcessingChainCount ? ChainStage::PROCESSING : ChainStage::SIMULATION;
 }
 
 

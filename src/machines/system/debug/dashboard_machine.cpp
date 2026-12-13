@@ -149,18 +149,10 @@ static void render_overview() {
 #endif
 		const char* name = s_bus->analogBus[i].infoName ? s_bus->analogBus[i].infoName : "?";
 
-		// Special decoding for DRIVE_STATE_BUS (index 5) — display readable text
-		if (i == static_cast<uint8_t>(AnalogComBusID::DRIVE_STATE_BUS)) {
-			const int8_t ds = DriveStateBus::decode(raw);
-			const char* stateStr;
-			switch (ds) {
-				case -2: stateStr = "BRAKE_REV"; break;  // kBrakeRev
-				case -1: stateStr = "REV";       break;  // kDriveRev
-				case  0: stateStr = "STAND";     break;  // kStanding
-				case +1: stateStr = "BRAKE_FWD"; break;  // kBrakeFwd
-				case +2: stateStr = "FWD";       break;  // kDriveFwd
-				default: stateStr = "???";       break;
-			}
+		// Special decoding for DIRECTION_BUS — display readable text (centred: -1 backwards, 0 standing, +1 forwards)
+		if (i == static_cast<uint8_t>(AnalogComBusID::DIRECTION_BUS)) {
+			const int32_t dir = static_cast<int32_t>(raw) - static_cast<int32_t>(CbusNeutral);
+			const char* stateStr = (dir < 0) ? "REV" : (dir > 0) ? "FWD" : "STAND";
 			dLine("  %2u  %-44.44s  %-10s       %s",
 				i, name, stateStr, drv ? "DRV" : "---");
 		} else {

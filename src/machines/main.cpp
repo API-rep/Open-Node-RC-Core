@@ -55,9 +55,9 @@ void loop() {
 // =============================================================================
 
   chains_begin(comBus);                                                    // stage 0: snapshot of the previous loop
-  chains_processing_update(comBus);                                        // stage 2: processing, at every level
+  chains_body_update(comBus);                                              // stage 2: the body of the chains, at every level
   proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // the key and the run level
-  chains_simulation_update(comBus);                                        // stage 3: simulation, at the sim level, also in IDLE
+  chains_sim_update(comBus);                                               // stage 3: processing then simulation, at the sim level, also in IDLE
 
 // =============================================================================
 // 3. RUNLEVEL STATE MACHINE

@@ -15,7 +15,7 @@ Rules (doc/WIP - ComBus processors.md, 5.2, 5.5 and 5.9):
   K7  The flags of `requires` (the chain's, then the section's) guard the whole content.
   K8  Two chains of the same name in a folder are refused.
   K9  The constants of the bus norm keep their name.
-  K10 A section is a list of steps or a module, not both; a section without steps is a copy.
+  K10 A section is a list of steps or a block, not both; a section without steps is a copy.
   K11 A step reads a bus as it was at the end of the previous loop with `in: BUS@prev`.
 """
 
@@ -111,10 +111,15 @@ def test_k1_a_missing_key_is_refused(key):
         parse_chain(doc, Path("x.cbchain"))
 
 
-def test_k1_a_chain_without_a_section_is_refused():
-    doc = {k: v for k, v in _doc().items() if k != "processing"}
-    with pytest.raises(ChainError, match="section"):
+def test_k1_a_chain_without_a_stage_is_refused():
+    doc = {"chain": "x", "in": "A", "out": "B", "body": "none"}
+    with pytest.raises(ChainError, match="at least one stage"):
         parse_chain(doc, Path("x.cbchain"))
+
+
+def test_k1_a_chain_with_nothing_but_its_name_in_and_out_is_a_copy():
+    c = parse_chain({"chain": "x", "in": "A", "out": "B"}, Path("x.cbchain"))
+    assert list(c.sections) == ["body"] and c.sections["body"].is_copy
 
 
 def test_k1_an_unknown_key_of_the_chain_is_refused():
@@ -123,7 +128,7 @@ def test_k1_an_unknown_key_of_the_chain_is_refused():
 
 
 def test_k1_the_old_keys_are_refused():
-    for key in ("stage", "level", "steps"):
+    for key in ("stage", "level"):
         with pytest.raises(ChainError, match=key):
             _chain(**{key: "x"})
 
@@ -354,35 +359,62 @@ def test_k10_a_section_written_alone_is_a_copy():
     assert c.sections["processing"].is_copy
 
 
-def test_k10_the_two_sections_are_read():
+def test_k10_the_body_and_the_two_stages_are_read():
     doc = _doc()
     doc["simulation"] = {"requires": ["HAS_SIM_PROC"], "steps": [{"name": "ramp", "fn": "cb_abs_fn"}]}
     c = parse_chain(doc, Path("x.cbchain"))
-    assert list(c.sections) == ["processing", "simulation"]
+    assert list(c.sections) == ["body", "processing", "simulation"]
     assert c.sections["simulation"].requires == ["HAS_SIM_PROC"]
 
 
-def test_k10_steps_and_a_module_in_the_same_section_are_refused():
+def test_k10_the_body_is_written_at_the_top_of_the_file():
+    c = parse_chain({"chain": "x", "in": "A", "out": "B", "steps": [{"name": "a", "fn": "cb_abs_fn"}]},
+                    Path("x.cbchain"))
+    assert [s.name for s in c.sections["body"].steps] == ["a"]
+    assert c.sections["body"].requires == []        # the flags of the chain guard it
+
+
+def test_k10_a_block_may_hold_the_body():
+    c = parse_chain({"chain": "x", "in": "A", "out": "B", "block": "m_update"}, Path("x.cbchain"))
+    assert c.sections["body"].block == "m_update"
+
+
+def test_k10_body_none_removes_the_body():
+    c = parse_chain({"chain": "x", "in": "A", "out": "B", "body": "none", "simulation": {}}, Path("x.cbchain"))
+    assert list(c.sections) == ["simulation"]
+
+
+def test_k10_body_none_with_a_body_written_is_refused():
+    with pytest.raises(ChainError, match="without a body"):
+        parse_chain({"chain": "x", "in": "A", "out": "B", "body": "none", "steps": []}, Path("x.cbchain"))
+
+
+def test_k10_body_is_only_written_none():
+    with pytest.raises(ChainError, match="body: none"):
+        parse_chain({"chain": "x", "in": "A", "out": "B", "body": {"steps": []}}, Path("x.cbchain"))
+
+
+def test_k10_steps_and_a_block_in_the_same_section_are_refused():
     doc = _doc()
-    doc["simulation"] = {"module": "traction", "steps": [{"name": "a", "fn": "cb_abs_fn"}]}
+    doc["simulation"] = {"block": "traction", "steps": [{"name": "a", "fn": "cb_abs_fn"}]}
     with pytest.raises(ChainError, match="not both"):
         parse_chain(doc, Path("x.cbchain"))
 
 
-def test_k10_a_module_is_read_but_not_generated_yet(sheet):
+def test_k10_a_block_is_read_but_not_generated_yet(sheet):
     doc = _doc()
-    doc["simulation"] = {"module": "traction"}
+    doc["simulation"] = {"block": "traction"}
     c = parse_chain(doc, Path("x.cbchain"))
-    assert c.sections["simulation"].module == "traction"
+    assert c.sections["simulation"].block == "traction"
     s, root = sheet
     with pytest.raises(ChainError, match="traction"):
         render_section(c, "simulation", "BRAKE_BUS", s, KINDS, root)
 
 
-def test_k10_the_name_of_a_module_is_an_identifier():
+def test_k10_the_name_of_a_block_is_an_identifier():
     doc = _doc()
-    doc["simulation"] = {"module": "Traction Module"}
-    with pytest.raises(ChainError, match="Traction Module"):
+    doc["simulation"] = {"block": "Traction Block"}
+    with pytest.raises(ChainError, match="Traction Block"):
         parse_chain(doc, Path("x.cbchain"))
 
 

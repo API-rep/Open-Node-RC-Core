@@ -1,19 +1,24 @@
-# traction.cbchain — the wheels get what the stick says
+# traction.cbchain — the wheels follow the stick
 #
 #                    backwards     released    forwards
 #   THROTTLE_STICK   -CbusSide     0           +CbusSide
 #   TRACTION_BUS     -CbusSide     0           +CbusSide
+#   DIRECTION_BUS    -1            0           +1
 #
-#   processing   the stick, signed, is the demand: the sign is the direction, the size is the throttle
-#   simulation   the traction module (a plain copy for now, the skeleton of the simulation)
+#   body        the stick, signed, is the demand; its sign is the direction
+#   simulation  (sim) the wheels follow the demand, cut by the brake; the direction is the one they go
 
 chain: traction
 in:  THROTTLE_STICK
 out: TRACTION_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
-processing:
-  requires: [HAS_INPUT_PROC, HAS_REMOTE]
+steps:
+  - { name: sign, fn: cb_sign_fn, out: DIRECTION_BUS }
 
 simulation:
   requires: [HAS_SIM_PROC]
-  module: traction_update
+  block: traction_update
+  reads:  { demand: TRACTION_BUS, brake: BRAKE_BUS }
+  writes: { wheels: TRACTION_BUS, direction: DIRECTION_BUS }
+  cfg: { stopBand: 655 }

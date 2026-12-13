@@ -8,8 +8,7 @@ Rules validated by the owner:
     the state: the inputs (*_STICK, *_BTN) are BOARD under HAS_REMOTE, on the
     board that acquires the commands only (model B, 2026-11-24);
     KEY_ACTIVE is SYSTEM uplink;
-  - the values computed by the processor chains are SYSTEM uplink:
-    DRIVE_STATE_BUS;
+  - the values computed by the processor chains are BASE buses (TRACTION_BUS, DIRECTION_BUS...);
   - GEAR_SHIFTING is removed (no reader);
   - a .cb lives next to what is responsible for it: the SYSTEM channels
     computed by the chains of a machine type live under
@@ -66,12 +65,12 @@ def test_the_inputs_are_all_the_stick_and_btn_channels(channels):
     assert left == []
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DRIVE_STATE_BUS"])
+@pytest.mark.parametrize("cid", ["KEY_ACTIVE"])
 def test_computed_states_are_system_uplink(channels, cid):
     assert (channels[cid].scope, _dir(channels[cid])) == ("SYSTEM", "uplink")
 
 
-@pytest.mark.parametrize("cid", ["TRACTION_BUS", "ENGINE_RPM_BUS", "GEAR_CTRL", "SUBGEAR_CTRL", "CRUISE_CTRL",
+@pytest.mark.parametrize("cid", ["TRACTION_BUS", "DIRECTION_BUS", "ENGINE_RPM_BUS", "GEAR_CTRL", "SUBGEAR_CTRL", "CRUISE_CTRL",
                                  "HORN_BUS", "LIGHTS_BUS", "HAZARDS_BUS", "INDICATOR_LEFT_BUS", "INDICATOR_RIGHT_BUS"])
 def test_the_controls_and_movements_are_in_the_base_of_the_type(channels, cid):
     assert channels[cid].scope == "BASE"
@@ -81,7 +80,7 @@ def test_gear_shifting_is_removed(channels):
     assert "GEAR_SHIFTING" not in channels
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DRIVE_STATE_BUS"])
+@pytest.mark.parametrize("cid", ["KEY_ACTIVE"])
 def test_computed_states_live_in_the_type_profile(channels, cid):
     parts = channels[cid].source_path.parts
     assert ("core", "config", "machines", "dumper_truck", "processors") == \
@@ -95,7 +94,6 @@ def test_generic_core_holds_no_dumper_channel():
 
 @pytest.mark.parametrize("cid,requires,theme", [
     ("KEY_ACTIVE", {"HAS_INPUT_PROC", "HAS_IGNIT_KEY"}, "input"),
-    ("DRIVE_STATE_BUS", {"HAS_SIM_PROC"}, "sim"),
 ])
 def test_computed_states_are_produced_by_their_processing_board(channels, cid, requires, theme):
     """Only the board that runs the chain declares the channel uplink: the others get it by diffusion."""

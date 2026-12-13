@@ -18,6 +18,7 @@ base:
   - SUBGEAR_CTRL
   # the movements: the final bus of each subsystem
   - BRAKE_BUS
+  - DIRECTION_BUS
   - DUMP_BUS
   - ENGINE_RPM_BUS
   - GEAR_BUS

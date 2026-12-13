@@ -115,7 +115,7 @@ VALID_THEMES: frozenset[str] = frozenset({
     "vbat",
     "light",
     "input",
-    "sim",        # values computed by the simulation chains (HAS_SIM_PROC): DRIVE_STATE_BUS
+    "sim",        # values computed by the simulation chains (HAS_SIM_PROC)
     "coupler",    # local channels of a coupler (command, engaged switch...)
     "remote",     # inputs sent by the remote (buttons, sticks); TODO(Simulation chain): the existing inputs move here
     "source",     # channels of a command source module (PS4_*...), BOARD, read by its mapper (src/core/system/input/README.md)

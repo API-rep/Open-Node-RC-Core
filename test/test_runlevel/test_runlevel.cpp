@@ -41,7 +41,9 @@
 #include "combus.h"
 #include <core/system/combus/combus_defs.h>
 #include <core/system/combus/processors/proc_chain.h>
+#include <core/system/combus/processors/base/cb_io.h>
 #include <core/system/combus/processors/base/cb_runlevel.h>
+#include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
@@ -445,8 +447,27 @@ void test_without_a_snapshot_the_previous_loop_is_the_bus(void) {
 }
 
 
+  /** A step that replaces the pipeline value does not touch the bus: a later step still reads what the bus held. */
+void test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step(void) {
+    CbProc procs[] = { { .name = "load", .inCh = AnalogComBusID::BRAKE_STICK, .fn = cb_in_fn },
+                       { .name = "max",  .inCh = AnalogComBusID::BRAKE_BUS,   .fn = cb_max_of_two_fn } };
+    CbChain chain  = { .name = "c", .inCh = AnalogComBusID::BRAKE_BUS, .outCh = AnalogComBusID::BRAKE_BUS,
+                       .procs = procs, .procCount = 2u };
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 100u);                     // the pedal, written earlier
+    setRawA(AnalogComBusID::BRAKE_STICK, CbusNeutral + 50u);      // +50: less than the pedal
+    proc_chain_step(chain, comBus);
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(100u, rawA(AnalogComBusID::BRAKE_BUS), "the pedal was lost");
+
+    setRawA(AnalogComBusID::BRAKE_BUS, 100u);
+    setRawA(AnalogComBusID::BRAKE_STICK, CbusNeutral + 300u);     // +300: more than the pedal
+    proc_chain_step(chain, comBus);
+    TEST_ASSERT_EQUAL_UINT16(300u, rawA(AnalogComBusID::BRAKE_BUS));
+}
+
+
 // =============================================================================
-// THE RUNNER: A MODULE
+// THE RUNNER: A BLOCK
 // =============================================================================
 
 struct SumIo {
@@ -456,26 +477,26 @@ struct SumIo {
     int32_t back;     ///< written: a centred bus
 };
 
-  /** The module under test: the sum of what it reads, and the opposite of `now`. */
-static void sumModule(const void* /*cfg*/, void* /*state*/, void* io) {
+  /** The block under test: the sum of what it reads, and the opposite of `now`. */
+static void sumBlock(const void* /*cfg*/, void* /*state*/, void* io) {
     SumIo* p = static_cast<SumIo*>(io);
     p->sum  = p->now + p->before;
     p->back = -p->now;
 }
 
-static const CbModuleBinding kSumReads[] = {
+static const CbBlockBinding kSumReads[] = {
     { offsetof(SumIo, now),    AnalogComBusID::BRAKE_STICK, false },    // centred: read signed
     { offsetof(SumIo, before), AnalogComBusID::BRAKE_BUS,   true  },    // the previous loop
 };
-static const CbModuleBinding kSumWrites[] = {
+static const CbBlockBinding kSumWrites[] = {
     { offsetof(SumIo, sum),  AnalogComBusID::BRAKE_BUS,   false },
     { offsetof(SumIo, back), AnalogComBusID::BRAKE_STICK, false },
 };
 
-  /** The runner fills the module from the buses (the snapshot for `@prev`), then writes its fields back. */
-void test_a_module_is_filled_called_and_written_back(void) {
+  /** The runner fills the block from the buses (the snapshot for `@prev`), then writes its fields back. */
+void test_a_block_is_filled_called_and_written_back(void) {
     SumIo io {};
-    CbModule m = { .name = "sum", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &io,
+    CbBlock m = { .name = "sum", .fn = sumBlock, .cfg = nullptr, .state = nullptr, .io = &io,
                    .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u };
     CbSnapshot snap = {};
 
@@ -484,31 +505,31 @@ void test_a_module_is_filled_called_and_written_back(void) {
     proc_chain_snapshot(comBus, snap);
     setRawA(AnalogComBusID::BRAKE_BUS, 9999u);                    // written again since
 
-    proc_module_step(m, comBus, &snap);
+    proc_block_step(m, comBus, &snap);
 
     TEST_ASSERT_EQUAL_INT32(5, io.now);
-    TEST_ASSERT_EQUAL_INT32_MESSAGE(100, io.before, "the module did not get the snapshot");
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(100, io.before, "the block did not get the snapshot");
     TEST_ASSERT_EQUAL_UINT16(105u, rawA(AnalogComBusID::BRAKE_BUS));                       // 5 + 100
     TEST_ASSERT_EQUAL_UINT16_MESSAGE(CbusNeutral - 5u, rawA(AnalogComBusID::BRAKE_STICK),
                                      "a centred bus must be written back as its raw value");
 }
 
-  /** Several modules run in order. */
-void test_modules_run_in_order(void) {
+  /** Several blocks run in order. */
+void test_blocks_run_in_order(void) {
     SumIo a {}, b {};
-    CbModule ms[] = {
-        { .name = "a", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &a,
+    CbBlock ms[] = {
+        { .name = "a", .fn = sumBlock, .cfg = nullptr, .state = nullptr, .io = &a,
           .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u },
-        { .name = "b", .fn = sumModule, .cfg = nullptr, .state = nullptr, .io = &b,
+        { .name = "b", .fn = sumBlock, .cfg = nullptr, .state = nullptr, .io = &b,
           .reads = kSumReads, .readCount = 2u, .writes = kSumWrites, .writeCount = 2u },
     };
 
     setRawA(AnalogComBusID::BRAKE_BUS, 10u);
     setRawA(AnalogComBusID::BRAKE_STICK, CbusNeutral + 1u);       // +1
-    proc_module_update(ms, 2u, comBus);                           // no snapshot: the previous loop is the bus
+    proc_block_update(ms, 2u, comBus);                           // no snapshot: the previous loop is the bus
 
     TEST_ASSERT_EQUAL_INT32(1, a.now);
-    TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, b.now, "the second module did not see what the first one wrote");
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, b.now, "the second block did not see what the first one wrote");
 }
 
 
@@ -542,8 +563,9 @@ void setup() {
     RUN_TEST(test_a_step_without_the_mark_reads_the_bus_now);
     RUN_TEST(test_the_snapshot_gives_a_centred_channel_its_logical_value);
     RUN_TEST(test_without_a_snapshot_the_previous_loop_is_the_bus);
-    RUN_TEST(test_a_module_is_filled_called_and_written_back);
-    RUN_TEST(test_modules_run_in_order);
+    RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
+    RUN_TEST(test_a_block_is_filled_called_and_written_back);
+    RUN_TEST(test_blocks_run_in_order);
 
     UNITY_END();
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 combus_builder/chains.py — a `.cbchain` file: one subsystem, written as ONE chain with an
-`in`, an `out` and one section per stage; generated as C++.
+`in`, an `out` and up to three stages; generated as C++.
 
 A chain is written in YAML.  Its bus `out` is read and written again at each stage, so
 that the value it carries is the one of the point of the stack where it is read:
@@ -9,26 +9,31 @@ that the value it carries is the one of the point of the stack where it is read:
     chain: brake
     in:  BRAKE_STICK
     out: BRAKE_BUS
+    requires: [HAS_REMOTE, HAS_INPUT_PROC]
 
-    processing:                          # runs at every level
-      requires: [HAS_REMOTE, HAS_INPUT_PROC]
-      steps:
-        - { name: abs,   fn: cb_abs_fn }
-        - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+    steps:                               # the BODY: every level, no key (a plain copy if absent)
+      - { name: abs,   fn: cb_abs_fn }
+      - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
 
-    simulation:                          # runs at the `sim` level only
+    processing:                          # the `sim` level only: the commands, split and held
       requires: [HAS_SIM_PROC]
-      steps: [...]                       # or `module: name`
+      steps: [...]
 
-A section without `steps` is a plain copy.  The first section of the chain reads `in`,
-the next ones read `out` again.  A step may read a secondary channel (`in:`), either as
-it is at this point of the stack, or as it was at the end of the previous loop
-(`in: BUS@prev`).
+    simulation:                          # the `sim` level only: the machine reacts
+      requires: [HAS_SIM_PROC]
+      block: name                       # or steps: [...]
+      reads:  { field: BUS, other: BUS@prev }   # the buses of a block, field by field
+      writes: { result: BUS }
+
+The body is the `minimal` chain; `body: none` removes it, for a chain that only exists at `sim`.
+A stage without `steps` is a plain copy.  The first stage of the chain reads `in`, the
+next ones read `out` again.  A step may read a secondary channel (`in:`), either as it is at
+this point of the stack, or as it was at the end of the previous loop (`in: BUS@prev`).
 
 The builder checks the chain against the sheets of the processors (proc_sheet.py) and
 the channels of the node, then writes ONE self-contained header per chain and stage,
-`combus_chain_<name>_<stage>.h`: the configuration of each step, its own state, the array
-of processors and the descriptor of the section.
+`combus_chain_<name>_<stage>.h` (stage: `body`, `processing`, `simulation`): the configuration
+of each step, its own state, the array of processors and the descriptor of the section.
 
 The flags of `requires` guard the whole content of a header: the chain exists on the
 boards that define them, as the channels of a `.cb` do.  See doc/WIP - ComBus
@@ -43,11 +48,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .parser import parse_yaml_file
-from .proc_sheet import ProcSheetError, Sheet, constants_used, render_cfg
+from .proc_sheet import BlockInfo, ProcSheetError, Sheet, constants_used, render_cfg
 
-STAGES = ("processing", "simulation")
-CHAIN_KEYS = ("chain", "requires", "in", "out", "channels") + STAGES
-SECTION_KEYS = ("requires", "steps", "module", "cfg")
+BODY = "body"                                   # the chain itself: every level
+SECTION_STAGES = ("processing", "simulation")   # the `sim` level only, written as a section
+STAGES = (BODY,) + SECTION_STAGES
+BODY_KEYS = ("steps", "block", "cfg", "reads", "writes")   # the body is written at the top of the file
+CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body") + BODY_KEYS + SECTION_STAGES
+SECTION_KEYS = ("requires", "steps", "block", "cfg", "reads", "writes")
 REQUIRED_KEYS = ("chain", "in", "out")
 STEP_KEYS = ("name", "fn", "cfg", "in", "out")
 PREV_SUFFIX = "@prev"
@@ -73,17 +81,19 @@ class Step:
 
 @dataclass(frozen=True)
 class Section:
-    """What a chain does at one stage: steps of processors, or a module."""
+    """What a chain does at one stage: steps of processors, or a block."""
     stage: str
     requires: list[str] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
-    module: str | None = None
-    cfg: dict | None = None            # the configuration of the module
+    block: str | None = None
+    cfg: dict | None = None            # the configuration of the block
+    reads: dict = field(default_factory=dict)    # field of the block -> (bus, read as it was at the end of the previous loop)
+    writes: dict = field(default_factory=dict)   # field of the block -> bus
 
     @property
     def is_copy(self) -> bool:
-        """No step and no module: the value of the pipeline passes unchanged."""
-        return not self.steps and self.module is None
+        """No step and no block: the value of the pipeline passes unchanged."""
+        return not self.steps and self.block is None
 
 
 @dataclass(frozen=True)
@@ -139,23 +149,41 @@ def _parse_section(stage: str, raw, where: str, seen: set[str]) -> Section:
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
         raise ChainError(f"{where}: section '{stage}': `requires` is a list of flags")
 
-    module = raw.get("module")
-    if module is not None and (not isinstance(module, str) or not _IDENT.match(module)):
-        raise ChainError(f"{where}: section '{stage}': the module name '{module}' is not an identifier")
-    if module is not None and raw.get("steps"):
-        raise ChainError(f"{where}: section '{stage}': a section has `steps` or a `module`, not both")
+    block = raw.get("block")
+    if block is not None and (not isinstance(block, str) or not _IDENT.match(block)):
+        raise ChainError(f"{where}: section '{stage}': the block name '{block}' is not an identifier")
+    if block is not None and raw.get("steps"):
+        raise ChainError(f"{where}: section '{stage}': a section has `steps` or a `block`, not both")
 
     cfg = raw.get("cfg")
-    if cfg is not None and module is None:
-        raise ChainError(f"{where}: section '{stage}': `cfg` configures a `module` (a step has its own `cfg`)")
+    if cfg is not None and block is None:
+        raise ChainError(f"{where}: section '{stage}': `cfg` configures a `block` (a step has its own `cfg`)")
     if cfg is not None and not isinstance(cfg, dict):
         raise ChainError(f"{where}: section '{stage}': `cfg` is a mapping of fields")
+
+    bound: dict[str, dict] = {}
+    for key in ("reads", "writes"):
+        value = raw.get(key)
+        if value is None:
+            bound[key] = {}
+            continue
+        if block is None:
+            raise ChainError(f"{where}: section '{stage}': `{key}` binds the buses of a `block`")
+        if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()):
+            raise ChainError(f"{where}: section '{stage}': `{key}` is a mapping `field: BUS`")
+        bound[key] = value
+
+    read_map = {f: ((bus[:-len(PREV_SUFFIX)], True) if bus.endswith(PREV_SUFFIX) else (bus, False))
+                for f, bus in bound["reads"].items()}
+    for f, bus in bound["writes"].items():
+        if bus.endswith(PREV_SUFFIX):
+            raise ChainError(f"{where}: section '{stage}': a bus is written now, not `@prev` ({f}: {bus})")
 
     raw_steps = raw.get("steps") or []
     if not isinstance(raw_steps, list):
         raise ChainError(f"{where}: section '{stage}': `steps` is a list")
     steps = [_parse_step(s, where, seen) for s in raw_steps]
-    return Section(stage, list(requires), steps, module, cfg)
+    return Section(stage, list(requires), steps, block, cfg, read_map, dict(bound["writes"]))
 
 
 def parse_chain(doc, path: Path) -> Chain:
@@ -184,11 +212,22 @@ def parse_chain(doc, path: Path) -> Chain:
 
     sections: dict[str, Section] = {}
     seen: set[str] = set()                           # step names are unique in the whole chain
-    for stage in STAGES:
+
+    body_keys = {k: doc[k] for k in BODY_KEYS if k in doc}
+    if "body" in doc:
+        if doc["body"] != "none":
+            raise ChainError(f"{where}: `body` is only written `body: none` (the body is the top of the file)")
+        if body_keys:
+            raise ChainError(f"{where}: `body: none` and {', '.join(body_keys)} at the top of the file: "
+                             f"a chain without a body has none")
+    else:
+        sections[BODY] = _parse_section(BODY, body_keys, where, seen)
+
+    for stage in SECTION_STAGES:
         if stage in doc:
             sections[stage] = _parse_section(stage, doc[stage], where, seen)
     if not sections:
-        raise ChainError(f"{where}: a chain has at least one section ({', '.join(STAGES)})")
+        raise ChainError(f"{where}: a chain has at least one stage (the body, {', '.join(SECTION_STAGES)})")
 
     return Chain(name, list(requires), doc["in"], doc["out"], sections, Path(path))
 
@@ -227,7 +266,7 @@ def header_name(chain: Chain, stage: str) -> str:
 
 
 def guard_flags(chain: Chain, stage: str) -> list[str]:
-    """The flags a section needs: those of the chain, then those of the section."""
+    """The flags a stage needs: those of the chain, then those of its section (the body has none of its own)."""
     flags = list(chain.requires)
     flags += [f for f in chain.sections[stage].requires if f not in flags]
     return flags
@@ -258,29 +297,55 @@ def _include_of(path: Path | None, src_root: Path, label: str) -> str:
         raise ChainError(f"{label}: the header is not under {src_root}") from e
 
 
-def _render_module(chain: Chain, stage: str, sheet: Sheet, kinds: dict[str, str], src_root: Path) -> str:
-    """The text of `combus_chain_<name>_<stage>.h` for a section held by a module."""
+def block_bindings(chain: Chain, stage: str, info: BlockInfo):
+    """The buses of a block, in the order of its fiche, as its chain binds them: `(reads, writes)`.
+
+    `reads` is a list of `(field, bus, read as it was at the end of the previous loop)`, `writes` of
+    `(field, bus)`.  Every field of the fiche is bound once, no other is, and the `out` of the chain is
+    among the buses written.
+    """
+    section = chain.sections[stage]
+    label = f"{chain.path.name}: section '{stage}': block '{info.fn}'"
+
+    for key, bound, known in (("reads", section.reads, info.reads), ("writes", section.writes, info.writes)):
+        missing = [f for f in known if f not in bound]
+        if missing:
+            raise ChainError(f"{label}: bind {', '.join(missing)} in `{key}:`")
+        extra = [f for f in bound if f not in known]
+        if extra:
+            raise ChainError(f"{label}: `{key}:` binds '{extra[0]}', which the block does not {key[:-1]}"
+                             f"{_suggest(extra[0], known)}")
+
+    reads = [(f, section.reads[f][0], section.reads[f][1]) for f in info.reads]
+    writes = [(f, section.writes[f]) for f in info.writes]
+
+    if chain.out_ch not in [bus for _f, bus in writes]:
+        raise ChainError(f"{label}: no field is bound to `{chain.out_ch}`, the output of the chain: "
+                         f"bind one of the fields it writes to it, in `writes:`")
+    return reads, writes
+
+
+def _render_block(chain: Chain, stage: str, sheet: Sheet, kinds: dict[str, str], src_root: Path) -> str:
+    """The text of `combus_chain_<name>_<stage>.h` for a section held by a block."""
     where = chain.path.name
     section = chain.sections[stage]
     cname = symbol_base(chain, stage)
 
-    info = sheet.modules.get(section.module)
+    info = sheet.blocks.get(section.block)
     if info is None:
-        raise ChainError(f"{where}: section '{stage}': the module '{section.module}' is unknown"
-                         f"{_suggest(section.module, sheet.modules)}")
-    label = f"{where}: module '{info.fn}'"
+        raise ChainError(f"{where}: section '{stage}': the block '{section.block}' is unknown"
+                         f"{_suggest(section.block, sheet.blocks)}")
+    label = f"{where}: block '{info.fn}'"
     include = _include_of(info.path, src_root, label)
 
-    if chain.out_ch not in [bus for _f, bus in info.writes]:
-        raise ChainError(f"{label}: the module does not write `{chain.out_ch}`, the output of the chain: "
-                         f"add it to its `@writes`")
+    read_list, write_list = block_bindings(chain, stage, info)
 
     def binding(field_name: str, bus: str, prev: bool) -> str:
         enum_id = _channel(chain, f"the bus of the field '{field_name}'", bus, kinds)
         return f"\t{{ offsetof({info.io}, {field_name}), {enum_id}, {'true' if prev else 'false'} }},"
 
-    reads = [binding(f, bus, prev) for f, bus, prev in info.reads]
-    writes = [binding(f, bus, False) for f, bus in info.writes]
+    reads = [binding(f, bus, prev) for f, bus, prev in read_list]
+    writes = [binding(f, bus, False) for f, bus in write_list]
 
     cfg_block = ""
     if info.cfg is None:
@@ -304,13 +369,13 @@ def _render_module(chain: Chain, stage: str, sheet: Sheet, kinds: dict[str, str]
     args.append(f"*static_cast<{info.io}*>(io)")
 
     flags = guard_flags(chain, stage)
-    out: list[str] = [f"// GENERATED by the ComBus Builder from {where} (section {stage}, module {info.fn}): do not edit.",
+    out: list[str] = [f"// GENERATED by the ComBus Builder from {where} (section {stage}, block {info.fn}): do not edit.",
                       "", "#pragma once", ""]
     if flags:
         out += ["#if " + " && ".join(f"defined({flag})" for flag in flags), ""]
     out += ["#include <cstddef>   // offsetof", "#include <cstdint>", "",
             "#include <combus.h>                  // AnalogComBusID, DigitalComBusID (generated)",
-            "#include <struct/combus_proc_struct.h>  // CbModule, CbModuleBinding",
+            "#include <struct/combus_proc_struct.h>  // CbBlock, CbBlockBinding",
             f"#include <{include}>"]
     if uses_norm:
         out.append("#include <core/system/combus/combus_res.h>   // the constants of the bus norm (CbusSide, CbusMaxVal...)")
@@ -320,11 +385,11 @@ def _render_module(chain: Chain, stage: str, sheet: Sheet, kinds: dict[str, str]
     if info.state is not None:
         out.append(f"static {info.state} g{cname}State {{}};")
     out += [f"static {info.io} g{cname}Io {{}};", "", ""]
-    out += [f"static const CbModuleBinding k{cname}Reads[] = {{"] + reads + ["};", ""]
-    out += [f"static const CbModuleBinding k{cname}Writes[] = {{"] + writes + ["};", "", ""]
+    out += [f"static const CbBlockBinding k{cname}Reads[] = {{"] + reads + ["};", ""]
+    out += [f"static const CbBlockBinding k{cname}Writes[] = {{"] + writes + ["};", "", ""]
     out += [f"static void k{cname}Call(const void* cfg, void* state, void* io)", "{",
             "\t(void)cfg; (void)state;", f"\t{info.fn}({', '.join(args)});", "}", "", ""]
-    out += [f"static CbModule k{cname}Chain = {{",
+    out += [f"static CbBlock k{cname}Chain = {{",
             f"\t.name       = \"{chain.name}\",",
             f"\t.fn         = k{cname}Call,",
             f"\t.cfg        = {'&k' + cname + 'Cfg' if info.cfg is not None else 'nullptr'},",
@@ -349,8 +414,8 @@ def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: 
     """The text of `combus_chain_<name>_<stage>.h`; `in_name` is the channel the section starts from."""
     where = chain.path.name
     section = chain.sections[stage]
-    if section.module is not None:
-        return _render_module(chain, stage, sheet, kinds, src_root)
+    if section.block is not None:
+        return _render_block(chain, stage, sheet, kinds, src_root)
     cname = symbol_base(chain, stage)
     in_id = _channel(chain, "the input", in_name, kinds)
     out_id = _channel(chain, "the output", chain.out_ch, kinds)
@@ -465,7 +530,7 @@ def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: 
 
 def emit_sections(units, sheet: Sheet, kinds: dict[str, str], src_root: Path, out_dir: Path) -> list[Path]:
     """Write `combus_chain_<name>_<stage>.h` for each (chain, stage, in_name) of `units`; return the paths."""
-    from .generator import _safe_write   # local: generator imports this module
+    from .generator import _safe_write   # local: generator imports this block
     written: list[Path] = []
     for chain, stage, in_name in units:
         path = Path(out_dir) / header_name(chain, stage)

@@ -32,9 +32,11 @@
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_scale.h>
+#include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/modules/gear/cb_gear.h>
 #include <core/system/combus/processors/modules/gear/gear_fsm.h>
+#include <core/system/combus/processors/blocks/cb_rev_stick_brake.h>
 #include <core/system/combus/processors/motion/cb_brake.h>
 #include <core/system/combus/processors/motion/cb_cruise.h>
 #include <core/system/combus/processors/motion/cb_dir.h>
@@ -1208,13 +1210,139 @@ void test_sign_gives_the_direction_on_its_side_output(void)
 }
 
 
-void test_apply_sign_gives_the_magnitude_the_direction_of_its_input(void)
+void test_max_of_two_gives_the_greater_of_the_two(void)
 {
-	CbProc p { .fn = cb_apply_sign_fn };
+	CbProc p { .fn = cb_max_of_two_fn };
 
-	expect(call(p, 0u, 1,  32768), 32768,  false, 0);    // forward
-	expect(call(p, 0u, -1, 32767), -32767, false, 0);    // backward
-	expect(call(p, 0u, 0,  12000), 0,      false, 0);    // neutral: nothing moves
+	expect(call(p, 0u, 300, 200), 300, false, 0);        // the input is greater
+	expect(call(p, 0u, 200, 500), 500, false, 0);        // the value is greater
+	expect(call(p, 0u, 400, 400), 400, false, 0);
+	expect(call(p, 0u, -5, -9),   -5,  false, 0);        // signed
+}
+
+
+// =============================================================================
+// 10 bis. CB_REV_STICK_BRAKE  (a block)
+// =============================================================================
+
+static const CbRevStickBrakeCfg kRevBrake { .holdMs = 400u };
+
+static constexpr int32_t kStickFwd  =  20000;
+static constexpr int32_t kStickBack = -20000;
+
+
+/**
+ * @brief One call of the block, as the runner does it.
+ *
+ * @return The brake bus it sets.
+ */
+
+static int32_t revBrake(CbRevStickBrakeState& st, uint32_t nowMs, int32_t stick, int32_t direction, int32_t pedal)
+{
+	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .brake = 0 };
+
+	s_now = nowMs;
+	cb_rev_stick_brake_update(kRevBrake, st, io);
+
+	return io.brake;
+}
+
+
+/** The size of a stick, over the range of the brake bus. */
+
+static int32_t busOf(int32_t stick)
+{
+	return static_cast<int32_t>(static_cast<int64_t>(stick < 0 ? -stick : stick) * CbusMaxVal / CbusSide);
+}
+
+
+void test_rev_stick_brake_leaves_the_pedal_alone_when_nothing_goes_against_the_machine(void)
+{
+	CbRevStickBrakeState st {};
+
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 0u,  kStickFwd, 0, 0));        // standing, a stick asks: no brake
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 10u, kStickFwd, 1, 0));        // going the way of the stick
+	TEST_ASSERT_EQUAL_INT32(5000, revBrake(st, 20u, kStickFwd, 1, 5000));     // the pedal alone
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 30u, 0, 1, 0));                // stick released
+}
+
+
+void test_rev_stick_brake_brakes_as_much_as_the_stick_against_a_moving_machine(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 1, 0);                                         // the machine goes forward
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 20u, kStickBack, 1, 0));
+	TEST_ASSERT_EQUAL_INT32(busOf(32767), revBrake(st, 40u, -32767, 1, 0));    // full stick, full brake
+	TEST_ASSERT_TRUE(revBrake(st, 60u, -32768, 1, 0) <= CbusMaxVal);           // never beyond the bus
+}
+
+
+void test_rev_stick_brake_and_the_pedal_never_add_up(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(60000, revBrake(st, 20u, kStickBack, 1, 60000));   // the pedal is greater
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 40u, kStickBack, 1, 100));   // the reversal is greater
+}
+
+
+void test_rev_stick_brake_holds_the_brake_400_ms_after_the_stop_then_lets_go(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 1, 0);                                         // moving forward
+	revBrake(st, 20u, kStickBack, 1, 0);                                       // pulled back: braking
+	TEST_ASSERT_TRUE(revBrake(st, 100u, kStickBack, 0, 0) > 0);                // stopped at 100 ms: the window starts
+	TEST_ASSERT_TRUE(revBrake(st, 450u, kStickBack, 0, 0) > 0);                // 350 ms: still held
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 500u, kStickBack, 0, 0));          // 400 ms: released
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 520u, kStickBack, -1, 0));         // going back: nothing against it
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickFwd), revBrake(st, 540u, kStickFwd, -1, 0));   // the other way again: brakes
+}
+
+
+void test_rev_stick_brake_does_not_wait_when_the_machine_has_stood_for_long(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 1, 0);
+	revBrake(st, 20u, 0, 0, 0);                                                // released, stopped at 20 ms
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 2000u, kStickBack, 0, 0));         // 2 s later: the other way at once
+}
+
+
+void test_rev_stick_brake_restarts_the_window_when_the_machine_moves_again(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 1, 0);
+	revBrake(st, 100u, kStickBack, 0, 0);                                      // stopped at 100 ms
+	revBrake(st, 300u, kStickBack, 1, 0);                                      // it rolled again
+	TEST_ASSERT_TRUE(revBrake(st, 600u, kStickBack, 0, 0) > 0);                // stopped again at 600 ms
+	TEST_ASSERT_TRUE(revBrake(st, 900u, kStickBack, 0, 0) > 0);                // 300 ms after that: held
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 1000u, kStickBack, 0, 0));         // 400 ms: released
+}
+
+
+void test_rev_stick_brake_reads_the_sign_of_the_direction_not_its_value(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0u, kStickFwd, 3, 0);                                         // a value beyond 1: still forward
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 20u, kStickBack, 3, 0));
+}
+
+
+void test_rev_stick_brake_across_the_wrap_of_millis(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, 0xFFFFFE00u, kStickFwd, 1, 0);
+	revBrake(st, 0xFFFFFE20u, kStickBack, 1, 0);
+	TEST_ASSERT_TRUE(revBrake(st, 0xFFFFFF00u, kStickBack, 0, 0) > 0);         // stopped: the window starts
+	TEST_ASSERT_TRUE(revBrake(st, 0x00000010u, kStickBack, 0, 0) > 0);         // 272 ms, the clock has wrapped
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 0x00000110u, kStickBack, 0, 0));   // 528 ms: released
 }
 
 
@@ -1311,7 +1439,15 @@ void setup()
 	RUN_TEST(test_bypass_crosses_between_a_centred_and_an_uncentred_channel);
 	RUN_TEST(test_the_magnitude_processors_take_a_negative_value_as_zero);
 	RUN_TEST(test_sign_gives_the_direction_on_its_side_output);
-	RUN_TEST(test_apply_sign_gives_the_magnitude_the_direction_of_its_input);
+	RUN_TEST(test_max_of_two_gives_the_greater_of_the_two);
+	RUN_TEST(test_rev_stick_brake_leaves_the_pedal_alone_when_nothing_goes_against_the_machine);
+	RUN_TEST(test_rev_stick_brake_brakes_as_much_as_the_stick_against_a_moving_machine);
+	RUN_TEST(test_rev_stick_brake_and_the_pedal_never_add_up);
+	RUN_TEST(test_rev_stick_brake_holds_the_brake_400_ms_after_the_stop_then_lets_go);
+	RUN_TEST(test_rev_stick_brake_does_not_wait_when_the_machine_has_stood_for_long);
+	RUN_TEST(test_rev_stick_brake_restarts_the_window_when_the_machine_moves_again);
+	RUN_TEST(test_rev_stick_brake_reads_the_sign_of_the_direction_not_its_value);
+	RUN_TEST(test_rev_stick_brake_across_the_wrap_of_millis);
 
 	UNITY_END();
 }

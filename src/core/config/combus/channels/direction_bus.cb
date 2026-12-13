@@ -1,0 +1,14 @@
+# direction_bus.cb — the direction the machine is told to go
+#
+# -1 backwards, 0 standing, +1 forwards.  At the minimal level it is the sign of the stick,
+# at once; with the simulation it is the direction held until the machine has stopped.
+
+channels:
+
+- id: DIRECTION_BUS
+  infoName: "Direction of travel"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral

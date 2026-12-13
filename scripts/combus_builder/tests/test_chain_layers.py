@@ -1,19 +1,20 @@
-"""The stack of the chains: two stages, who wins, who writes, who reads what.
+"""The stack of the chains: three stages, who wins, who writes, who reads what.
 
 Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
-  L1  A chain has a section per stage: `processing` (every level) and `simulation`
-      (the `sim` level).  The first section of a chain reads `in`; the next ones read `out`.
+  L1  A chain has a body (every level: it is the `minimal` chain), then `processing` and
+      `simulation` (the `sim` level only).  The first stage of a chain reads `in`; the next
+      ones read `out`.
   L2  The identity of a piece is (name, stage).  The same one may be written again closer
-      to the machine: core, then machine type, then machine.  The closest wins, section by
-      section; twice at the same place is refused.
+      to the machine: core, then machine type, then machine.  The closest wins, stage by
+      stage; twice at the same place is refused.
   L3  A replacement keeps the `in` and the `out`, and writes at least the side buses of
-      the section it replaces.
+      the stage it replaces.
   L4  A bus has one author: a chain, which may write it at every stage.
   L5  A chain reads, as they are at its point of the stack, the inputs, the buses of the
       earlier stages and its own; never the bus a neighbour writes at the same stage.
   L6  `in: BUS@prev` reads the end of the previous loop: any bus is allowed.
-  L7  A chain, or a section, whose flags are not all defined does not exist.
-  L8  A section that copies a bus onto itself is not run.
+  L7  A chain, or a stage, whose flags are not all defined does not exist.
+  L8  A stage that copies a bus onto itself is not run.
 """
 
 import sys
@@ -34,7 +35,7 @@ CORE = ROOT / "core/config/combus/chains"
 TYPE = ROOT / "core/config/machines/t/chains"
 MACHINE = ROOT / "machines/config/machines/m/chains"
 
-NONE = object()          # a section that is not written
+NONE = object()          # a stage that is not written
 
 
 def step(name, out=None, in_=None):
@@ -46,11 +47,16 @@ def step(name, out=None, in_=None):
     return s
 
 
-def chain(name, out, *, where=TYPE, in_=None, processing=None, simulation=NONE, requires=None, file=None):
-    """A chain; `processing` / `simulation`: None = a copy, a list = steps, NONE = not written."""
+def chain(name, out, *, where=TYPE, in_=None, body=None, processing=NONE, simulation=NONE, requires=None, file=None):
+    """A chain.  `body`: None = a copy, a list = steps, NONE = `body: none`.
+    `processing` / `simulation`: None = a copy, a list = steps, NONE = not written."""
     doc = {"chain": name, "in": in_ or (name.upper() + "_STICK"), "out": out}
     if requires:
         doc["requires"] = requires
+    if body is NONE:
+        doc["body"] = "none"
+    elif body:
+        doc["steps"] = body
     for stage, value in (("processing", processing), ("simulation", simulation)):
         if value is NONE:
             continue
@@ -68,56 +74,66 @@ def resolve(*chains, flags=()):
 
 # --- L1 ---------------------------------------------------------------------
 
-def test_l1_the_sections_go_to_their_stage():
+def test_l1_the_stages_go_to_their_place():
     layers = resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")]), chain("dump", "DUMP_BUS"))
-    assert names(layers["processing"]) == ["dump", "steering"]
+    assert names(layers["body"]) == ["dump", "steering"]
     assert names(layers["simulation"]) == ["steering"]
-
-
-def test_l1_the_first_section_reads_in_the_next_one_reads_out():
-    layers = resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")]))
-    assert layers["processing"][0].in_name == "STEERING_STICK"
-    assert layers["simulation"][0].in_name == "STEERING_BUS"
-
-
-def test_l1_a_chain_of_simulation_only_reads_in():
-    layers = resolve(chain("gear", "GEAR_CTRL", processing=NONE, simulation=[step("fsm")]))
     assert layers["processing"] == []
+
+
+def test_l1_the_first_stage_reads_in_the_next_ones_read_out():
+    layers = resolve(chain("traction", "TRACTION_BUS", in_="THROTTLE_STICK", body=[step("sign", out="DIRECTION_BUS")],
+                           processing=[step("hold")], simulation=[step("inertia")]))
+    assert layers["body"][0].in_name == "THROTTLE_STICK"
+    assert layers["processing"][0].in_name == "TRACTION_BUS"
+    assert layers["simulation"][0].in_name == "TRACTION_BUS"
+
+
+def test_l1_a_chain_without_a_body_starts_at_its_first_stage():
+    layers = resolve(chain("gear", "GEAR_CTRL", body=NONE, simulation=[step("fsm")]))
+    assert layers["body"] == []
     assert layers["simulation"][0].in_name == "GEAR_STICK"
 
 
 def test_l1_the_first_stage_does_not_depend_on_the_flags():
-    """The chain starts at `processing` even on a board that only has its simulation."""
-    a_sim_only = parse_chain({"chain": "steering", "in": "STEERING_STICK", "out": "STEERING_BUS",
-                              "processing": {"requires": ["HAS_REMOTE"]},
-                              "simulation": {"steps": [step("ramp")]}}, TYPE / "steering.cbchain")
-    layers = resolve(a_sim_only)
-    assert layers["simulation"][0].in_name == "STEERING_BUS"
+    """The body is the first stage of the chain even on a board where it does not run."""
+    c = parse_chain({"chain": "steering", "in": "S_STICK", "out": "STEERING_BUS", "requires": ["HAS_REMOTE"],
+                     "simulation": {"requires": ["HAS_SIM_PROC"], "steps": [step("ramp")]}}, TYPE / "steering.cbchain")
+    assert resolve(c, flags=["HAS_REMOTE", "HAS_SIM_PROC"])["simulation"][0].in_name == "STEERING_BUS"
+
+
+def test_l1_the_body_has_the_flags_of_the_chain_the_stages_add_theirs():
+    c = parse_chain({"chain": "steering", "in": "S_STICK", "out": "STEERING_BUS", "requires": ["HAS_REMOTE"],
+                     "simulation": {"requires": ["HAS_SIM_PROC"], "steps": [step("ramp")]}}, TYPE / "steering.cbchain")
+    assert names(resolve(c, flags=["HAS_REMOTE"])["body"]) == ["steering"]
+    assert resolve(c, flags=["HAS_REMOTE"])["simulation"] == []
+    assert resolve(c, flags=["HAS_SIM_PROC"])["body"] == []           # the chain needs HAS_REMOTE for all of it
+    assert resolve(c, flags=["HAS_SIM_PROC"])["simulation"] == []
 
 
 # --- L2 ---------------------------------------------------------------------
 
-def test_l2_the_closest_section_wins():
+def test_l2_the_closest_stage_wins():
     core = chain("steering", "STEERING_BUS", where=CORE, simulation=[step("slow")])
     machine = chain("steering", "STEERING_BUS", where=MACHINE, simulation=[step("fast")])
     layers = resolve(core, machine)
     assert layers["simulation"][0].chain is machine
-    assert layers["processing"][0].chain is machine       # it also writes a processing section (a copy)
+    assert layers["body"][0].chain is machine        # the body, a copy, is written by both: the closest wins
 
 
-def test_l2_a_machine_may_write_one_section_only():
+def test_l2_a_machine_may_write_one_stage_only():
     base = chain("traction", "TRACTION_BUS", where=TYPE, in_="THROTTLE_STICK", simulation=[step("inertia")])
-    mine = chain("traction", "TRACTION_BUS", where=MACHINE, in_="THROTTLE_STICK", processing=NONE,
+    mine = chain("traction", "TRACTION_BUS", where=MACHINE, in_="THROTTLE_STICK", body=NONE,
                  simulation=[step("gearbox")])
     layers = resolve(base, mine)
-    assert layers["processing"][0].chain is base          # the type keeps its processing section
+    assert layers["body"][0].chain is base                 # the type keeps its body
     assert layers["simulation"][0].chain is mine
-    assert layers["simulation"][0].in_name == "TRACTION_BUS"   # still the second section of the chain
+    assert layers["simulation"][0].in_name == "TRACTION_BUS"   # still a later stage of the chain
 
 
-def test_l2_a_machine_may_add_a_section_the_type_does_not_have():
-    base = chain("dump", "DUMP_BUS", simulation=NONE)
-    mine = chain("dump", "DUMP_BUS", where=MACHINE, processing=NONE, simulation=[step("ramp")])
+def test_l2_a_machine_may_add_a_stage_the_type_does_not_have():
+    base = chain("dump", "DUMP_BUS")
+    mine = chain("dump", "DUMP_BUS", where=MACHINE, body=NONE, simulation=[step("ramp")])
     layers = resolve(base, mine)
     assert names(layers["simulation"]) == ["dump"] and layers["simulation"][0].chain is mine
 
@@ -159,7 +175,7 @@ def test_l3_a_replacement_may_write_more():
 # --- L4 ---------------------------------------------------------------------
 
 def test_l4_a_chain_writes_its_bus_at_every_stage():
-    resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")]))
+    resolve(chain("steering", "STEERING_BUS", processing=[step("a")], simulation=[step("ramp")]))
 
 
 def test_l4_two_chains_never_write_the_same_bus():
@@ -169,47 +185,48 @@ def test_l4_two_chains_never_write_the_same_bus():
 
 def test_l4_a_side_output_has_the_same_author_rule():
     with pytest.raises(ChainError, match="one author"):
-        resolve(chain("a", "A_BUS", processing=[step("s", out="SIDE_BUS")]),
-                chain("b", "B_BUS", processing=[step("t", out="SIDE_BUS")]))
+        resolve(chain("a", "A_BUS", body=[step("s", out="SIDE_BUS")]),
+                chain("b", "B_BUS", body=[step("t", out="SIDE_BUS")]))
 
 
-def test_l4_a_chain_may_write_a_side_bus_at_both_stages():
-    resolve(chain("a", "A_BUS", processing=[step("s", out="SIDE_BUS")], simulation=[step("t", out="SIDE_BUS")]))
+def test_l4_a_chain_may_write_a_side_bus_at_several_stages():
+    resolve(chain("a", "A_BUS", body=[step("s", out="SIDE_BUS")], processing=[step("t", out="SIDE_BUS")]))
 
 
 # --- L5 ---------------------------------------------------------------------
 
 def test_l5_a_chain_never_reads_the_bus_a_neighbour_writes_at_its_stage():
     a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", processing=[step("s", in_="A_BUS")])
+    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS")])
     with pytest.raises(ChainError, match="neighbour"):
         resolve(a, b)
 
 
 def test_l5_a_chain_may_read_the_bus_of_an_earlier_stage():
     a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", processing=NONE, simulation=[step("s", in_="A_BUS")])
+    b = chain("b", "B_BUS", body=NONE, simulation=[step("s", in_="A_BUS")])
     resolve(a, b)
 
 
 def test_l5_a_chain_may_not_read_a_bus_a_neighbour_writes_again_at_its_stage():
     a = chain("a", "A_BUS", simulation=[step("t")])
-    b = chain("b", "B_BUS", processing=NONE, simulation=[step("s", in_="A_BUS")])
+    b = chain("b", "B_BUS", body=NONE, simulation=[step("s", in_="A_BUS")])
     with pytest.raises(ChainError, match="neighbour"):
         resolve(a, b)
 
 
 def test_l5_a_chain_reads_its_own_bus():
-    resolve(chain("sim_switch", "SIM_ENABLE_CTRL", in_="SIM_ENABLE_CTRL", processing=[step("toggle", in_="SIM_ENABLE_CTRL")]))
+    resolve(chain("sim_switch", "SIM_ENABLE_CTRL", in_="SIM_ENABLE_CTRL",
+                  body=[step("toggle", in_="SIM_ENABLE_CTRL")]))
 
 
 def test_l5_an_input_nobody_writes_is_free():
-    resolve(chain("brake", "BRAKE_BUS", processing=[step("s", in_="THROTTLE_STICK")]))
+    resolve(chain("brake", "BRAKE_BUS", body=[step("s", in_="THROTTLE_STICK")]))
 
 
 def test_l5_a_bus_written_at_a_later_stage_is_read_with_prev():
-    a = chain("a", "A_BUS", processing=NONE, simulation=[step("t")])
-    b = chain("b", "B_BUS", processing=[step("s", in_="A_BUS")])
+    a = chain("a", "A_BUS", body=NONE, simulation=[step("t")])
+    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS")])
     with pytest.raises(ChainError, match="@prev"):
         resolve(a, b)
 
@@ -217,14 +234,14 @@ def test_l5_a_bus_written_at_a_later_stage_is_read_with_prev():
 # --- L6 ---------------------------------------------------------------------
 
 def test_l6_the_previous_loop_may_read_any_bus():
-    a = chain("a", "A_BUS", processing=NONE, simulation=[step("t")])
-    b = chain("b", "B_BUS", processing=[step("s", in_="A_BUS@prev")])
+    a = chain("a", "A_BUS", body=NONE, simulation=[step("t")])
+    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS@prev")])
     resolve(a, b)
 
 
 def test_l6_the_previous_loop_may_read_the_bus_of_a_neighbour_of_the_same_stage():
     a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", processing=[step("s", in_="A_BUS@prev")])
+    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS@prev")])
     resolve(a, b)
 
 
@@ -233,19 +250,20 @@ def test_l6_the_previous_loop_may_read_the_bus_of_a_neighbour_of_the_same_stage(
 def test_l7_a_chain_without_all_its_flags_does_not_exist():
     base = chain("steering", "STEERING_BUS", where=CORE)
     mine = chain("steering", "OTHER_BUS", where=MACHINE, requires=["HAS_X"])      # would be refused if it existed
-    assert resolve(base, mine)["processing"][0].chain is base
+    assert resolve(base, mine)["body"][0].chain is base
     with pytest.raises(ChainError, match="keeps the in and out"):
         resolve(base, mine, flags=["HAS_X"])
 
 
-def test_l7_a_section_without_all_its_flags_does_not_run():
-    doc = {"chain": "steering", "in": "S_STICK", "out": "STEERING_BUS",
-           "processing": {"requires": ["HAS_REMOTE"]},
-           "simulation": {"requires": ["HAS_SIM_PROC"], "steps": [step("ramp")]}}
-    c = parse_chain(doc, TYPE / "steering.cbchain")
-    assert resolve(c, flags=["HAS_REMOTE"])["simulation"] == []
-    assert names(resolve(c, flags=["HAS_REMOTE", "HAS_SIM_PROC"])["simulation"]) == ["steering"]
-    assert resolve(c, flags=["HAS_SIM_PROC"])["processing"] == []
+def test_l7_a_stage_without_all_its_flags_does_not_run():
+    c = parse_chain({"chain": "steering", "in": "S_STICK", "out": "STEERING_BUS",
+                     "processing": {"requires": ["HAS_SIM_PROC"], "steps": [step("a")]},
+                     "simulation": {"requires": ["HAS_SIM_PROC", "HAS_OTHER"], "steps": [step("ramp")]}},
+                    TYPE / "steering.cbchain")
+    assert names(resolve(c)["processing"]) == []
+    assert names(resolve(c, flags=["HAS_SIM_PROC"])["processing"]) == ["steering"]
+    assert resolve(c, flags=["HAS_SIM_PROC"])["simulation"] == []
+    assert names(resolve(c, flags=["HAS_SIM_PROC", "HAS_OTHER"])["simulation"]) == ["steering"]
 
 
 # --- L8 ---------------------------------------------------------------------
@@ -256,43 +274,46 @@ def test_l8_a_copy_of_a_bus_onto_itself_is_not_run():
 
 
 def test_l8_a_copy_from_another_bus_is_run():
-    layers = resolve(chain("gear", "GEAR_CTRL", processing=NONE, simulation=None))
+    layers = resolve(chain("gear", "GEAR_CTRL", body=NONE, simulation=None))
     assert names(layers["simulation"]) == ["gear"]
 
 
 # --- the generated array ----------------------------------------------------
 
 def test_the_generated_arrays_list_each_stage():
-    layers = resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")]), chain("dump", "DUMP_BUS"))
+    layers = resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")]),
+                     chain("dump", "DUMP_BUS", processing=[step("a")]))
     text = render_stages(layers)
-    assert "#include <combus_chain_steering_processing.h>" in text
+    assert "#include <combus_chain_steering_body.h>" in text
     assert "#include <combus_chain_steering_simulation.h>" in text
-    assert "static CbChain kProcessingChains[] = {\n\tkDumpProcessingChain,\n\tkSteeringProcessingChain,\n};" in text
+    assert "#include <combus_chain_dump_processing.h>" in text
+    assert "static CbChain kBodyChains[] = {\n\tkDumpBodyChain,\n\tkSteeringBodyChain,\n};" in text
+    assert "static CbChain kProcessingChains[] = {\n\tkDumpProcessingChain,\n};" in text
     assert "static CbChain kSimulationChains[] = {\n\tkSteeringSimulationChain,\n};" in text
-    assert "kProcessingChainCount = 2u;" in text
+    assert "kBodyChainCount = 2u;" in text and "kProcessingChainCount = 1u;" in text
     assert "kSimulationChainCount = 1u;" in text
 
 
-def test_a_stage_without_a_section_gives_an_empty_array():
+def test_a_stage_without_a_chain_gives_an_empty_array():
     text = render_stages(resolve(chain("dump", "DUMP_BUS")))
     assert "static CbChain* const kSimulationChains = nullptr;" in text
-    assert "kSimulationChainCount = 0u;" in text
+    assert "kSimulationChainCount = 0u;" in text and "kProcessingChainCount = 0u;" in text
 
 
-def test_the_reset_of_the_simulation_touches_the_simulation_sections_only():
-    text = render_stages(resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")])))
+def test_the_reset_of_the_sim_level_touches_its_stages_not_the_body():
+    text = render_stages(resolve(chain("steering", "STEERING_BUS", processing=[step("a")], simulation=[step("ramp")])))
     sim = text[text.index("combus_simulation_reset"):text.index("combus_chains_reset")]
-    assert "resetSteeringSimulationChain();" in sim
-    assert "resetSteeringProcessingChain" not in sim
+    assert "resetSteeringSimulationChain();" in sim and "resetSteeringProcessingChain();" in sim
+    assert "resetSteeringBodyChain" not in sim
 
 
-def test_the_reset_of_the_chains_touches_every_section():
-    text = render_stages(resolve(chain("steering", "STEERING_BUS", simulation=[step("ramp")])))
+def test_the_reset_of_the_chains_touches_every_stage():
+    text = render_stages(resolve(chain("steering", "STEERING_BUS", processing=[step("a")], simulation=[step("ramp")])))
     everything = text[text.index("combus_chains_reset"):]
-    assert "resetSteeringProcessingChain();" in everything
-    assert "resetSteeringSimulationChain();" in everything
+    for name in ("Body", "Processing", "Simulation"):
+        assert f"resetSteering{name}Chain();" in everything
 
 
 def test_no_chain_gives_empty_arrays():
     text = render_stages({})
-    assert "kProcessingChainCount = 0u;" in text and "kSimulationChainCount = 0u;" in text
+    assert "kBodyChainCount = 0u;" in text and "kSimulationChainCount = 0u;" in text
