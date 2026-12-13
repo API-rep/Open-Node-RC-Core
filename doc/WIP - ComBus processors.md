@@ -477,7 +477,7 @@ Demande du propriétaire : reprendre **tous** les modules d'un coup, pas au fil 
 
 **Filet de bout en bout : fait (2026-12-10)** : suite `test_chains_volvo`. Les vraies chaînes d'entrée et de simulation de la Volvo, dans l'ordre de la boucle, heure truquée (20 ms par tour), sur un scénario de conduite (direction, benne, petites vitesses, marche arrière, frein, conduite directe, marche avant avec montées de rapport, régulateur, inversion) ; 9 channels relevés tous les 10 tours, 396 relevés (`golden.h`), comparés à 1 unité près. Régénérer : compiler avec `-D E2E_RECORD`. Vérifié : passe sur le code actuel ; un pas de rampe modifié le fait échouer.
 
-**Défaut existant trouvé par le filet, non corrigé** : en marche avant normale, la boîte oscille entre deux rapports à chaque tour (`shiftGuardMs = 0` dans le réglage Volvo) ; `gear_dyn_ramp_fn` demande alors à la rampe de redémarrer son chronomètre à chaque tour (`resetRamp`), et la vitesse **reste figée** ; `extAccelSteps` reste aussi à `INT16_MIN`. Invisible sur le camion, qui démarre en conduite directe (`DIRECT_DRIVE_AT_BOOT`). À traiter avec le module de traction ; le filet fige ce comportement tel quel.
+**Défaut existant trouvé par le filet, non corrigé** : en marche avant normale, la boîte oscille entre deux rapports à chaque tour (`shiftGuardMs = 0` dans le réglage Volvo) ; `gear_dyn_ramp_fn` demande alors à la rampe de redémarrer son chronomètre à chaque tour (`resetRamp`), et la vitesse **reste figée** ; `extAccelSteps` reste aussi à `INT16_MIN`. Invisible sur le camion, qui démarre en conduite directe (`DIRECT_DRIVE_AT_BOOT`). À traiter avec la traction simulée ; le filet fige ce comportement tel quel.
 
 **Processors hors Volvo** (tous ont des tests dans `test_processors`) : `cb_or`, `cb_reset` (chaînes failsafe), `cb_delay`, `cb_btn_toggle` (coupleur d'essai) ; **sans aucun utilisateur** : `cb_in`, `cb_out`, `cb_uni_ramp`, `gear_ratio`. Les deux derniers transtypent leur entrée en non signé : à protéger contre un négatif dans la migration.
 
@@ -485,7 +485,7 @@ Demande du propriétaire : reprendre **tous** les modules d'un coup, pas au fil 
 - runner : un channel centré est lu signé (`brut - CbusNeutral`), réécrit avec le neutre ; toute sortie analogique est **écrêtée** à 0..65535 au lieu d'être tronquée ;
 - processors : `cb_abs`, `cb_center` en signé ; `cb_dir` (`neutral` = 0), `cb_sym_ramp`, `cb_rev_brake`, `cb_cruise`, `gear_dir` raisonnent autour de 0 ; `cb_uni_ramp`, `cb_brake`, `gear_ratio`, `gear_ratio_inv` comptent un négatif pour 0 ; `cb_bypass` gagne `offsetOnClaim` ;
 - channels centrés : `THROTTLE_STICK`, `STEERING_STICK`, `DUMP_STICK`, `THROTTLE_BUS`, `STEERING_BUS`, `DUMP_BUS`, `ESC_SPEED_BUS` (et `BRAKE_STICK`) ; la chaîne des gaz perd son étape `center` ;
-- conduite directe : `ESC_RPM_BUS` (non centré) y transporte la position brute du stick ; les deux `bypass` qui le traversent ajoutent ou retirent le neutre. Ce double sens disparaîtra avec le module de traction (routage de couches) ;
+- conduite directe : `ESC_RPM_BUS` (non centré) y transporte la position brute du stick ; les deux `bypass` qui le traversent ajoutent ou retirent le neutre. Ce double sens disparaîtra avec la traction simulée (routage de couches) ;
 - tableau de bord : la position de la rampe s'affiche toujours en brut ;
 - doc : section « Values in a Chain » du README des processors.
 **Preuve** : `test_chains_volvo`, dont la référence a été enregistrée avec l'ancien code, passe à l'identique ; `test_processors` 75 (attentes converties en signé, cas négatifs ajoutés), `test_runlevel` 22, `test_remote_source` 35, `test_remote_link` 3, `test_peer_link` 102. **Reste** : essai sur la Volvo avec la manette (les empreintes des liens changent probablement : reflasher télécommande et machine ensemble).
@@ -560,12 +560,12 @@ La clé reste au module clé + runlevel.
 - channels du poste de conduite au catalogue (`channels/cockpit.cb`) : `ACCEL_CTRL`, `DIRECTION_CTRL`, `BRAKE_CTRL`, `STEERING_CTRL`, `DUMP_CTRL`, `SIM_ENABLE_CTRL` ;
 - chaînes du dumper : étage `input` (`traction_input`, `brake_input`, `steering_input`, `dump_input`, `sim_switch`), étage `machine` minimal (`traction`, `brake`, `steering`, `dump`) et `sim` (`steering`, `dump` : les rampes des vérins reprises telles quelles) ; processors `cb_sign` / `cb_apply_sign` ;
 - `machines/system/chain_runner.cpp` : les deux étages au niveau choisi par `SIM_ENABLE_CTRL` (bouton de l'ancienne conduite directe) ; au démarrage : minimal ;
-- **retirées** : la simulation de traction (gaz, traction, boîte), les chaînes sous-vitesse, conduite directe, régulateur ; elles reviendront avec le module de traction (git). La clé et le runlevel restent en C++ ;
-- **sorties renommées (2026-12-11)** : `TRACTION_BUS` (catalogue `channels/traction_bus.cb`) remplace `THROTTLE_BUS` et `ESC_SPEED_BUS`, `ENGINE_RPM_BUS` (`channels/engine_rpm_bus.cb`) remplace `ESC_RPM_BUS`. Les deux sont du `BASE` du type ; `ENGINE_RPM_BUS` n'a pas d'auteur tant que le module de traction n'existe pas. `DRIVE_STATE_BUS` reste (SYSTEM) : il disparaît avec les processors de boîte ;
+- **retirées** : la simulation de traction (gaz, traction, boîte), les chaînes sous-vitesse, conduite directe, régulateur ; elles reviendront avec la traction simulée (git). La clé et le runlevel restent en C++ ;
+- **sorties renommées (2026-12-11)** : `TRACTION_BUS` (catalogue `channels/traction_bus.cb`) remplace `THROTTLE_BUS` et `ESC_SPEED_BUS`, `ENGINE_RPM_BUS` (`channels/engine_rpm_bus.cb`) remplace `ESC_RPM_BUS`. Les deux sont du `BASE` du type ; `ENGINE_RPM_BUS` n'a pas d'auteur tant que la traction simulée n'existe pas. `DRIVE_STATE_BUS` reste (SYSTEM) : il disparaît avec les processors de boîte ;
 - **commandes renommées (2026-12-11)** : tout le poste de conduite est au catalogue, `BASE` du type : `GEAR_CTRL` (nouveau, 0 = automatique), `SUBGEAR_CTRL` (ex `SUBGEAR_BUS`), `CRUISE_CTRL` (ex `CRUISE_ACTIVE`), `HORN_CTRL` (nouveau, chaîne `horn_input`, lue par l'appareil klaxon), `LIGHTS_CTRL`, `HAZARDS_CTRL`, `INDICATOR_LEFT_CTRL`, `INDICATOR_RIGHT_CTRL`. `DIRECT_DRIVE` et son démarrage forcé (`DIRECT_DRIVE_AT_BOOT`) sont retirés : le minimal est le niveau de départ. Aucune chaîne n'écrit encore les feux, `GEAR_CTRL`, `SUBGEAR_CTRL` ni `CRUISE_CTRL` ;
 - **vue 6 du tableau de bord** (2026-12-11) : elle montre les chaînes qui tournent (`chains_active()`), mais devient chargée. **À reprendre en fin de rework** : l'organiser par étage, niveau (minimal / sim) et thème, avec la norme des layers ;
 - **abandonné (2026-12-11)** : le retour des sorties à leur valeur sûre à chaque tour. Chaque chaîne de la machine écrit sa sortie à chaque tour, la perte de la manette remet déjà les entrées au repos, et un reset effacerait la mémoire qu'une chaîne a le droit de lire sur sa propre sortie ;
-- **encore à faire** : voir le §5.9 (ordre de mise en production) ; le module de traction : [WIP Traction module](<WIP - Traction module.md>).
+- **encore à faire** : voir le §5.9 (ordre de mise en production) ; la traction simulée : [WIP Traction](<WIP - Traction.md>).
 
 ### 5.9 La pile d'exécution : norme figée (2026-12-12, propriétaire)
 
@@ -573,7 +573,7 @@ La clé reste au module clé + runlevel.
 
 **Vocabulaire**
 - **Sous-système** (« organe » dans le texte français) : une fonction de la machine (direction, benne, frein, traction, klaxon, feux). Un fichier `.cbchain` = un sous-système = **une chaîne** avec **un `in` et un `out`**.
-- **Pile** : l'ordre d'exécution à chaque boucle, ses éléments sont les **étages**. **Section** : la partie d'une chaîne qui tourne à un étage. **Module** : du code C++ qui tient une section à la place d'étapes de processors.
+- **Pile** : l'ordre d'exécution à chaque boucle, ses éléments sont les **étages**. **Section** : la partie d'une chaîne qui tourne à un étage. **Bloc** : du code C++ qui tient une section à la place d'étapes de processors. **Corps** : l'étage d'une chaîne qui tourne à tous les niveaux (c'est la chaîne `minimal`) ; il s'écrit en tête du fichier, sans clé.
 - **Niveau** : `minimal` ou `sim`, choisi par l'interrupteur (`SIM_ENABLE_CTRL`). Le `sim` est celui de la machine si elle en définit un, sinon celui du type.
 
 **La pile, à chaque boucle**
@@ -582,11 +582,13 @@ La clé reste au module clé + runlevel.
 |---|---|---|
 | 0. lecture | photo du « tour d'avant » (voir plus bas) | tous |
 | 1. acquisition | la source de commandes et son recadrage par instance, hors chaînes ; écrit `*_STICK` et `*_BTN` | tous |
-| 2. traitement | sections `processing` : recadrages propres à une commande (`abs`, `scale` du frein), éclatement, « pré-simulation » ; les chaînes, puis les modules | tous |
-| 3. simulation | sections `simulation` : inertie, boîte, régulateur… ; les chaînes, puis les modules | **`sim` seulement** |
+| 2. corps des chaînes | `steps:` en tête de fichier : recopie, recadrages (`abs`, `scale` du frein) ; les chaînes, puis les blocs | tous |
+| 3. traitement | sections `processing` : le traitement avancé des commandes, l'éclatement d'un stick en gaz, frein et sens ; les chaînes, puis les blocs | **`sim` seulement** |
+| 4. simulation | sections `simulation` : inertie, boîte, régulateur… ; les chaînes, puis les blocs | **`sim` seulement** |
 | après la pile | moteurs, feux, son, lien, tableau de bord : ils lisent le résultat | |
 
-- **`minimal` = le traitement seul** : le bus `out` porte déjà la valeur finale (le stick signé est la demande de traction). **`sim` = le traitement, puis la simulation**, qui relit le bus `out` et le réécrit. Plus de chaînes de recopie ni de variantes `minimal` / `sim` d'un même fichier. Un sous-système qui n'a de sens qu'en simulation (boîte automatique) n'a pas de section `traitement` : ses bus restent à leur valeur sûre en `minimal`.
+- **`minimal` = le corps seul** : le bus `out` porte déjà la valeur finale (le stick signé est la demande de traction). **`sim` = le corps, puis `processing`, puis `simulation`**, qui relisent le bus `out` et le réécrivent. Plus de chaînes de recopie ni de variantes `minimal` / `sim` d'un même fichier. Un sous-système qui n'a de sens qu'en simulation (boîte automatique) s'écrit `body: none` : ses bus restent à leur valeur sûre en `minimal`.
+- **Le sens d'un bus suit le point de lecture** : `TRACTION_BUS` est la copie du stick (corps), puis la demande avec le sens tenu (`processing`), puis la vitesse appliquée aux roues (`simulation`) ; `DIRECTION_BUS` est le signe du stick, puis le sens tenu ; `BRAKE_BUS` est la pédale, puis le plus grand de la pédale et du frein d'inversion.
 - La clé et le runlevel restent en C++, avant la pile.
 
 **Format d'un `.cbchain`**
@@ -596,43 +598,55 @@ chain: traction
 in:  THROTTLE_STICK
 out: TRACTION_BUS            # signé : le signe est le sens, l'amplitude la demande
 
-processing:                  # les clés sont `processing` et `simulation` (le fichier est en anglais)
-  requires: [HAS_INPUT_PROC, HAS_REMOTE]
-                             # section sans étape = recopie de in vers out
+requires: [HAS_INPUT_PROC, HAS_REMOTE]   # le corps et, en plus, les `requires` de chaque étage
 
-simulation:
+steps:                       # le corps : le signe du stick sur DIRECTION_BUS ; sans `steps`, une recopie
+  - { name: sign, fn: cb_sign_fn, out: DIRECTION_BUS }
+
+processing:                  # `sim` seulement (les clés sont en anglais dans le fichier)
   requires: [HAS_SIM_PROC]
-  module: traction           # ou steps: [...]
+  steps: [...]
+
+simulation:                  # `sim` seulement
+  requires: [HAS_SIM_PROC]
+  block: traction_update    # ou steps: [...]
 ```
 
-- Les bus **secondaires** d'une étape (`in:` / `out:` d'une étape) restent permis. Un module déclare les siens dans sa fiche `@cbmodule` (étage, bus lus, bus écrits).
+- Les bus **secondaires** d'une étape (`in:` / `out:` d'une étape) restent permis. Un bloc dit dans sa fiche `@cbblock` les **champs** qu'il lit et écrit ; c'est la chaîne qui lie chaque champ à un bus (`reads: { champ: BUS, autre: BUS@prev }`, `writes: { résultat: BUS }`), ce qui montre dans le fichier ce que le bloc traite et le laisse travailler sur n'importe quel bus. Le builder vérifie que chaque champ est lié une fois, qu'aucun autre ne l'est, et que le `out` de la chaîne est un bus écrit.
 - **Surcharge par origine** (cœur < type < machine, la plus proche gagne) : l'identité d'une pièce est **(nom, étage)**. Un fichier de la machine peut ne contenir que sa section `simulation` : elle remplace celle du type. Une section que le type n'a pas est ajoutée. La remplaçante garde le même `out` et écrit au moins les mêmes bus secondaires.
 
 **Règles de lecture, vérifiées par le builder**
 1. **« Ce tour »** : une unité lit la valeur du bus au point de la pile où elle tourne. Le sens d'un bus dépend donc du point de lecture : la demande après le traitement, la valeur appliquée après la simulation.
 2. Une **chaîne** lit les entrées, les bus des étages **antérieurs**, et son propre bus ; pas la sortie d'une autre chaîne du même étage.
-3. Un **module** lit en plus les sorties des **chaînes** du même étage (elles tournent avant lui) ; **jamais** la sortie d'un autre module du même étage.
+3. Un **bloc** lit en plus les sorties des **chaînes** du même étage (elles tournent avant lui) ; **jamais** la sortie d'un autre bloc du même étage.
 4. **« Tour d'avant »** (`in: BUS@prev`, syntaxe à fixer à l'écriture du parseur) : n'importe quel bus, y compris le sien ou celui d'un étage suivant. Sa valeur est la **valeur finale du tour précédent**, livrée par l'étage 0 : le runner copie, en tête de boucle et avant que rien ne tourne, les bus que quelqu'un lit ainsi. Une relecture faite par chaque unité au début de sa propre exécution ne convient pas : l'ordre entre unités d'un même étage n'est pas défini, elle verrait tantôt la valeur d'avant, tantôt la valeur déjà réécrite.
-5. **Un bus a un seul auteur** : la chaîne dont il est le `out`, ou un bus secondaire de cette chaîne (étape, module). Elle l'écrit à plusieurs étages, dans l'ordre défini de ses sections. Deux chaînes ne peuvent pas écrire le même bus ; deux sources qui pèsent sur un bus passent par une chaîne qui les combine (comme les contributeurs du failsafe).
+5. **Un bus a un seul auteur** : la chaîne dont il est le `out`, ou un bus secondaire de cette chaîne (étape, bloc). Elle l'écrit à plusieurs étages, dans l'ordre défini de ses sections. Deux chaînes ne peuvent pas écrire le même bus ; deux sources qui pèsent sur un bus passent par une chaîne qui les combine (comme les contributeurs du failsafe).
 6. **Ce qui lit hors de la pile passe après elle** : l'envoi sur le lien part en tête de boucle ; le tableau de bord lit la photo, pas le bus en cours.
-7. **Reset** : tant que la machine n'est pas en `RUNNING`, les états des sections **de simulation** (et des modules) sont remis à zéro à chaque tour (`combus_simulation_reset()`), et à l'entrée du niveau `sim`. Un régulateur ou un rapport engagé ne survit pas à une coupure. Les sections de traitement n'y sont pas : leurs états sont des détecteurs de front (bouton de bascule), qu'un reset à chaque tour casserait. Hors `RUNNING`, une rampe de simulation reste donc au neutre, alors qu'en `minimal` le bus suit le stick (les pilotes sont coupés).
-8. **Échange entre deux modules d'un même étage** : **déprécié, dernier recours**. Un channel lu avec un tour de retard garanti, pour ne pas multiplier les channels d'échange ; rien n'est construit tant qu'aucun cas ne l'exige.
+7. **Reset** : tant que la machine n'est pas en `RUNNING`, les états de `processing` et de `simulation` (et des blocs) sont remis à zéro à chaque tour (`combus_simulation_reset()`), et à l'entrée du niveau `sim`. Un régulateur, un sens tenu ou un rapport engagé ne survit pas à une coupure. Le corps n'y est pas : ses états sont des détecteurs de front (bouton de bascule), qu'un reset à chaque tour casserait. Hors `RUNNING`, une rampe de simulation reste donc au neutre, alors qu'en `minimal` le bus suit le stick (les pilotes sont coupés).
+8. **Échange entre deux blocs d'un même étage** : **déprécié, dernier recours**. Un channel lu avec un tour de retard garanti, pour ne pas multiplier les channels d'échange ; rien n'est construit tant qu'aucun cas ne l'exige.
 
 **Conséquences sur les channels**
 - **Fait (2026-12-12)** : disparus `ACCEL_CTRL` et `DIRECTION_CTRL` (fusionnés dans `TRACTION_BUS`, signé), `BRAKE_CTRL`, `STEERING_CTRL`, `DUMP_CTRL`. Les bus finaux prennent le suffixe `_BUS` : `HORN_BUS` (ex `HORN_CTRL`), `LIGHTS_BUS`, `HAZARDS_BUS`, `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`.
-- Restent, parce qu'ils relient deux sous-systèmes (`channels/cockpit.cb`) : la vitesse tenue du régulateur (`CRUISE_CTRL`, analogique centré : 0 = coupé), le rapport choisi (`GEAR_CTRL`), la sous-vitesse (`SUBGEAR_CTRL`), l'interrupteur (`SIM_ENABLE_CTRL`) ; et le régime (`ENGINE_RPM_BUS`), le rapport engagé (`GEAR_BUS`), écrits par le module de traction.
+- Restent, parce qu'ils relient deux sous-systèmes (`channels/cockpit.cb`) : la vitesse tenue du régulateur (`CRUISE_CTRL`, analogique centré : 0 = coupé), le rapport choisi (`GEAR_CTRL`), la sous-vitesse (`SUBGEAR_CTRL`), l'interrupteur (`SIM_ENABLE_CTRL`) ; et le régime (`ENGINE_RPM_BUS`), le rapport engagé (`GEAR_BUS`), écrits par le bloc de traction.
 - **À fixer** : la portée des demandes entre sous-systèmes. Elles sont `BASE` pour l'instant (comme avant) ; elles n'ont pas à partir sur le fil.
 
 **Ordre de mise en production, état au 2026-12-12**
-1. Fait : parseur du nouveau `.cbchain` (sections `processing` et `simulation`, `in` / `out` uniques, `module:` lu mais pas encore généré, `in: BUS@prev`).
-2. Fait : layering par (nom, étage), génération par étage, un seul auteur par bus, règles de lecture 2 (chaînes) et `@prev`. La règle 3 (un module lit les sorties des chaînes de son étage, jamais celles d'un autre module) est faite avec la fiche `@cbmodule` (2026-12-12).
-3. Fait : étage 0 (photo de **toutes** les valeurs, prise en tête de boucle), reset de la simulation hors `RUNNING`, `minimal` = traitement seul (`chain_runner`).
+1. Fait : parseur du nouveau `.cbchain` (le corps en tête de fichier, `body: none`, les étages `processing` et `simulation`, `in` / `out` uniques, `in: BUS@prev`).
+2. Fait : layering par (nom, étage), génération par étage, un seul auteur par bus, règles de lecture 2 (chaînes) et `@prev`. La règle 3 (un bloc lit les sorties des chaînes de son étage, jamais celles d'un autre bloc) est faite avec la fiche `@cbblock` (2026-12-12).
+3. Fait : étage 0 (photo de **toutes** les valeurs, prise en tête de boucle), reset de `processing` et `simulation` hors `RUNNING`, `minimal` = le corps seul (`chain_runner`).
 4. Fait : migration du dumper (onze fichiers deviennent six : `steering`, `dump`, `brake`, `traction`, `horn`, `sim_switch`) et nettoyage des channels. **À faire** : essai sur le camion.
-5. Fait (2026-12-12) : la fiche `@cbmodule` (`/// @cbmodule fn cfg= state= io=`, puis `@reads field=BUS[@prev]` et `@writes field=BUS` ; chaque champ est un `int32_t` de la struct `io` du module), la section `module: fn` (+ `cfg:`) d'un `.cbchain`, `CbModule` et `proc_module_step()` dans le runner (les chaînes d'un étage tournent avant ses modules), les modules lus dans `modules/` du type ou de la machine. Le premier est le squelette de traction (`dumper_truck/modules/traction.{h,cpp}`, une recopie).
-6. À faire : le module de traction lui-même : [WIP Traction module](<WIP - Traction module.md>) ; les modules ne figurent pas encore dans la vue 6 du tableau de bord (seul leur nombre est exposé).
+5. Fait (2026-12-12) : la fiche `@cbblock` (`/// @cbblock fn cfg= state= io=`, puis `@reads` et `@writes` : les **champs** de la struct `io` du bloc, chacun un `int32_t`, sans bus), la section `block: fn` (+ `cfg:`) d'un `.cbchain`, `CbBlock` et `proc_block_step()` dans le runner (les chaînes d'un étage tournent avant ses blocs), les blocs lus dans `blocks/` du type ou de la machine. Le premier est le squelette de traction (`dumper_truck/blocks/traction.{h,cpp}`, une recopie).
+6. À faire : le bloc de traction lui-même : [WIP Traction bloc](<WIP - Traction bloc.md>) ; les blocs ne figurent pas encore dans la vue 6 du tableau de bord (seul leur nombre est exposé).
 
 **À reprendre en fin de rework : les drapeaux `HAS_INPUT_PROC` et `HAS_SIM_PROC`** (relevé du 2026-12-12, décidé avec le propriétaire). Ils servent : 6 sections du dumper les demandent, `KEY_ACTIVE` et `DRIVE_STATE_BUS` aussi, plus une garde C++ chacun (`proc_config.cpp:19`, `chain_runner.cpp:49`). Mais ils ne changent rien aujourd'hui : partout où le dumper tourne, les deux sont définis avec `HAS_REMOTE`, sur la carte principale.
 - **`HAS_INPUT_PROC` disparaît** : si les processors d'entrée sont définis, c'est que la machine en a besoin, il n'y a rien à borner.
 - **`HAS_SIM_PROC` devient un interrupteur du builder**, pas un `requires:` écrit à chaque section : défini, le builder génère les sections `simulation` ; absent, il ne génère que le traitement (un petit matériel qui ne compile que les processors de base).
 - Une section tourne là où son bus `out` est produit (la carte principale) et là où les channels qu'elle lit existent (le builder déduit `HAS_REMOTE` des entrées) ; `DRIVE_STATE_BUS` (personne ne l'écrit) part avec les processors de boîte.
-- On garde `HAS_REMOTE`, `HAS_REMOTE_PS4`, `HAS_IGNIT_KEY` et la famille failsafe : ils décrivent du matériel ou un module réel.
+- On garde `HAS_REMOTE`, `HAS_REMOTE_PS4`, `HAS_IGNIT_KEY` et la famille failsafe : ils décrivent du matériel ou un bloc réel.
+
+**Le dumper en trois étages (2026-12-13), état final**
+- `traction` : le corps recopie le stick signé sur `TRACTION_BUS` et `cb_sign_fn` écrit le sens du stick sur `DIRECTION_BUS` ; en `simulation`, le bloc `traction_update` (`dumper_truck/blocks/`) coupe la demande par le frein (`demande × (max − frein) / max`) et écrit **la direction que prennent les roues** sur `DIRECTION_BUS` (les bus sont liés dans `brake.cbchain` et `traction.cbchain`, non dans les fiches des blocs) (bande d'arrêt `stopBand`). Plus d'étage `processing`, et aucune logique de sens dans `traction`.
+- `brake` : le corps est la pédale (`abs`, `scale`) ; en `processing`, le bloc **`cb_rev_stick_brake_update`** (cœur, `processors/blocks/`) prend le plus grand de la pédale et du frein d'inversion : le stick de gaz tiré contre `DIRECTION_BUS@prev`, tenu `holdMs` (400 ms) une fois la machine arrêtée avant qu'elle puisse repartir dans l'autre sens. Le sens d'où elle vient est la mémoire du bloc (le bus dit 0 à l'arrêt). Le bloc ne touche jamais la demande, seulement le frein.
+- **`DIRECTION_BUS` est honnête** : la direction réelle, −1 / 0 / +1, écrite à la fin de la chaîne `traction` (le corps sans simulation, `traction_update` avec). Les autres valeurs sont réservées ; les lecteurs lisent le **signe**. Une autre commande pourra s'y greffer plus tard, mais un bus de demande à part (comme `GEAR_CTRL`) garde le bus plus honnête.
+- Processors : `cb_max_of_two_fn` est créé (primitive math, sans emploi encore : le régulateur le prendra), `cb_apply_sign_fn` retiré. Les deux processors essayés pour le sens tenu (`cb_reverse_after_stop_fn`, `cb_opposed_to_in_fn`) n'ont pas été gardés : une logique à usage unique est un **bloc**, pas un processor.
+- **Règle** (README des processors, « Processor, Block or Module ») : processor = primitive générique ; bloc = logique d'un étage de chaîne faite pour un usage, avec son état et ses bus déclarés (`@cbblock`) ; module = service de l'environnement (son, feux, source de commandes). Un nom dit ce que fait la chose à sa lecture.

@@ -88,7 +88,7 @@ A chain that copies a centred channel to an uncentred one loses the negative hal
 
 **4. The hour comes from `cb_now_ms()`.** A time window is a **flag and a start**, compared with `now - start < duration`. An absolute deadline is never stored, and `0` is never a marker. This is what keeps a window right when `millis()` goes back to zero, after 49.7 days. A test installs its own hour with `cb_time_set_source()`.
 
-**5. A step is pure.** It writes only what the table above lists. Processors that must write in each other's configuration or state are not independent steps: they belong to a **module**, one unit with a common state, whose contract is its channels. Nothing of it shows in a chain. The traction (ramp, brake, cruise, gearbox) is such a module, still to be built: until then, its processors write in each other's `CbRampCfg` and `CbRampState`, an exception that stays marked in the code.
+**5. A step is pure.** It writes only what the table above lists. Processors that must write in each other's configuration or state are not independent steps: they belong to a **block**, one unit with a common state, whose contract is its buses. The traction (ramp, brake, cruise, gearbox) is such a block, still to be built: until then, its processors write in each other's `CbRampCfg` and `CbRampState`, an exception that stays marked in the code.
 
 **6. A shared datum has one producer.** As for a `SYSTEM` channel. A second writer is refused, so no priority between processors is needed.
 
@@ -97,6 +97,40 @@ A chain that copies a centred channel to an uncentred one loses the negative hal
 **8. The structures sit at the head of the processor's header.** `Cfg` and `State` next to the function they serve. The folder `include/struct/combus/processors/` is deprecated; its structures move to their headers when each processor is next reviewed.
 
 **9. A processor has its test.** Every processor is pinned in `test_processors` (`pio test -e test_processors`): what it writes for a fixed input, with its configuration, and its behaviour across the wrap of `millis()`. A change of behaviour fails there.
+
+---
+
+## Processor, Block or Module
+
+Three sizes of code, three names. A processor stays generic; logic made for one use is a block.
+
+| | What it is | Written as | Examples |
+|---|---|---|---|
+| **processor** | a generic step: a primitive that works in any chain without knowing the machine | `cb_<name>_fn(proc, value, claimed)`, `@cbproc`, listed in `steps:` | `cb_abs_fn`, `cb_scale_fn`, `cb_max_of_two_fn` |
+| **block** | the logic of one stage of a chain, made for one use, with its own state and the buses it reads and writes declared in its header | `<name>_update(cfg, state, io)`, `@cbblock`, `block:` in the stage | `cb_rev_stick_brake_update`, `traction_update` |
+| **module** | a service of the environment, with its own configuration and rhythm | its own folder and task | the sound, the lights, a source of commands |
+
+**The rule: a processor that would serve one precise task is a block.** A block reads better, states its contract in one place and breaks nothing of the reuse of the primitives, which stay processors. A block that turns out useful elsewhere moves from the machine type to the core.
+
+A block is a pure function on its `io` structure: the runner fills the read fields from the buses (`BUS@prev` for the end of the previous loop), calls it, then writes the write fields. It never touches the bus or the clock by itself (`cb_now_ms()` gives the hour), its state starts at zero, and each field is an `int32_t`. Its header holds the fiche, which lists the **fields** and no bus:
+
+```text
+/// @cbblock cb_rev_stick_brake_update  cfg=CbRevStickBrakeCfg  state=CbRevStickBrakeState  io=CbRevStickBrakeIo
+/// @reads   stick  direction  pedal
+/// @writes  brake
+```
+
+The **chain** binds each field to a bus, so that its file shows what the block works on and the block works on any machine:
+
+```yaml
+processing:
+  block: cb_rev_stick_brake_update
+  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
+  writes: { brake: BRAKE_BUS }
+  cfg: { holdMs: 400 }
+```
+
+A block of the core lives in `processors/blocks/`, one of a machine type in `core/config/machines/<type>/blocks/`. The ComBus Builder reads the fiche and checks the contract: every field is bound once and no other, one of the buses written is the `out` of the chain, a bus has one author, and a block reads the buses of the chains of its stage, never those of another block of that stage. Every block has its tests, in `test_processors` for a block of the core.
 
 ---
 
