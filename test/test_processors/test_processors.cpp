@@ -1225,7 +1225,9 @@ void test_max_of_two_gives_the_greater_of_the_two(void)
 // 10 bis. CB_REV_STICK_BRAKE  (a block)
 // =============================================================================
 
-static const CbRevStickBrakeCfg kRevBrake { .holdMs = 400u };
+static const CbRevStickBrakeCfg kRevBrake    {};                         // the default: emergency from 90 % of the stick
+static const CbRevStickBrakeCfg kRevBrakeFree { .maneuver = true };                 // manoeuvre mode
+static const CbRevStickBrakeCfg kRevBrakeLow { .emergencyAt = 10000u };  // a stick that is harder at the end of its travel
 
 static constexpr int32_t kStickFwd  =  20000;
 static constexpr int32_t kStickBack = -20000;
@@ -1237,14 +1239,26 @@ static constexpr int32_t kStickBack = -20000;
  * @return The brake bus it sets.
  */
 
-static int32_t revBrake(CbRevStickBrakeState& st, uint32_t nowMs, int32_t stick, int32_t direction, int32_t pedal)
+static int32_t revBrakeWith(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal)
 {
 	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .brake = 0 };
 
-	s_now = nowMs;
-	cb_rev_stick_brake_update(kRevBrake, st, io);
+	cb_rev_stick_brake_update(cfg, st, io);
 
 	return io.brake;
+}
+
+
+static int32_t revBrake(CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal)
+{
+	return revBrakeWith(kRevBrake, st, stick, direction, pedal);
+}
+
+
+	/// The same, in manoeuvre mode.
+static int32_t revBrakeFree(CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal)
+{
+	return revBrakeWith(kRevBrakeFree, st, stick, direction, pedal);
 }
 
 
@@ -1260,10 +1274,10 @@ void test_rev_stick_brake_leaves_the_pedal_alone_when_nothing_goes_against_the_m
 {
 	CbRevStickBrakeState st {};
 
-	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 0u,  kStickFwd, 0, 0));        // standing, a stick asks: no brake
-	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 10u, kStickFwd, 1, 0));        // going the way of the stick
-	TEST_ASSERT_EQUAL_INT32(5000, revBrake(st, 20u, kStickFwd, 1, 5000));     // the pedal alone
-	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 30u, 0, 1, 0));                // stick released
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, kStickFwd, 0, 0));        // standing, a stick asks: no brake
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, kStickFwd, 1, 0));        // going the way of the stick
+	TEST_ASSERT_EQUAL_INT32(5000, revBrake(st, kStickFwd, 1, 5000));     // the pedal alone
+	TEST_ASSERT_EQUAL_INT32(0,    revBrake(st, 0, 1, 0));                // stick released
 }
 
 
@@ -1271,10 +1285,10 @@ void test_rev_stick_brake_brakes_as_much_as_the_stick_against_a_moving_machine(v
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 1, 0);                                         // the machine goes forward
-	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 20u, kStickBack, 1, 0));
-	TEST_ASSERT_EQUAL_INT32(busOf(32767), revBrake(st, 40u, -32767, 1, 0));    // full stick, full brake
-	TEST_ASSERT_TRUE(revBrake(st, 60u, -32768, 1, 0) <= CbusMaxVal);           // never beyond the bus
+	revBrake(st, kStickFwd, 1, 0);                                       // the machine goes forward
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 0));
+	TEST_ASSERT_EQUAL_INT32(busOf(-25000),     revBrake(st, -25000, 1, 0));    // it follows the stick
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, -32768, 1, 0));           // never beyond the bus
 }
 
 
@@ -1282,46 +1296,67 @@ void test_rev_stick_brake_and_the_pedal_never_add_up(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 1, 0);
-	TEST_ASSERT_EQUAL_INT32(60000, revBrake(st, 20u, kStickBack, 1, 60000));   // the pedal is greater
-	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 40u, kStickBack, 1, 100));   // the reversal is greater
+	revBrake(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(60000, revBrake(st, kStickBack, 1, 60000));        // the pedal is greater
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 100));   // the reversal is greater
 }
 
 
-void test_rev_stick_brake_holds_the_brake_400_ms_after_the_stop_then_lets_go(void)
+void test_rev_stick_brake_holds_everything_once_stopped_as_long_as_the_stick_is_not_at_neutral(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 1, 0);                                         // moving forward
-	revBrake(st, 20u, kStickBack, 1, 0);                                       // pulled back: braking
-	TEST_ASSERT_TRUE(revBrake(st, 100u, kStickBack, 0, 0) > 0);                // stopped at 100 ms: the window starts
-	TEST_ASSERT_TRUE(revBrake(st, 450u, kStickBack, 0, 0) > 0);                // 350 ms: still held
-	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 500u, kStickBack, 0, 0));          // 400 ms: released
-	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 520u, kStickBack, -1, 0));         // going back: nothing against it
-	TEST_ASSERT_EQUAL_INT32(busOf(kStickFwd), revBrake(st, 540u, kStickFwd, -1, 0));   // the other way again: brakes
+	revBrake(st, kStickFwd, 1, 0);
+	revBrake(st, kStickBack, 1, 0);                                            // pulled back: braking
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, kStickBack, 0, 0));       // stopped: everything is held
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, kStickBack, 0, 0));       // no timer lets it go
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, -3000, 0, 0));            // eased off, not at neutral: held
 }
 
 
-void test_rev_stick_brake_does_not_wait_when_the_machine_has_stood_for_long(void)
+void test_rev_stick_brake_lets_go_at_neutral_and_the_other_way_is_free(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 1, 0);
-	revBrake(st, 20u, 0, 0, 0);                                                // released, stopped at 20 ms
-	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 2000u, kStickBack, 0, 0));         // 2 s later: the other way at once
+	revBrake(st, kStickFwd, 1, 0);
+	revBrake(st, kStickBack, 1, 0);
+	revBrake(st, kStickBack, 0, 0);                                            // stopped, held
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 0, 0, 0));                         // neutral: released
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, kStickBack, 0, 0));                // the other way at once
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, kStickBack, -1, 0));               // going back: nothing against it
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickFwd), revBrake(st, kStickFwd, -1, 0)); // and forward again: brakes
 }
 
 
-void test_rev_stick_brake_restarts_the_window_when_the_machine_moves_again(void)
+void test_rev_stick_brake_does_not_hold_a_machine_that_was_at_rest_when_the_stick_asks(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 1, 0);
-	revBrake(st, 100u, kStickBack, 0, 0);                                      // stopped at 100 ms
-	revBrake(st, 300u, kStickBack, 1, 0);                                      // it rolled again
-	TEST_ASSERT_TRUE(revBrake(st, 600u, kStickBack, 0, 0) > 0);                // stopped again at 600 ms
-	TEST_ASSERT_TRUE(revBrake(st, 900u, kStickBack, 0, 0) > 0);                // 300 ms after that: held
-	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 1000u, kStickBack, 0, 0));         // 400 ms: released
+	revBrake(st, kStickFwd, 1, 0);
+	revBrake(st, 0, 0, 0);                                                     // released, stopped
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, kStickBack, 0, 0));                // the other way at once
+}
+
+
+void test_rev_stick_brake_neutral_before_the_stop_frees_the_wheels_and_a_new_pull_brakes_again(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 0));
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 0, 1, 0));                         // neutral while rolling: free wheel
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 0));   // pulled again: brakes again
+}
+
+
+void test_rev_stick_brake_a_machine_that_rolls_again_while_held_is_braked_by_the_stick(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, kStickFwd, 1, 0);
+	revBrake(st, kStickBack, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, kStickBack, 0, 0));       // stopped: held in full
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 0));   // it rolled: the size of the stick again
 }
 
 
@@ -1329,20 +1364,87 @@ void test_rev_stick_brake_reads_the_sign_of_the_direction_not_its_value(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0u, kStickFwd, 3, 0);                                         // a value beyond 1: still forward
-	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, 20u, kStickBack, 3, 0));
+	revBrake(st, kStickFwd, 3, 0);                                             // a value beyond 1: still forward
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 3, 0));
 }
 
 
-void test_rev_stick_brake_across_the_wrap_of_millis(void)
+void test_rev_stick_brake_an_extreme_pull_is_a_full_emergency_brake(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, 0xFFFFFE00u, kStickFwd, 1, 0);
-	revBrake(st, 0xFFFFFE20u, kStickBack, 1, 0);
-	TEST_ASSERT_TRUE(revBrake(st, 0xFFFFFF00u, kStickBack, 0, 0) > 0);         // stopped: the window starts
-	TEST_ASSERT_TRUE(revBrake(st, 0x00000010u, kStickBack, 0, 0) > 0);         // 272 ms, the clock has wrapped
-	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 0x00000110u, kStickBack, 0, 0));   // 528 ms: released
+	revBrake(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrake(st, kStickBack, 1, 0));   // a normal pull: its size
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, -30000, 1, 0));              // beyond 90 %: everything
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, kStickBack, 1, 0));          // eased off: still everything
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrake(st, kStickBack, 0, 0));          // stopped: held
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 0, 0, 0));                            // neutral: released
+}
+
+
+void test_rev_stick_brake_the_default_emergency_starts_at_90_percent_of_the_stick(void)
+{
+	CbRevStickBrakeState below {};
+	CbRevStickBrakeState at    {};
+
+	revBrake(below, kStickFwd, 1, 0);
+	revBrake(at,    kStickFwd, 1, 0);
+
+	TEST_ASSERT_EQUAL_INT32(busOf(-29490), revBrake(below, -29490, 1, 0));     // just below: the size of the stick
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal,    revBrake(at,    -29491, 1, 0));     // 90 %: the emergency
+}
+
+
+void test_rev_stick_brake_the_emergency_threshold_can_be_configured(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrakeWith(kRevBrakeLow, st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(busOf(-9000),      revBrakeWith(kRevBrakeLow, st, -9000, 1, 0));
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal,        revBrakeWith(kRevBrakeLow, st, -15000, 1, 0));   // beyond the configured 10000
+}
+
+
+void test_rev_stick_brake_in_maneuver_mode_a_normal_pull_brakes_then_goes_the_other_way_at_once(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrakeFree(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(busOf(kStickBack), revBrakeFree(st, kStickBack, 1, 0));   // it brakes while it rolls
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, kStickBack, 0, 0));                   // stopped: the stick goes the other way
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, kStickBack, -1, 0));                  // and it goes
+}
+
+
+void test_rev_stick_brake_in_maneuver_mode_the_emergency_still_asks_for_the_neutral(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrakeFree(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, -32000, 1, 0));              // extreme: the emergency
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // stopped, eased: held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, 0, 0, 0));                            // neutral: released
+}
+
+
+void test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral(void)
+{
+	CbRevStickBrakeState st {};
+
+	revBrake(st, kStickFwd, 1, 0);
+	revBrake(st, kStickBack, 1, 0);                                                   // held with the neutral needed
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // the manoeuvre mode comes on: still held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, 0, 0, 0));
+}
+
+
+void test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick(void)
+{
+	CbRevStickBrakeState st {};
+
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, -32000, 0, 0));                    // standing, extreme stick: just goes
+	revBrake(st, kStickFwd, 1, 0);
+	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 32000, 1, 0));                     // extreme, but the same way
 }
 
 
@@ -1443,11 +1545,19 @@ void setup()
 	RUN_TEST(test_rev_stick_brake_leaves_the_pedal_alone_when_nothing_goes_against_the_machine);
 	RUN_TEST(test_rev_stick_brake_brakes_as_much_as_the_stick_against_a_moving_machine);
 	RUN_TEST(test_rev_stick_brake_and_the_pedal_never_add_up);
-	RUN_TEST(test_rev_stick_brake_holds_the_brake_400_ms_after_the_stop_then_lets_go);
-	RUN_TEST(test_rev_stick_brake_does_not_wait_when_the_machine_has_stood_for_long);
-	RUN_TEST(test_rev_stick_brake_restarts_the_window_when_the_machine_moves_again);
+	RUN_TEST(test_rev_stick_brake_holds_everything_once_stopped_as_long_as_the_stick_is_not_at_neutral);
+	RUN_TEST(test_rev_stick_brake_lets_go_at_neutral_and_the_other_way_is_free);
+	RUN_TEST(test_rev_stick_brake_does_not_hold_a_machine_that_was_at_rest_when_the_stick_asks);
+	RUN_TEST(test_rev_stick_brake_neutral_before_the_stop_frees_the_wheels_and_a_new_pull_brakes_again);
+	RUN_TEST(test_rev_stick_brake_a_machine_that_rolls_again_while_held_is_braked_by_the_stick);
 	RUN_TEST(test_rev_stick_brake_reads_the_sign_of_the_direction_not_its_value);
-	RUN_TEST(test_rev_stick_brake_across_the_wrap_of_millis);
+	RUN_TEST(test_rev_stick_brake_an_extreme_pull_is_a_full_emergency_brake);
+	RUN_TEST(test_rev_stick_brake_the_default_emergency_starts_at_90_percent_of_the_stick);
+	RUN_TEST(test_rev_stick_brake_the_emergency_threshold_can_be_configured);
+	RUN_TEST(test_rev_stick_brake_in_maneuver_mode_a_normal_pull_brakes_then_goes_the_other_way_at_once);
+	RUN_TEST(test_rev_stick_brake_in_maneuver_mode_the_emergency_still_asks_for_the_neutral);
+	RUN_TEST(test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral);
+	RUN_TEST(test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick);
 
 	UNITY_END();
 }

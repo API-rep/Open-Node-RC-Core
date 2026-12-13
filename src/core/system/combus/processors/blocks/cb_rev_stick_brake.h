@@ -3,12 +3,17 @@
  * @brief Block — a throttle stick pulled against the way the machine goes is a brake.
  *
  * @details One stick drives a machine both ways.  Pulled back while the machine goes
- *   forward, it is not a reverse gear yet: it brakes, until the machine has stopped, and
- *   a little longer, before the way is allowed to change.
- *   - The stick goes against the direction of the machine: the brake is the size of the
- *     stick, as long as it does.
- *   - The machine has stopped and the stick asks the other way: the brake is held until the
- *     machine has been stopped for `holdMs`; then the new way is taken, the brake is released.
+ *   forward, it is not a reverse gear: it brakes, and the machine only goes the other way once
+ *   the stick has been back at neutral (like a hobby speed controller: brake, neutral, reverse).
+ *   - The stick goes against the direction of the machine: the brake is the size of the stick.
+ *   - Pulled to the extreme (`emergencyAt`), it is an emergency brake: the whole brake, even if
+ *     the stick is eased a little.
+ *   - Once the machine has stopped, the brake is held in full, as long as the stick is not at
+ *     neutral: the machine never starts back by itself.
+ *   - At neutral the brake is released; the other way is free at once.
+ *   - The neutral can be made optional (`maneuver` in the configuration, for manoeuvres): a normal pull brakes while
+ *     the machine moves, and the machine goes the other way as soon as it has stopped.  The
+ *     emergency brake always asks for the neutral, whatever the mode.
  *   - The brake pedal and this brake never add up: the greater of the two.
  *   The direction is the one the machine HAS (`DIRECTION_BUS`: -1, 0, +1, written at the end of
  *   its traction chain), never the one it is asked: this block never touches the demand, only
@@ -20,13 +25,14 @@
  *       block: cb_rev_stick_brake_update
  *       reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
  *       writes: { brake: BRAKE_BUS }
- *       cfg: { holdMs: 400 }
+ *       cfg: { emergencyAt: 29491, maneuver: false }   # or cfg: {} for the defaults
  *   @endcode
  *****************************************************************************/
 #pragma once
 
 #include <stdint.h>
 
+#include <core/system/combus/combus_res.h>   // CbusSide
 
 
 // =============================================================================
@@ -34,22 +40,23 @@
 // =============================================================================
 
 /**
- * @brief How long the machine must have been stopped before it may go the other way.
+ * @brief The emergency brake and the manoeuvre mode.
  */
 
 struct CbRevStickBrakeCfg {
-	uint16_t holdMs;      ///< Time stopped before the new way is allowed, in ms.
+	bool     maneuver    = false;                 ///< Manoeuvre mode: true = no neutral needed to go the other way once stopped (the emergency brake still asks for it).
+	uint16_t emergencyAt = CbusSide * 9u / 10u;   ///< Size of the stick (0 to `CbusSide`) from which the pull is an emergency brake; default 90 %. A stick that gets harder at the end of its travel may need a lower value.
 };
 
 
 /**
- * @brief The way the machine came from, and since when it is stopped.
+ * @brief The way the machine came from, and the brake it is held by.
  */
 
 struct CbRevStickBrakeState {
-	int8_t   lastDir;         ///< The last way the machine went: -1 or +1; 0 before it has moved.
-	bool     wasStopped;      ///< The machine was stopped at the last call.
-	uint32_t stoppedSinceMs;  ///< Start of the stop, valid while `wasStopped`.
+	int8_t lastDir;     ///< The last way the machine went: -1 or +1; 0 before it has moved.
+	bool   held;        ///< A stick pulled against the machine started a brake: held until the stick is at neutral.
+	bool   emergency;   ///< That brake is an emergency one.
 };
 
 
@@ -77,8 +84,8 @@ struct CbRevStickBrakeIo {
  * @reads   stick  direction  pedal
  * @writes  brake
  *
- * @param cfg    The time to wait at a stop.
- * @param state  The way the machine came from and its stop window.
+ * @param cfg    The stick size of an emergency brake, the manoeuvre mode.
+ * @param state  The way the machine came from and the brake it is held by.
  * @param io     The stick, the direction, the pedal; the brake it sets.
  */
 

@@ -6,7 +6,6 @@
 #include "cb_rev_stick_brake.h"
 
 #include <core/system/combus/combus_res.h>          // CbusSide, CbusMaxVal
-#include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
 
 
@@ -20,12 +19,17 @@ static int8_t signOf(int32_t v)
 }
 
 
+static int64_t sizeOf(int32_t v)
+{
+	return (v < 0) ? -static_cast<int64_t>(v) : v;
+}
+
+
 /** @brief The size of the stick, over the range of the brake bus. */
 
 static int32_t brakeOfStick(int32_t stick)
 {
-	const int64_t size = (stick < 0) ? -static_cast<int64_t>(stick) : stick;
-	const int64_t bus  = size * CbusMaxVal / CbusSide;
+	const int64_t bus = sizeOf(stick) * CbusMaxVal / CbusSide;
 
 	return static_cast<int32_t>(bus > CbusMaxVal ? CbusMaxVal : bus);
 }
@@ -40,45 +44,46 @@ static int32_t brakeOfStick(int32_t stick)
  * @brief The brake of a stick pulled against the machine, with the pedal.
  *
  * @details In order:
- *   1. The way the machine goes, from its direction; a stop starts a window (flag and start).
- *   2. The stick asks the other way than the machine came from:
- *        - the machine is moving: brake, the size of the stick;
- *        - it has stopped, for less than `holdMs`: keep braking;
- *        - it has stopped long enough: the new way is taken, no brake.
- *   3. The greater of that and the pedal.
+ *   1. The way the machine came from, from its direction.
+ *   2. The stick at neutral lets the brake go.  Pulled against a moving machine it holds a
+ *      brake unless in manoeuvre mode, an emergency one from `emergencyAt` whatever the mode.
+ *   3. The brake:
+ *        - held, an emergency or a machine that has stopped: the whole brake;
+ *        - held otherwise, or a stick against a moving machine in manoeuvre mode: the size of the stick.
+ *   4. The greater of that and the pedal.
  */
 
 void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& state, CbRevStickBrakeIo& io)
 {
-	const uint32_t now   = cb_now_ms();
-	const int8_t   moves = signOf(io.direction);
-	const int8_t   asked = signOf(io.stick);
+	const int8_t moves = signOf(io.direction);
+	const int8_t asked = signOf(io.stick);
 
-		// 1. The way the machine goes, and how long it has been stopped
-	if (moves != 0) {
-		state.lastDir    = moves;
-		state.wasStopped = false;
-	} else if (!state.wasStopped) {
-		state.wasStopped     = true;
-		state.stoppedSinceMs = now;
+	const bool against = (moves != 0 && asked != 0 && asked != moves);
+
+		// 1. The way the machine came from
+	if (moves != 0) { state.lastDir = moves; }
+
+		// 2. The neutral lets go; a stick against a moving machine holds a brake
+	if (asked == 0) {
+		state.held      = false;
+		state.emergency = false;
+	} else if (against) {
+		const bool extreme = (sizeOf(io.stick) >= cfg.emergencyAt);
+
+		if (!cfg.maneuver || extreme) { state.held = true; }
+		if (extreme)                 { state.emergency = true; }
 	}
 
-		// 2. A stick against the way the machine came from
-	bool brake = false;
+		// 3. The brake that is held
+	int32_t reversal = 0;
 
-	if (asked != 0 && state.lastDir != 0 && asked != state.lastDir) {
-		if (moves != 0) {
-			brake = true;
-		} else if ((now - state.stoppedSinceMs) < static_cast<uint32_t>(cfg.holdMs)) {
-			brake = true;
-		} else {
-			state.lastDir = asked;
-		}
+	if (state.held) {
+		reversal = (state.emergency || moves == 0) ? static_cast<int32_t>(CbusMaxVal) : brakeOfStick(io.stick);
+	} else if (against) {
+		reversal = brakeOfStick(io.stick);
 	}
 
-		// 3. With the pedal: the greater
-	const int32_t reversal = brake ? brakeOfStick(io.stick) : 0;
-
+		// 4. With the pedal: the greater
 	io.brake = (reversal > io.pedal) ? reversal : io.pedal;
 }
 

@@ -24,4 +24,4 @@ processing:
   block: cb_rev_stick_brake_update
   reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
   writes: { brake: BRAKE_BUS }
-  cfg: { holdMs: 400 }
+  cfg: {}                               # the defaults: emergency at 90 % of the stick, neutral needed

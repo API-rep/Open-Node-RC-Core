@@ -127,7 +127,7 @@ processing:
   block: cb_rev_stick_brake_update
   reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
   writes: { brake: BRAKE_BUS }
-  cfg: { holdMs: 400 }
+  cfg: {}                               # the defaults: emergency at 90 % of the stick, neutral needed
 ```
 
 A block of the core lives in `processors/blocks/`, one of a machine type in `core/config/machines/<type>/blocks/`. The ComBus Builder reads the fiche and checks the contract: every field is bound once and no other, one of the buses written is the `out` of the chain, a bus has one author, and a block reads the buses of the chains of its stage, never those of another block of that stage. Every block has its tests, in `test_processors` for a block of the core.
