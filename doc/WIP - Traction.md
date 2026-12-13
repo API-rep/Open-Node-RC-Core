@@ -16,7 +16,7 @@ Chaque ligne est un `.cbchain` (une chaîne, un `in`, un `out`). Le **corps** (e
 | `brake` | stick de frein → `BRAKE_BUS` | `abs`, `scale` : la pédale | **bloc `cb_rev_stick_brake_update`** (cœur) : le plus grand de la pédale et du frein d'inversion, tenu en plein à l'arrêt jusqu'au neutre | — |
 | `cruise` | bouton de régulateur → `CRUISE_CTRL` (vitesse tenue, 0 = coupé) | `body: none` | — | chaîne de processors (voir D1) |
 | `gear` | stick de gaz → `GEAR_CTRL` (rapport choisi, 1 à N) | `body: none` | — | chaîne : choix automatique par régime et hystérésis |
-| `subgear` | boutons → `SUBGEAR_CTRL` (0 à 3) | `body: none` | — | chaîne : compteur |
+| `subgear` | boutons → `GEAR_SUB_CTRL` (0 à 3) | `body: none` | — | chaîne : compteur |
 | `sim_switch` | bouton de conduite directe → `SIM_ENABLE_CTRL` | bascule | — | — |
 
 Tous les autres sous-systèmes du dumper (direction, benne, klaxon, feux) sont des corps de recopie, avec leurs rampes en `simulation` pour la direction et la benne.
@@ -31,7 +31,7 @@ Un seul bloc, car l'inertie, la boîte, le régime et les sous-vitesses se lisen
 |---|---|
 | `TRACTION_BUS` (la demande du corps : le stick signé, ce tour) | `TRACTION_BUS` (vitesse appliquée aux roues) |
 | `BRAKE_BUS` (la pédale et le frein d'inversion, ce tour) | `DIRECTION_BUS` (la direction réelle : −1, 0, +1) |
-| `GEAR_CTRL`, `SUBGEAR_CTRL`, `CRUISE_CTRL` (chaînes du même étage) | `ENGINE_RPM_BUS` |
+| `GEAR_CTRL`, `GEAR_SUB_CTRL`, `CRUISE_CTRL` (chaînes du même étage) | `ENGINE_RPM_BUS` |
 | `RUNLEVEL` | `GEAR_BUS` (rapport engagé) |
 
 Il ne connaît pas le stick de frein, ni la logique du sens tenu : le frein d'inversion arrive déjà fait dans `BRAKE_BUS`, la demande n'est jamais mise à zéro, c'est le frein qui l'arrête.
@@ -57,7 +57,7 @@ Tout ce qui suit s'applique au niveau `sim`. Les chiffres viennent de l'ancienne
 | Temps d'accélération par rapport | plus le rapport est haut, plus l'accélération est lente | 5, 9, 22, 49, 114, 225 ms par pas |
 | Frein moteur | demande relâchée : la décélération dépend du rapport (plus fort en bas) | à régler sur le camion |
 | Masse | un seul paramètre qui multiplie les temps d'inertie. **Fait** : `massPct` (100 = 1,0, les pas sont divisés par lui) | 1,0 |
-| Sous-vitesses | `SUBGEAR_CTRL` 1 à 3 : rapport 1 forcé, plafond de vitesse, rampe plus lente | 20 %, 40 %, 60 % ; 500, 300, 150 ms |
+| Sous-vitesses | `GEAR_SUB_CTRL` 1 à 3 : rapport 1 forcé, plafond de vitesse, rampe plus lente | 20 %, 40 %, 60 % ; 500, 300, 150 ms |
 | Régulateur | `CRUISE_CTRL` : le bloc suit le plus grand de la demande et de la vitesse tenue (`cb_max_of_two_fn`) ; un coup de stick au-dessus la relève | |
 | Hors `RUNNING` | états remis à zéro à chaque tour (règle 7 du §5.9) | |
 
@@ -71,7 +71,7 @@ Tout ce qui suit s'applique au niveau `sim`. Les chiffres viennent de l'ancienne
 |---|---|---|
 | D1 | Forme du régulateur | **chaîne de processors à l'étage simulation** : le bloc `traction_update` lit alors sa sortie (une chaîne tourne avant un bloc). Le poser au corps obligerait à le faire tourner aussi en `minimal`, où il n'a aucun effet. S'il devient trop lourd pour des étapes, on en fait un bloc. |
 | D2 | Réglages | v1 : profil C++ `constexpr` dans la config du type (`kGearShift_VolvoD16J` existe) ; un `.cbcfg` quand ce format sera fait. |
-| D3 | Noms et portée | `HORN_BUS`, `LIGHTS_BUS`… et le fait que les demandes entre sous-systèmes (`CRUISE_CTRL`, `GEAR_CTRL`, `SUBGEAR_CTRL`) restent hors du fil : à l'inventaire des channels (§5.9). |
+| D3 | Noms et portée | `HORN_BUS`, `LIGHTS_BUS`… et le fait que les demandes entre sous-systèmes (`CRUISE_CTRL`, `GEAR_CTRL`, `GEAR_SUB_CTRL`) restent hors du fil : à l'inventaire des channels (§5.9). |
 
 ## 5. Tests
 

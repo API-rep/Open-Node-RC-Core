@@ -7,9 +7,9 @@
  *   block) so that board-specific envCfg.h can reference kInputChains[] directly.
  *
  *   INPUT pipelines (optInCh → procs → outCh):
- *     INPUT_SUBGEAR        : SUBGEAR_CTRL      → [toggle(SUBGEAR_SET_BTN),
+ *     INPUT_SUBGEAR        : GEAR_SUB_CTRL      → [toggle(SUBGEAR_SET_BTN),
  *                                                inc(GEAR_UP_BTN),
- *                                                dec(GEAR_DOWN_BTN)] → SUBGEAR_CTRL
+ *                                                dec(GEAR_DOWN_BTN)] → GEAR_SUB_CTRL
  *     INPUT_DIRECT_DRIVE   : DIRECT_DRIVE_BTN → [toggle] → DIRECT_DRIVE
  *     INPUT_KEY_RUNLEVEL   : KEY_BTN          → [key_runlevel] → KEY_ACTIVE
  *     INPUT_CRUISE_NORMAL  : CRUISE_CTRL    → [gate(SUBGEAR), toggle(□)] → CRUISE_CTRL

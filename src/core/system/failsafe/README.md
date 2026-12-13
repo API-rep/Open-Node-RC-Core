@@ -27,7 +27,7 @@ The whole module is enabled by `HAS_FAILSAFE` (set by `[env:machines]`). Without
 |---|---|---|
 | aggregate | `FAILSAFE_<SEVERITY>` | `FAILSAFE_HARD`, `FAILSAFE_SOFT` |
 | contributor | `<SOURCE>_FAIL` | `VBAT_FAIL`, `BOARD_LINK_FAIL`, `NODE_LINK_FAIL` |
-| flag of a contributor | `HAS_<SOURCE>_FAILSAFE` | `HAS_VBAT_FAILSAFE`, `HAS_BOARD_LINK_FAILSAFE` |
+| flag of a contributor | `HAS_<SOURCE>_FAILSAFE` | `HAS_FAILSAFE_VBAT`, `HAS_FAILSAFE_BOARD_LINK` |
 | flag of the module | `HAS_FAILSAFE` | — |
 
 All these channels belong to the **`failsafe`** theme: the **failsafe group**. They are alarms, "true = fault". Their safe value is therefore `true`, declared `value: fault` in the `.cb` (§4).
@@ -42,9 +42,9 @@ A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a 
 
 | Contributor | Fact | Written by | Flag | Chain today |
 |---|---|---|---|---|
-| `VBAT_FAIL` | the battery is below its threshold | the battery module | `HAS_VBAT_FAILSAFE` | hard |
-| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the [link supervisor](../combus/protocol/link/README.md#at-runtime-the-supervisor) | `HAS_BOARD_LINK_FAILSAFE` | hard |
-| `NODE_LINK_FAIL` | one of:<br>- no command source drives (none alive, or several)<br>- a receiving link to another node is lost | on a board with a source module: the [source manager](../input/README.md)<br>elsewhere: the link supervisor | `HAS_NODE_LINK_FAILSAFE` | soft |
+| `VBAT_FAIL` | the battery is below its threshold | the battery module | `HAS_FAILSAFE_VBAT` | hard |
+| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the [link supervisor](../combus/protocol/link/README.md#at-runtime-the-supervisor) | `HAS_FAILSAFE_BOARD_LINK` | hard |
+| `NODE_LINK_FAIL` | one of:<br>- no command source drives (none alive, or several)<br>- a receiving link to another node is lost | on a board with a source module: the [source manager](../input/README.md)<br>elsewhere: the link supervisor | `HAS_FAILSAFE_NODE_LINK` | soft |
 | Coupler:<br>`TRAILER_LINK_FAIL`<br>`..._LINK_FAIL` | hitched without a healthy link:<br>- pairing failed or in conflict<br>- link lost<br>- link refused at boot | the link supervisor | none of its own: declared by the machine | chosen by the machine |
 
 The contributor of a coupler is healthy while nothing is hitched and during pairing, and a coupled link never counts in `NODE_LINK_FAIL`. See [coupling](../combus/protocol/coupling/README.md#loss).

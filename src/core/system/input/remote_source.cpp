@@ -11,7 +11,7 @@
 #include <core/system/combus/combus_res.h>      // CbusSide
 #include <core/system/debug/logging/debug.h>
 
-#if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE)
+#if defined(HAS_FAILSAFE) && defined(HAS_FAILSAFE_NODE_LINK)
 #include <core/system/combus/protocol/link/combus_link_supervisor.h>   // combus_links_lost()
 #endif
 
@@ -234,7 +234,7 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 	if (changed) { logChange(sources, alive); }
 
 		// 5. Contributor of the loss
-#if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE)
+#if defined(HAS_FAILSAFE) && defined(HAS_FAILSAFE_NODE_LINK)
 	const bool lost = (state != RemoteSourceState::ONE) || combus_links_lost(LinkScope::INTER_NODE);
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, lost);
 #endif

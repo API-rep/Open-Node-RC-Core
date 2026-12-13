@@ -15,7 +15,7 @@
 # - value: fault (true) until com_rx_update() writes it.  The chain consumes it
 #   every cycle (cb_or_fn, inCh == outCh): a contributor is read by one chain
 #   only.
-# - requires: [HAS_FAILSAFE, HAS_NODE_LINK_FAILSAFE], the failsafe module and
+# - requires: [HAS_FAILSAFE, HAS_FAILSAFE_NODE_LINK], the failsafe module and
 #   this contributor.
 
 channels:
@@ -27,4 +27,4 @@ channels:
     value: fault           # default to "lost" (failsafe-by-default — see chain reset)
     requires:
       - HAS_FAILSAFE
-      - HAS_NODE_LINK_FAILSAFE
+      - HAS_FAILSAFE_NODE_LINK

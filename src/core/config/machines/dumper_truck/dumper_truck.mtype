@@ -15,7 +15,7 @@ base:
   - CRUISE_CTRL
   - GEAR_CTRL
   - SIM_ENABLE_CTRL
-  - SUBGEAR_CTRL
+  - GEAR_SUB_CTRL
   # the movements: the final bus of each subsystem
   - BRAKE_BUS
   - DIRECTION_BUS

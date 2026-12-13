@@ -9,7 +9,7 @@
  *   - vbat_alert: the reactions to a low battery (beep, light...).  Active with any
  *     -D VBAT_ALERT_* flag.
  *
- *   With HAS_VBAT_FAILSAFE, vbat_update() also writes VBAT_FAIL, the battery
+ *   With HAS_FAILSAFE_VBAT, vbat_update() also writes VBAT_FAIL, the battery
  *   contributor of the hard failsafe chain: true when the battery is low.
  *
  *   Without HAS_VBAT_SENSING and without any alert, both functions are inline no-ops.

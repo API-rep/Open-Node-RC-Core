@@ -15,7 +15,7 @@
 	// config.h first: it defines HAS_VBAT_SENSING, tested below
 #include <core/config/vbat/config.h>
 
-#if defined(HAS_VBAT_SENSING) || defined(HAS_VBAT_FAILSAFE)
+#if defined(HAS_VBAT_SENSING) || defined(HAS_FAILSAFE_VBAT)
 #include <core/config/machines/combus_types.h>   // DigitalComBusID::VBAT_FAIL
 #include <core/system/combus/combus_access.h>    // combus_set_digital()
 #endif
@@ -61,7 +61,7 @@ void vbat_init(VBatSense* sense)
  *
  * @details In order:
  *   1. Sensing: ADC read, sliding average, low battery detection.
- *   2. VBAT_FAIL from vbat_is_low(0), with HAS_VBAT_FAILSAFE: written every cycle,
+ *   2. VBAT_FAIL from vbat_is_low(0), with HAS_FAILSAFE_VBAT: written every cycle,
  *      so that the contributor is fresh when the hard chain reads it.
  *   3. Alert reactions.
  */
@@ -74,7 +74,7 @@ void vbat_update(ComBus& bus)
 #endif
 
 		// 2. Contributor
-#ifdef HAS_VBAT_FAILSAFE
+#ifdef HAS_FAILSAFE_VBAT
 	combus_set_digital(bus, DigitalComBusID::VBAT_FAIL, vbat_is_low(0));
 #else
 	(void)bus;

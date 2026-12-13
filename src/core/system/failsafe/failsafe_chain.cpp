@@ -31,7 +31,7 @@ CbProc kFailsafeProcs[] = {
 		.fn      = cb_reset_fn,
 	},
 
-#if defined(HAS_VBAT_FAILSAFE)
+#if defined(HAS_FAILSAFE_VBAT)
 		// 1. Low battery, written every cycle by vbat_update()
 	{
 		.name    = "failsafe_or_vbat",
@@ -41,7 +41,7 @@ CbProc kFailsafeProcs[] = {
 	},
 #endif
 
-#if defined(HAS_BOARD_LINK_FAILSAFE)
+#if defined(HAS_FAILSAFE_BOARD_LINK)
 		// 2. Link between boards lost, or never seen after its startup grace;
 		//    written every cycle by com_rx_update(), false without such a link
 	{

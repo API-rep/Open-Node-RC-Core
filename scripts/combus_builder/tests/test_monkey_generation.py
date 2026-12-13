@@ -281,8 +281,8 @@ def _run_synthetic(seed: int, tmp: Path):
 
 REAL_TYPES = {
     "dumper_truck": ("MACHINE_TYPE_DUMPER_TRUCK", ["HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE", "HAS_RUNLEVEL_MANAGER",
-                                                    "HAS_INPUT_PROC", "HAS_SIM_PROC", "HAS_IGNIT_KEY", "HAS_VBAT_FAILSAFE",
-                                                    "HAS_BOARD_LINK_FAILSAFE", "HAS_NODE_LINK_FAILSAFE"]),
+                                                    "HAS_INPUT_PROC", "HAS_SIM_PROC", "HAS_IGNIT_KEY", "HAS_FAILSAFE_VBAT",
+                                                    "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_NODE_LINK"]),
     "test_tractor": ("MACHINE_TYPE_TEST_TRACTOR", ["HAS_REMOTE", "HAS_COUPLER_SOCKET_TEST_COUPLER", "HAS_COUPLER_SOCKET_TEST_TOOL",
                                                     "HAS_TEST_COUPLER_ENGAGED_SW", "HAS_FAILSAFE"]),
     "test_trailer": ("MACHINE_TYPE_TEST_TRAILER", ["HAS_COUPLER_PLUG_TEST_COUPLER", "HAS_FAILSAFE"]),
@@ -312,7 +312,7 @@ def _run_real(seed: int, tmp: Path):
                 flags.add("IS_MAINBOARD")
             flags |= {f for f in pool if rng.random() < 0.4}
         else:
-            flags |= {f for f in pool if f in ("HAS_FAILSAFE", "HAS_BOARD_LINK_FAILSAFE", "HAS_VBAT_FAILSAFE") and rng.random() < 0.4}
+            flags |= {f for f in pool if f in ("HAS_FAILSAFE", "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_VBAT") and rng.random() < 0.4}
         boards[b] = flags
     if n > 1 and rng.random() < 0.15:                          # a mistake
         boards[rng.choice(names)] ^= {"IS_MAINBOARD"}

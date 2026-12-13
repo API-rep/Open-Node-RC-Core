@@ -151,7 +151,7 @@ struct RemoteSources {
  * @details Asks each source if it is alive, lets the only one alive write the inputs
  *   once they have been at rest, or sends every input back to its safe value.  A change of state is logged once,
  *   with its cause.  Then, when the build has the contributor (HAS_FAILSAFE,
- *   HAS_NODE_LINK_FAILSAFE), writes NODE_LINK_FAIL: true unless exactly one source
+ *   HAS_FAILSAFE_NODE_LINK), writes NODE_LINK_FAIL: true unless exactly one source
  *   drives, or when a link to another node is lost (combus_links_lost()).  Last,
  *   INPUTS_SAFE_INIT: true when every input of the rest list is at its safe value.
  *

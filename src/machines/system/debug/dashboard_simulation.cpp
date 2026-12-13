@@ -43,7 +43,7 @@ static const char* aCh(AnalogComBusID id)
 		case AnalogComBusID::GEAR_BUS:             return "GEAR";
 		case AnalogComBusID::DIRECTION_BUS:        return "DIRECTION";
 		case AnalogComBusID::BRAKE_BUS:            return "BRAKE";
-		case AnalogComBusID::SUBGEAR_CTRL:          return "SUBGEAR";
+		case AnalogComBusID::GEAR_SUB_CTRL:          return "SUBGEAR";
 		case AnalogComBusID::THROTTLE_STICK:       return "THR_STK";
 		default:                                    return "?";
 	}

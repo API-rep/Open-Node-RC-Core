@@ -11,7 +11,7 @@
 # - value: fault (true) until vbat_update() writes it.  The chain consumes it
 #   every cycle (cb_or_fn, inCh == outCh): a contributor is read by one chain
 #   only.
-# - requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]: no aggregator, no contributor.
+# - requires: [HAS_FAILSAFE, HAS_FAILSAFE_VBAT]: no aggregator, no contributor.
 
 channels:
   - id: VBAT_FAIL
@@ -24,4 +24,4 @@ channels:
                    # proven healthy. Failsafe-by-default contract.
     requires:
       - HAS_FAILSAFE
-      - HAS_VBAT_FAILSAFE
+      - HAS_FAILSAFE_VBAT

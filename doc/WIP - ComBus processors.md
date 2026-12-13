@@ -545,7 +545,7 @@ Deux choix indépendants : **quel niveau tourne** (à l'exécution, conduite dir
 | `STEERING_CTRL` | `STEERING_BUS` | `STEERING_BUS` faisait les deux |
 | `DUMP_CTRL` | `DUMP_BUS` | `DUMP_BUS` faisait les deux |
 | `GEAR_CTRL` (rapport demandé, 0 = automatique) | `GEAR_BUS` (rapport engagé) | `GEAR_CTRL` nouveau (demande du propriétaire) |
-| `SUBGEAR_CTRL` | | `SUBGEAR_BUS` |
+| `GEAR_SUB_CTRL` | | `SUBGEAR_BUS` |
 | `CRUISE_CTRL` | | `CRUISE_ACTIVE` |
 | `LIGHTS_CTRL`, `HAZARDS_CTRL`, `INDICATOR_LEFT_CTRL`, `INDICATOR_RIGHT_CTRL` | (le module feux allume les lampes) | `LIGHTS`, `HAZARDS`, `INDICATOR_*` |
 | `HORN_CTRL` | | nouveau |
@@ -562,7 +562,7 @@ La clé reste au module clé + runlevel.
 - `machines/system/chain_runner.cpp` : les deux étages au niveau choisi par `SIM_ENABLE_CTRL` (bouton de l'ancienne conduite directe) ; au démarrage : minimal ;
 - **retirées** : la simulation de traction (gaz, traction, boîte), les chaînes sous-vitesse, conduite directe, régulateur ; elles reviendront avec la traction simulée (git). La clé et le runlevel restent en C++ ;
 - **sorties renommées (2026-12-11)** : `TRACTION_BUS` (catalogue `channels/traction_bus.cb`) remplace `THROTTLE_BUS` et `ESC_SPEED_BUS`, `ENGINE_RPM_BUS` (`channels/engine_rpm_bus.cb`) remplace `ESC_RPM_BUS`. Les deux sont du `BASE` du type ; `ENGINE_RPM_BUS` n'a pas d'auteur tant que la traction simulée n'existe pas. `DRIVE_STATE_BUS` reste (SYSTEM) : il disparaît avec les processors de boîte ;
-- **commandes renommées (2026-12-11)** : tout le poste de conduite est au catalogue, `BASE` du type : `GEAR_CTRL` (nouveau, 0 = automatique), `SUBGEAR_CTRL` (ex `SUBGEAR_BUS`), `CRUISE_CTRL` (ex `CRUISE_ACTIVE`), `HORN_CTRL` (nouveau, chaîne `horn_input`, lue par l'appareil klaxon), `LIGHTS_CTRL`, `HAZARDS_CTRL`, `INDICATOR_LEFT_CTRL`, `INDICATOR_RIGHT_CTRL`. `DIRECT_DRIVE` et son démarrage forcé (`DIRECT_DRIVE_AT_BOOT`) sont retirés : le minimal est le niveau de départ. Aucune chaîne n'écrit encore les feux, `GEAR_CTRL`, `SUBGEAR_CTRL` ni `CRUISE_CTRL` ;
+- **commandes renommées (2026-12-11)** : tout le poste de conduite est au catalogue, `BASE` du type : `GEAR_CTRL` (nouveau, 0 = automatique), `GEAR_SUB_CTRL` (ex `SUBGEAR_BUS`), `CRUISE_CTRL` (ex `CRUISE_ACTIVE`), `HORN_CTRL` (nouveau, chaîne `horn_input`, lue par l'appareil klaxon), `LIGHTS_CTRL`, `HAZARDS_CTRL`, `INDICATOR_LEFT_CTRL`, `INDICATOR_RIGHT_CTRL`. `DIRECT_DRIVE` et son démarrage forcé (`DIRECT_DRIVE_AT_BOOT`) sont retirés : le minimal est le niveau de départ. Aucune chaîne n'écrit encore les feux, `GEAR_CTRL`, `GEAR_SUB_CTRL` ni `CRUISE_CTRL` ;
 - **vue 6 du tableau de bord** (2026-12-11) : elle montre les chaînes qui tournent (`chains_active()`), mais devient chargée. **À reprendre en fin de rework** : l'organiser par étage, niveau (minimal / sim) et thème, avec la norme des layers ;
 - **abandonné (2026-12-11)** : le retour des sorties à leur valeur sûre à chaque tour. Chaque chaîne de la machine écrit sa sortie à chaque tour, la perte de la manette remet déjà les entrées au repos, et un reset effacerait la mémoire qu'une chaîne a le droit de lire sur sa propre sortie ;
 - **encore à faire** : voir le §5.9 (ordre de mise en production) ; la traction simulée : [WIP Traction](<WIP - Traction.md>).
@@ -627,7 +627,7 @@ simulation:                  # `sim` seulement
 
 **Conséquences sur les channels**
 - **Fait (2026-12-12)** : disparus `ACCEL_CTRL` et `DIRECTION_CTRL` (fusionnés dans `TRACTION_BUS`, signé), `BRAKE_CTRL`, `STEERING_CTRL`, `DUMP_CTRL`. Les bus finaux prennent le suffixe `_BUS` : `HORN_BUS` (ex `HORN_CTRL`), `LIGHTS_BUS`, `HAZARDS_BUS`, `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`.
-- Restent, parce qu'ils relient deux sous-systèmes (`channels/cockpit.cb`) : la vitesse tenue du régulateur (`CRUISE_CTRL`, analogique centré : 0 = coupé), le rapport choisi (`GEAR_CTRL`), la sous-vitesse (`SUBGEAR_CTRL`), l'interrupteur (`SIM_ENABLE_CTRL`) ; et le régime (`ENGINE_RPM_BUS`), le rapport engagé (`GEAR_BUS`), écrits par le bloc de traction.
+- Restent, parce qu'ils relient deux sous-systèmes (`channels/cockpit.cb`) : la vitesse tenue du régulateur (`CRUISE_CTRL`, analogique centré : 0 = coupé), le rapport choisi (`GEAR_CTRL`), la sous-vitesse (`GEAR_SUB_CTRL`), l'interrupteur (`SIM_ENABLE_CTRL`) ; et le régime (`ENGINE_RPM_BUS`), le rapport engagé (`GEAR_BUS`), écrits par le bloc de traction.
 - **À fixer** : la portée des demandes entre sous-systèmes. Elles sont `BASE` pour l'instant (comme avant) ; elles n'ont pas à partir sur le fil.
 
 **Ordre de mise en production, état au 2026-12-12**

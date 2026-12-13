@@ -172,8 +172,8 @@ void combus_link_supervisor_start( ComLinkRuntime* runtime, uint8_t count );
  *   - the loss and the recovery are logged once per change.  Lost here means lost, or
  *     never seen once startupGraceMs has elapsed, whatever the scope.
  *   Then NODE_LINK_FAIL and BOARD_LINK_FAIL are written from combus_links_lost(), on
- *   every cycle, when the build has these contributors (HAS_NODE_LINK_FAILSAFE,
- *   HAS_BOARD_LINK_FAILSAFE); false when there is no such link.  NODE_LINK_FAIL is left
+ *   every cycle, when the build has these contributors (HAS_FAILSAFE_NODE_LINK,
+ *   HAS_FAILSAFE_BOARD_LINK); false when there is no such link.  NODE_LINK_FAIL is left
  *   to the source manager on a board that has a source module (HAS_REMOTE_NODE,
  *   HAS_REMOTE_PS4).  A command source never writes the bus, and takes back nothing.
  *

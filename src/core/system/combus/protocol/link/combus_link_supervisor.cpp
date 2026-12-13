@@ -240,10 +240,10 @@ void combus_link_supervisor_update( ComBus& bus )
 	}
 
 		// Contributors of the loss; NODE_LINK_FAIL by the source manager where it runs
-#if defined(HAS_FAILSAFE) && defined(HAS_NODE_LINK_FAILSAFE) && !defined(HAS_REMOTE_NODE) && !defined(HAS_REMOTE_PS4)
+#if defined(HAS_FAILSAFE) && defined(HAS_FAILSAFE_NODE_LINK) && !defined(HAS_REMOTE_NODE) && !defined(HAS_REMOTE_PS4)
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, combus_links_lost(LinkScope::INTER_NODE));
 #endif
-#if defined(HAS_FAILSAFE) && defined(HAS_BOARD_LINK_FAILSAFE)
+#if defined(HAS_FAILSAFE) && defined(HAS_FAILSAFE_BOARD_LINK)
 	combus_set_digital(bus, DigitalComBusID::BOARD_LINK_FAIL, combus_links_lost(LinkScope::INTRA_NODE));
 #endif
 }

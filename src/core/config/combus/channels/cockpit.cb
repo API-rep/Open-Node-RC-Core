@@ -23,7 +23,7 @@ channels:
   value: 0
 
 # Sub-gear: 0 = none, 1..N = the index of the sub-gear.
-- id: SUBGEAR_CTRL
+- id: GEAR_SUB_CTRL
   infoName: "Sub-gear"
   type: analog
   scope: BASE

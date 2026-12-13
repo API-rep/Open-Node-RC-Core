@@ -129,7 +129,7 @@ def test_row5b_the_board_with_has_remote_lists_its_inputs(tmp_path, dumper):
     Other BOARD channels on the board (the PS4 source, NODE_LINK_FAIL) are not inputs.
     """
     generate(dumper, _ctx("IS_MACHINE", TYPE, "HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE",
-                          "HAS_NODE_LINK_FAILSAFE"), tmp_path)
+                          "HAS_FAILSAFE_NODE_LINK"), tmp_path)
     ids = (tmp_path / "combus_ids.h").read_text(encoding="utf-8")
     assert "PS4_LX" in ids and "NODE_LINK_FAIL" in ids                     # BOARD, on the board, not inputs
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")

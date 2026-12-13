@@ -12,7 +12,7 @@
  *     Braking (`extBrakeSteps > 0`): deactivates + syncs ramp `currentPos` to heldValue.
  *
  *   **holdSpeed mode** (`holdSpeed = true`):
- *     Activated by `inCh` (SUBGEAR_CTRL != 0) **OR** `state->active` (□ button via CRUISE_CTRL).
+ *     Activated by `inCh` (GEAR_SUB_CTRL != 0) **OR** `state->active` (□ button via CRUISE_CTRL).
  *     Both activation sources share the same holdSpeed (adaptive watermark) behaviour:
  *       rising edge: latches `heldValue = value`.
  *       braking: follows speed downward; holds at braked-to speed (no deactivation).
@@ -27,7 +27,7 @@
  *   **Placement in chain** (SIM throttle):
  *     5.3  `cb_cruise_sync_fn` — CRUISE_CTRL → `state->active` (passthrough).
  *     5.4  `cb_cruise_upd_fn`  — CRUISE_UPDATE_BTN → `state->updateReq` (passthrough).
- *     5.5  `cb_cruise_fn`      — holdSpeed via SUBGEAR_CTRL / normal via `state->active`.
+ *     5.5  `cb_cruise_fn`      — holdSpeed via GEAR_SUB_CTRL / normal via `state->active`.
  *     Must come after `brake` (extBrakeSteps already set) and before `center`
  *     (value still in bipolar domain — ramp sync is direct).
  *

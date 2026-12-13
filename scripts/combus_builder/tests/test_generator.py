@@ -1199,7 +1199,7 @@ def test_generator_against_real_repo_files():
 
     ctx = BuildContext(
         buildroot=buildroot,
-        defines=frozenset({"HAS_FAILSAFE", "HAS_VBAT_FAILSAFE", "HAS_RUNLEVEL_MANAGER"}),
+        defines=frozenset({"HAS_FAILSAFE", "HAS_FAILSAFE_VBAT", "HAS_RUNLEVEL_MANAGER"}),
         defines_with_value={},
         cppdefines_source="override",
     )

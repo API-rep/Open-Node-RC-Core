@@ -17,7 +17,7 @@ channels:
     theme: failsafe                        # its functional group
     boardDirection: uplink_or              # this board produces it (see below)
     value: fault                           # its safe value
-    requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]   # it only exists with these build flags
+    requires: [HAS_FAILSAFE, HAS_FAILSAFE_VBAT]   # it only exists with these build flags
 ```
 
 A file can declare several channels, one after the other under `channels:`.
@@ -98,7 +98,7 @@ The value of the channel when nobody writes it, and the one it takes back when i
 
 ### `requires`
 
-A list of build flags, **all required**: `requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]`. Without them, the channel is not generated, and the build log says so. Not allowed on a `BASE` channel: the channels of a machine type are fixed.
+A list of build flags, **all required**: `requires: [HAS_FAILSAFE, HAS_FAILSAFE_VBAT]`. Without them, the channel is not generated, and the build log says so. Not allowed on a `BASE` channel: the channels of a machine type are fixed.
 
 ### `zeroAt`
 

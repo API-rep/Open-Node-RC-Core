@@ -35,7 +35,7 @@ static CbProc kFailsafeSoftProcs[] = {
 		.fn      = cb_reset_fn,
 	},
 
-#if defined(HAS_NODE_LINK_FAILSAFE)
+#if defined(HAS_FAILSAFE_NODE_LINK)
 		// 1. Link to another node not alive, never seen included, or no single command
 		//    source alive; written every cycle by com_rx_update(), or by the source manager of the
 		//    sources on a board with a source module; false without such a link

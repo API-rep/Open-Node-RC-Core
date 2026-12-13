@@ -1589,7 +1589,7 @@ def test_real_vbat_failsafe_cb_validates():
     # sees".
     assert ch.effective_direction == frozenset({"uplink"})
     assert ch.direction_or == frozenset({"uplink"})
-    assert ch.requires == frozenset({"HAS_FAILSAFE", "HAS_VBAT_FAILSAFE"})
+    assert ch.requires == frozenset({"HAS_FAILSAFE", "HAS_FAILSAFE_VBAT"})
 
 
 def test_real_both_cb_files_together():
