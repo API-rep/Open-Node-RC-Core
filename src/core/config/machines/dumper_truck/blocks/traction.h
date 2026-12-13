@@ -6,8 +6,16 @@
  *   after the chains of its stage.  It never touches the bus: the runner fills `TractionIo`
  *   from the buses its chain binds (`reads:`), calls `traction_update()`, then writes the fields
  *   back (`writes:`).
- *   For now the demand is cut by the brake, as a brake cuts a throttle, and the direction is
- *   told: the skeleton the simulation grows into (WIP Traction, section 6).
+ *
+ *   The wheels have inertia, as a heavy machine has.  Their speed moves towards the demand,
+ *   one step every `stepMs`:
+ *   - the demand asks for more in the same way: the speed grows by `accelStep`;
+ *   - it asks for less, or the other way: the speed falls by `coastStep` (free wheel), plus up to
+ *     `brakeStep` as the brake rises; it crosses zero only to go the other way;
+ *   - the brake also cuts the demand: the bus at its maximum asks for a stop.
+ *   The mass divides the steps: twice the mass, twice the time to move.
+ *   The direction told is the one the wheels go, 0 within the stop band.
+ *   The gearbox, the engine speed and the sub-gears come next (WIP Traction, section 6).
  *****************************************************************************/
 #pragma once
 
@@ -16,15 +24,31 @@
 
 
 // =============================================================================
-// 1. CONFIG AND IO
+// 1. CONFIG, STATE AND IO
 // =============================================================================
 
 /**
- * @brief When the wheels count as stopped.
+ * @brief The inertia of the wheels, in the units of the bus (one side is CbusSide).
  */
 
 struct TractionCfg {
-	uint16_t stopBand;   ///< A wheel command of this size or less (signed, in the units of the bus) is a stop.
+	uint16_t stopBand;    ///< A speed of this size or less counts as stopped.
+	uint16_t stepMs;      ///< Period of one step of inertia, in ms.
+	uint16_t accelStep;   ///< Speed gained per step when the demand asks for more.
+	uint16_t coastStep;   ///< Speed lost per step when the demand asks for less (free wheel).
+	uint16_t brakeStep;   ///< More speed lost per step at the full brake.
+	uint16_t massPct;     ///< The mass, 100 = 1.0: every step is divided by it.
+};
+
+
+/**
+ * @brief The speed of the wheels, and when its last step was made.
+ */
+
+struct TractionState {
+	int32_t  speed;          ///< The speed of the wheels, signed.
+	uint32_t lastStepMs;     ///< Hour of the last step, valid once started.
+	bool     started;        ///< The first call has taken the demand as the speed.
 };
 
 
@@ -46,16 +70,17 @@ struct TractionIo {
 // =============================================================================
 
 /**
- * @brief The wheels follow the demand, cut by the brake; the direction is the one they go.
+ * @brief The wheels follow the demand with inertia; the direction is the one they go.
  *
- * @cbblock traction_update  cfg=TractionCfg  io=TractionIo
+ * @cbblock traction_update  cfg=TractionCfg  state=TractionState  io=TractionIo
  * @reads   demand  brake
  * @writes  wheels  direction
  *
- * @param cfg  When the wheels count as stopped.
- * @param io   The demand and the brake; the wheels and the direction the block sets.
+ * @param cfg    The inertia.
+ * @param state  The speed of the wheels.
+ * @param io     The demand and the brake; the wheels and the direction the block sets.
  */
 
-void traction_update(const TractionCfg& cfg, TractionIo& io);
+void traction_update(const TractionCfg& cfg, TractionState& state, TractionIo& io);
 
 // EOF traction.h

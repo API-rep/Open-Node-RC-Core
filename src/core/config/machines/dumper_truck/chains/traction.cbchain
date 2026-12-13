@@ -21,4 +21,4 @@ simulation:
   block: traction_update
   reads:  { demand: TRACTION_BUS, brake: BRAKE_BUS }
   writes: { wheels: TRACTION_BUS, direction: DIRECTION_BUS }
-  cfg: { stopBand: 655 }
+  cfg: { stopBand: 655, stepMs: 50, accelStep: 328, coastStep: 328, brakeStep: 3277, massPct: 100 }

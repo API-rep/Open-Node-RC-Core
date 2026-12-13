@@ -13,7 +13,7 @@ Chaque ligne est un `.cbchain` (une chaîne, un `in`, un `out`). Le **corps** (e
 | Sous-système | `in` → `out` | Corps (tous niveaux) | `processing` (`sim`) | `simulation` (`sim`) |
 |---|---|---|---|---|
 | `traction` | stick de gaz → `TRACTION_BUS` (signé) | recopie du stick ; `cb_sign_fn` écrit le sens du stick sur `DIRECTION_BUS` | — | **bloc `traction_update`** : coupe la demande par le frein, écrit la direction réelle des roues sur `DIRECTION_BUS` |
-| `brake` | stick de frein → `BRAKE_BUS` | `abs`, `scale` : la pédale | **bloc `cb_rev_stick_brake_update`** (cœur) : le plus grand de la pédale et du frein d'inversion, tenu 400 ms à l'arrêt | — |
+| `brake` | stick de frein → `BRAKE_BUS` | `abs`, `scale` : la pédale | **bloc `cb_rev_stick_brake_update`** (cœur) : le plus grand de la pédale et du frein d'inversion, tenu en plein à l'arrêt jusqu'au neutre | — |
 | `cruise` | bouton de régulateur → `CRUISE_CTRL` (vitesse tenue, 0 = coupé) | `body: none` | — | chaîne de processors (voir D1) |
 | `gear` | stick de gaz → `GEAR_CTRL` (rapport choisi, 1 à N) | `body: none` | — | chaîne : choix automatique par régime et hystérésis |
 | `subgear` | boutons → `SUBGEAR_CTRL` (0 à 3) | `body: none` | — | chaîne : compteur |
@@ -44,17 +44,19 @@ Tout ce qui suit s'applique au niveau `sim`. Les chiffres viennent de l'ancienne
 
 | Fonction | Comportement | Valeur de départ |
 |---|---|---|
-| Inertie | la vitesse des roues rejoint la demande par pas, comme un camion lourd | +1 % tous les 50 ms (0 à 100 % en 5 s) |
-| Roue libre | demande relâchée : décélération douce | −1 % tous les 50 ms |
-| Frein | `BRAKE_BUS` augmente la décélération, proportionnellement | jusqu'à 100 % par pas à pédale pleine |
-| Inversion | le stick tiré contre le sens de marche freine tant que la machine roule, puis **400 ms après l'arrêt** le frein est relâché et la machine repart dans l'autre sens ; c'est le bloc `cb_rev_stick_brake_update` | 400 ms |
+| Inertie | la vitesse des roues rejoint la demande par pas, comme un camion lourd. **Fait (2026-12-13)** : `accelStep` 328 (1 % d'un côté) tous les `stepMs` 50, soit 0 à 100 % en 5 s | +1 % tous les 50 ms (0 à 100 % en 5 s) |
+| Roue libre | demande relâchée : décélération douce. **Fait** : `coastStep` 328 | −1 % tous les 50 ms |
+| Frein | `BRAKE_BUS` coupe la demande et augmente la décélération, proportionnellement. **Fait** : `brakeStep` 3277 (10 % d'un côté par pas à pédale pleine : arrêt en environ 0,5 s ; l'ancien réglage était 100 %) | 10 % par pas à pédale pleine, à régler sur le camion |
+| Inversion | le stick tiré contre le sens de marche freine (la taille du stick) tant que la machine roule ; une fois arrêtée, le frein est **tenu en plein** tant que le stick n'est pas revenu au **neutre** : plus de délai de 400 ms, la machine ne repart jamais en arrière toute seule (comme un variateur RC : frein, neutre, marche arrière). Au neutre, l'autre sens est libre à l'instant. Bloc `cb_rev_stick_brake_update` (**2026-12-13**, demande du propriétaire : sécurité, la prise en main est peu intuitive) | neutre obligatoire |
+| Mode manœuvre | champ `maneuver` de la `cfg` du bloc (`false` par défaut) : à `true`, le freinage normal ne demande plus le neutre, la machine repart dans l'autre sens dès l'arrêt (le frein d'urgence le demande toujours). **Pas de bus** : c'est une préférence du pilote, qui viendra de la config de SA télécommande, par un canal de config hors temps réel (« live config », WIP lien/télécommande : wifi, BT ou ESP-NOW, pour tout ce qui n'est pas critique en temps ni propre à la machine), sous forme d'un canal BOARD de rôle `_PREF` (`BRAKE_MANEUVER_PREF`). **Reste** : la variante hybride (neutre seulement si le freinage a démarré au-dessus de la 1re, rapport retenu au début du freinage, drapeau `HAS_BRAKE_NEUTRAL_HYBRID`), avec la boîte (§6 étape 4) | `false` = neutre obligatoire |
+| Frein d'urgence | le stick tiré à l'extrême contre une machine qui roule = frein plein, même si on relâche un peu le stick, jusqu'au neutre. Seuil `emergencyAt` : 90 % du stick par défaut (`cfg: {}`), à baisser avec un stick à résistance variable (plus dur en fin de course) | 90 % du stick |
 | Boîte automatique | 6 rapports (D16J), passage au régime avec hystérésis, choisi par la chaîne `gear` | montée 1750 à 1850 tr/min (2100 au 6e), descente 700 à 1200 |
 | Rapports | rapport de pont par vitesse | 168, 250, 333, 496, 670, 1000 ‰ |
 | Régime | `ENGINE_RPM_BUS` = vitesse des roues × 1000 / rapport ; 0 à l'arrêt (le son ajoute le ralenti) | |
 | Passage de rapport | l'accélération est gelée, le régime glisse de sa valeur au passage vers sa valeur naturelle | 500 ms |
 | Temps d'accélération par rapport | plus le rapport est haut, plus l'accélération est lente | 5, 9, 22, 49, 114, 225 ms par pas |
 | Frein moteur | demande relâchée : la décélération dépend du rapport (plus fort en bas) | à régler sur le camion |
-| Masse | un seul paramètre qui multiplie les temps d'inertie | 1,0 |
+| Masse | un seul paramètre qui multiplie les temps d'inertie. **Fait** : `massPct` (100 = 1,0, les pas sont divisés par lui) | 1,0 |
 | Sous-vitesses | `SUBGEAR_CTRL` 1 à 3 : rapport 1 forcé, plafond de vitesse, rampe plus lente | 20 %, 40 %, 60 % ; 500, 300, 150 ms |
 | Régulateur | `CRUISE_CTRL` : le bloc suit le plus grand de la demande et de la vitesse tenue (`cb_max_of_two_fn`) ; un coup de stick au-dessus la relève | |
 | Hors `RUNNING` | états remis à zéro à chaque tour (règle 7 du §5.9) | |
@@ -88,7 +90,7 @@ Après l'ordre de mise en production du builder (WIP processors §5.9, points 1 
 
 1. Fait : la fiche `@cbblock` et l'appel des blocs par le `chain_runner`.
 2. Fait : `traction` en `minimal` (recopie du stick signé), et le bloc squelette en `sim`, qui coupe la demande par le frein.
-3. Fait : l'inversion à 400 ms (bloc `cb_rev_stick_brake_update`). Reste : inertie, roue libre, masse.
+3. Fait : l'inversion avec retour au neutre obligatoire et le frein d'urgence (bloc `cb_rev_stick_brake_update`), l'inertie, la roue libre et la masse (bloc `traction_update`, 2026-12-13). Une machine qui entre en `sim` en roulant ne saute pas : le premier appel prend la demande comme vitesse.
 4. Boîte (chaîne `gear`), régime, passage de rapport, frein moteur.
 5. Sous-vitesses.
 6. Régulateur et son annulation.
