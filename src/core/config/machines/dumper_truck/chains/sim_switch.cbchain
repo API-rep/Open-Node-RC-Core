@@ -1,9 +1,12 @@
-# sim_switch.cbchain — a press of the button switches the simulation on, the next one off
+# sim_switch.cbchain — a press of the button switches the simulation on, the next one off,
+# only with every control at zero and the machine stopped
 
 chain: sim_switch
-in:  SIM_ENABLE_CTRL
+in:  DIRECT_DRIVE_BTN
 out: SIM_ENABLE_CTRL
 requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
-steps:
-  - { name: toggle, fn: cb_btn_toggle_fn, in: DIRECT_DRIVE_BTN, cfg: { bound: 1, holdMs: 0, trigger: ON_PRESS } }
+block: sim_switch_update
+reads:  { button: DIRECT_DRIVE_BTN, throttle: THROTTLE_STICK, steering: STEERING_STICK, dump: DUMP_STICK, pedal: BRAKE_STICK, direction: DIRECTION_BUS@prev }
+writes: { level: SIM_ENABLE_CTRL }
+cfg: {}
