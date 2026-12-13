@@ -22,7 +22,8 @@
 #include <core/system/combus/combus_res.h>
 #include <core/system/combus/processors/cb_time.h>
 #include <machines/system/chain_runner.h>
-#include <core/config/machines/dumper_truck/blocks/traction.h>   // TractionCfg, TractionIo, traction_update()
+#include <core/config/machines/dumper_truck/blocks/traction.h>     // TractionCfg, TractionIo, traction_update()
+#include <core/config/machines/dumper_truck/blocks/sim_switch.h>   // SimSwitchCfg, SimSwitchIo, sim_switch_update()
 
 
 
@@ -112,8 +113,12 @@ void setUp(void)
 	setA(AnalogComBusID::BRAKE_STICK,    kRest);
 	setD(DigitalComBusID::DIRECT_DRIVE_BTN, false);
 
-		// Check that the previous test did not leave the simulation on
+		// Check that the previous test did not leave the simulation on: the machine stops (not running:
+		// the wheels follow the sticks at rest), then the button is taken
 	if (getD(DigitalComBusID::SIM_ENABLE_CTRL)) {
+		setRunLevel(RunLevel::IDLE);
+		loops(3u);
+		setRunLevel(RunLevel::RUNNING);
 		pressSimButton();
 	}
 
@@ -302,6 +307,41 @@ void test_sim_a_released_stick_lets_the_wheels_roll_to_a_stop(void)
 }
 
 
+void test_sim_the_stick_covers_the_whole_range_and_the_gear_follows_the_speed(void)
+{
+	pressSimButton();
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::GEAR_BUS));                 // at rest: low
+
+	reachFullSpeed();
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::TRACTION_BUS));          // the whole range, no scale
+	TEST_ASSERT_EQUAL_UINT16(2u, getA(AnalogComBusID::GEAR_BUS));                 // fast: high
+
+	setA(AnalogComBusID::THROTTLE_STICK, kRest);
+	loops(300u);
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::TRACTION_BUS));
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::GEAR_BUS));                 // stopped: low again
+}
+
+
+void test_sim_the_change_of_gear_is_silent_the_wheels_never_lose_speed(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, kFull);
+
+	uint16_t before = getA(AnalogComBusID::TRACTION_BUS);
+	bool     high   = false;
+
+	for (uint16_t i = 0u; i < 400u; ++i) {
+		loops(1u);
+		TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) >= before);            // no dip at the change
+		before = getA(AnalogComBusID::TRACTION_BUS);
+		high   = high || (getA(AnalogComBusID::GEAR_BUS) == 2u);
+	}
+
+	TEST_ASSERT_TRUE(high);                                                       // the gear did change on the way
+}
+
+
 void test_sim_the_direction_is_the_one_the_machine_goes(void)
 {
 	pressSimButton();
@@ -339,6 +379,40 @@ void test_sim_a_reversal_brakes_then_waits_for_the_neutral(void)
 	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
 	setA(AnalogComBusID::THROTTLE_STICK, kPullBack);
 	loops(40u);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) < kRest - 1000u);
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral - 1u, getA(AnalogComBusID::DIRECTION_BUS));
+}
+
+
+void test_sim_in_the_first_gear_a_reversal_goes_on_without_the_neutral(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, kRest + CbusSide / 10u);   // 10 % of the top speed: the manoeuvres
+	loops(100u);
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::GEAR_BUS));
+
+		// Pulled back (not to the extreme): it brakes, then goes the other way, the stick never at neutral
+	setA(AnalogComBusID::THROTTLE_STICK, kPullBack);
+	loops(80u);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
+	TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) < kRest - 1000u);
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral - 1u, getA(AnalogComBusID::DIRECTION_BUS));
+}
+
+
+void test_sim_in_the_first_gear_an_emergency_brakes_hard_then_goes_the_other_way_without_the_neutral(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, kRest + CbusSide / 10u);   // 10 % of the top speed: the first gear
+	loops(100u);
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::GEAR_BUS));
+
+	setA(AnalogComBusID::THROTTLE_STICK, kBack);                    // the extreme: the emergency
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::BRAKE_BUS));
+
+	loops(80u);                                                     // stopped, the stick still at the extreme
 	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
 	TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) < kRest - 1000u);
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral - 1u, getA(AnalogComBusID::DIRECTION_BUS));
@@ -441,14 +515,40 @@ void test_sim_a_machine_that_is_not_running_forgets_the_way_it_came_from(void)
 }
 
 
-void test_sim_a_machine_that_enters_the_simulation_moving_does_not_jump(void)
+void test_the_button_is_lost_while_a_control_is_off_zero(void)
 {
-	setA(AnalogComBusID::THROTTLE_STICK, kHalfFwd);               // minimal: the wheels follow the stick at once
-	loops(5u);
-	TEST_ASSERT_EQUAL_UINT16(kHalfFwd, getA(AnalogComBusID::TRACTION_BUS));
+	const AnalogComBusID controls[] = { AnalogComBusID::THROTTLE_STICK, AnalogComBusID::STEERING_STICK,
+	                                    AnalogComBusID::DUMP_STICK,     AnalogComBusID::BRAKE_STICK };
 
-	pressSimButton();                                             // into the simulation, the stick still held
-	TEST_ASSERT_UINT16_WITHIN(700u, kHalfFwd, getA(AnalogComBusID::TRACTION_BUS));
+	for (const AnalogComBusID id : controls) {
+		setA(id, kHalfFwd);
+		loops(3u);
+		pressSimButton();
+		TEST_ASSERT_FALSE(getD(DigitalComBusID::SIM_ENABLE_CTRL));        // a control off zero: the press is lost
+
+		setA(id, kRest);
+		loops(3u);
+	}
+
+	pressSimButton();                                                     // everything at zero: taken
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::SIM_ENABLE_CTRL));
+}
+
+
+void test_the_button_is_lost_while_the_machine_rolls_and_taken_once_stopped(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, kFull);
+	loops(100u);
+	setA(AnalogComBusID::THROTTLE_STICK, kRest);                          // the stick is at zero, the wheels still roll
+	loops(3u);
+
+	pressSimButton();
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::SIM_ENABLE_CTRL));              // lost: still in the simulation
+
+	loops(400u);                                                          // stopped
+	pressSimButton();
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::SIM_ENABLE_CTRL));            // taken
 }
 
 
@@ -609,14 +709,92 @@ void test_the_traction_block_across_the_wrap_of_millis(void)
 }
 
 
-void test_the_blocks_run_in_the_simulation_only(void)
+// ----- the switch alone ---------------------------------------------------------
+
+static const SimSwitchCfg kSwitchCfg {};
+
+
+/** @brief One call of the block; the controls at zero unless told. */
+
+static int32_t switchCall(SimSwitchState& st, int32_t button, int32_t throttle = 0, int32_t steering = 0,
+                          int32_t dump = 0, int32_t pedal = 0, int32_t direction = 0)
 {
-	TEST_ASSERT_EQUAL_UINT8(0u, chains_active_block_count());
+	SimSwitchIo io { .button = button, .throttle = throttle, .steering = steering, .dump = dump,
+	                 .pedal = pedal, .direction = direction, .level = 0 };
+
+	sim_switch_update(kSwitchCfg, st, io);
+
+	return io.level;
+}
+
+
+void test_the_switch_block_toggles_on_a_press_at_zero(void)
+{
+	SimSwitchState st {};
+
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 0));
+	TEST_ASSERT_EQUAL_INT32(1, switchCall(st, 1));          // a press
+	TEST_ASSERT_EQUAL_INT32(1, switchCall(st, 1));          // held: one press
+	TEST_ASSERT_EQUAL_INT32(1, switchCall(st, 0));
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1));          // the next press: off
+}
+
+
+void test_the_switch_block_refuses_each_control_off_zero_and_a_moving_machine(void)
+{
+	SimSwitchState st {};
+	switchCall(st, 0);
+
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 20000));   // throttle
+	switchCall(st, 0);
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 0, -20000));   // steering
+	switchCall(st, 0);
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 0, 0, 20000)); // dump
+	switchCall(st, 0);
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 0, 0, 0, 20000));   // pedal
+	switchCall(st, 0);
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 0, 0, 0, 0, 1));    // the machine rolls
+	switchCall(st, 0);
+	TEST_ASSERT_EQUAL_INT32(1, switchCall(st, 1));                   // all at zero: taken
+}
+
+
+void test_the_switch_block_does_not_keep_a_refused_press(void)
+{
+	SimSwitchState st {};
+	switchCall(st, 0);
+
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1, 20000));   // refused
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1));          // the button is still down, the controls at zero: not a new press
+}
+
+
+void test_the_switch_block_takes_a_small_deviation_as_zero(void)
+{
+	SimSwitchState st {};
+	switchCall(st, 0);
+
+	TEST_ASSERT_EQUAL_INT32(1, switchCall(st, 1, 600, -600, 600, 600));
+}
+
+
+void test_the_switch_block_a_button_already_down_at_the_start_is_not_a_press(void)
+{
+	SimSwitchState st {};
+
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1));
+	TEST_ASSERT_EQUAL_INT32(0, switchCall(st, 1));
+}
+
+
+void test_the_blocks_of_the_simulation_run_in_the_simulation_only(void)
+{
+	TEST_ASSERT_EQUAL_UINT8(1u, chains_active_block_count());      // the switch of the level: a block of the body
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());      // the brake of a reversal, the traction
+	TEST_ASSERT_EQUAL_UINT8(4u, chains_active_block_count());      // + the emulated gears, the brake of a reversal, the traction
 
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(0u, chains_active_block_count());
+	TEST_ASSERT_EQUAL_UINT8(1u, chains_active_block_count());
 }
 
 
@@ -679,14 +857,24 @@ void setup()
 	RUN_TEST(test_sim_the_dump_lifts_slower_than_it_lowers);
 	RUN_TEST(test_sim_the_wheels_take_their_time_to_reach_the_demand);
 	RUN_TEST(test_sim_a_released_stick_lets_the_wheels_roll_to_a_stop);
+	RUN_TEST(test_sim_the_stick_covers_the_whole_range_and_the_gear_follows_the_speed);
+	RUN_TEST(test_sim_the_change_of_gear_is_silent_the_wheels_never_lose_speed);
 	RUN_TEST(test_sim_the_direction_is_the_one_the_machine_goes);
 	RUN_TEST(test_sim_a_reversal_brakes_then_waits_for_the_neutral);
+	RUN_TEST(test_sim_in_the_first_gear_a_reversal_goes_on_without_the_neutral);
+	RUN_TEST(test_sim_in_the_first_gear_an_emergency_brakes_hard_then_goes_the_other_way_without_the_neutral);
 	RUN_TEST(test_sim_an_extreme_pull_is_an_emergency_brake_that_needs_the_neutral);
 	RUN_TEST(test_sim_a_machine_stopped_for_long_goes_the_other_way_at_once);
 	RUN_TEST(test_sim_the_pedal_stops_the_wheels);
 	RUN_TEST(test_sim_the_pedal_and_the_reversal_do_not_add_up);
 	RUN_TEST(test_sim_a_machine_that_is_not_running_forgets_the_way_it_came_from);
-	RUN_TEST(test_sim_a_machine_that_enters_the_simulation_moving_does_not_jump);
+	RUN_TEST(test_the_button_is_lost_while_a_control_is_off_zero);
+	RUN_TEST(test_the_button_is_lost_while_the_machine_rolls_and_taken_once_stopped);
+	RUN_TEST(test_the_switch_block_toggles_on_a_press_at_zero);
+	RUN_TEST(test_the_switch_block_refuses_each_control_off_zero_and_a_moving_machine);
+	RUN_TEST(test_the_switch_block_does_not_keep_a_refused_press);
+	RUN_TEST(test_the_switch_block_takes_a_small_deviation_as_zero);
+	RUN_TEST(test_the_switch_block_a_button_already_down_at_the_start_is_not_a_press);
 	RUN_TEST(test_the_traction_block_takes_the_demand_at_its_first_call);
 	RUN_TEST(test_the_traction_block_moves_one_step_every_50_ms);
 	RUN_TEST(test_the_traction_block_stops_at_the_demand);
@@ -698,7 +886,7 @@ void setup()
 	RUN_TEST(test_the_traction_block_tells_the_direction_the_wheels_go);
 	RUN_TEST(test_the_traction_block_catches_up_no_more_than_8_steps);
 	RUN_TEST(test_the_traction_block_across_the_wrap_of_millis);
-	RUN_TEST(test_the_blocks_run_in_the_simulation_only);
+	RUN_TEST(test_the_blocks_of_the_simulation_run_in_the_simulation_only);
 	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
 	RUN_TEST(test_sim_a_machine_that_is_not_running_keeps_no_simulation_state);
 	RUN_TEST(test_minimal_a_machine_that_is_not_running_still_follows_the_sticks);

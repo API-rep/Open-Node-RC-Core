@@ -11,9 +11,11 @@
  *   - Once the machine has stopped, the brake is held in full, as long as the stick is not at
  *     neutral: the machine never starts back by itself.
  *   - At neutral the brake is released; the other way is free at once.
- *   - The neutral can be made optional (`maneuver` in the configuration, for manoeuvres): a normal pull brakes while
- *     the machine moves, and the machine goes the other way as soon as it has stopped.  The
- *     emergency brake always asks for the neutral, whatever the mode.
+ *   - The neutral is optional in the first gear (`hybrid`, on by default): that is the gear of
+ *     the manoeuvres, forward and backward.  A pull brakes while the machine moves (the whole
+ *     brake at the extreme of the stick, the size of the stick otherwise), and the machine goes the
+ *     other way as soon as it has stopped, the emergency included.  Above the first gear, the road,
+ *     the neutral is required.  `hybrid: false` asks for it in every gear.
  *   - The brake pedal and this brake never add up: the greater of the two.
  *   The direction is the one the machine HAS (`DIRECTION_BUS`: -1, 0, +1, written at the end of
  *   its traction chain), never the one it is asked: this block never touches the demand, only
@@ -23,9 +25,9 @@
  *   @code
  *     processing:
  *       block: cb_rev_stick_brake_update
- *       reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
+ *       reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS, gear: GEAR_BUS@prev }
  *       writes: { brake: BRAKE_BUS }
- *       cfg: { emergencyAt: 29491, maneuver: false }   # or cfg: {} for the defaults
+ *       cfg: { emergencyAt: 29491, hybrid: true }   # or cfg: {} for the defaults
  *   @endcode
  *****************************************************************************/
 #pragma once
@@ -40,11 +42,11 @@
 // =============================================================================
 
 /**
- * @brief The emergency brake and the manoeuvre mode.
+ * @brief The emergency brake and the hybrid neutral rule.
  */
 
 struct CbRevStickBrakeCfg {
-	bool     maneuver    = false;                 ///< Manoeuvre mode: true = no neutral needed to go the other way once stopped (the emergency brake still asks for it).
+	bool     hybrid      = true;                  ///< true = the neutral is optional in the first gear (manoeuvres, emergency included) and required above; false = required in every gear.
 	uint16_t emergencyAt = CbusSide * 9u / 10u;   ///< Size of the stick (0 to `CbusSide`) from which the pull is an emergency brake; default 90 %. A stick that gets harder at the end of its travel may need a lower value.
 };
 
@@ -68,6 +70,7 @@ struct CbRevStickBrakeIo {
 	int32_t stick;       ///< The throttle stick, signed.
 	int32_t direction;   ///< The direction of the machine (a bus `-1, 0, +1`): its sign counts, the other values are reserved.
 	int32_t pedal;       ///< The brake bus as the pedal left it, in the units of the bus.
+	int32_t gear;        ///< The gear of the machine (1 = the first, the manoeuvres): above it the road, and the neutral rule.
 	int32_t brake;       ///< The brake bus: the greater of the pedal and the brake of a reversal.
 };
 
@@ -81,12 +84,12 @@ struct CbRevStickBrakeIo {
  * @brief The brake of a stick pulled against the machine, with the pedal.
  *
  * @cbblock cb_rev_stick_brake_update  cfg=CbRevStickBrakeCfg  state=CbRevStickBrakeState  io=CbRevStickBrakeIo
- * @reads   stick  direction  pedal
+ * @reads   stick  direction  pedal  gear
  * @writes  brake
  *
- * @param cfg    The stick size of an emergency brake, the manoeuvre mode.
+ * @param cfg    The stick size of an emergency brake, the hybrid rule.
  * @param state  The way the machine came from and the brake it is held by.
- * @param io     The stick, the direction, the pedal; the brake it sets.
+ * @param io     The stick, the direction, the pedal, the gear; the brake it sets.
  */
 
 void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& state, CbRevStickBrakeIo& io);

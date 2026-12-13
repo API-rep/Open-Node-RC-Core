@@ -46,10 +46,12 @@ static int32_t brakeOfStick(int32_t stick)
  * @details In order:
  *   1. The way the machine came from, from its direction.
  *   2. The stick at neutral lets the brake go.  Pulled against a moving machine it holds a
- *      brake unless in manoeuvre mode, an emergency one from `emergencyAt` whatever the mode.
+ *      brake (an emergency one from `emergencyAt`), except in the first gear when the rule is
+ *      hybrid: there nothing is held, the neutral is never asked.
  *   3. The brake:
  *        - held, an emergency or a machine that has stopped: the whole brake;
- *        - held otherwise, or a stick against a moving machine in manoeuvre mode: the size of the stick.
+ *        - the stick at its extreme against a moving machine, held or not: the whole brake;
+ *        - otherwise, a stick against a moving machine: the size of the stick.
  *   4. The greater of that and the pedal.
  */
 
@@ -58,7 +60,9 @@ void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeSta
 	const int8_t moves = signOf(io.direction);
 	const int8_t asked = signOf(io.stick);
 
-	const bool against = (moves != 0 && asked != 0 && asked != moves);
+	const bool against  = (moves != 0 && asked != 0 && asked != moves);
+	const bool extreme  = (sizeOf(io.stick) >= cfg.emergencyAt);
+	const bool optional = cfg.hybrid && (io.gear <= 1);      // the first gear, the manoeuvres: no neutral asked
 
 		// 1. The way the machine came from
 	if (moves != 0) { state.lastDir = moves; }
@@ -67,11 +71,10 @@ void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeSta
 	if (asked == 0) {
 		state.held      = false;
 		state.emergency = false;
-	} else if (against) {
-		const bool extreme = (sizeOf(io.stick) >= cfg.emergencyAt);
+	} else if (against && !optional) {
+		state.held = true;
 
-		if (!cfg.maneuver || extreme) { state.held = true; }
-		if (extreme)                 { state.emergency = true; }
+		if (extreme) { state.emergency = true; }
 	}
 
 		// 3. The brake that is held
@@ -80,7 +83,7 @@ void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeSta
 	if (state.held) {
 		reversal = (state.emergency || moves == 0) ? static_cast<int32_t>(CbusMaxVal) : brakeOfStick(io.stick);
 	} else if (against) {
-		reversal = brakeOfStick(io.stick);
+		reversal = extreme ? static_cast<int32_t>(CbusMaxVal) : brakeOfStick(io.stick);
 	}
 
 		// 4. With the pedal: the greater

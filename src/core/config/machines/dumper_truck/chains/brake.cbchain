@@ -22,6 +22,6 @@ steps:
 processing:
   requires: [HAS_SIM_PROC]
   block: cb_rev_stick_brake_update
-  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS }
+  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS, gear: GEAR_BUS@prev }
   writes: { brake: BRAKE_BUS }
-  cfg: {}                               # the defaults: emergency at 90 % of the stick, neutral needed
+  cfg: {}                               # the defaults: emergency at 90 % of the stick, the neutral required above the first gear
