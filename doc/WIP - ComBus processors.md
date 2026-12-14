@@ -224,17 +224,18 @@ Reprend le §2.10 et le règle sur trois points : où l'étage système tourne, 
 - le `default` du `switch` applique déjà la réaction de `HALT` pour une valeur inconnue (`main.cpp:245`, ligne 6 de `test_runlevel`) : fait ;
 - une carte fille qui se met en `HALT` lève `FAILSAFE_HARD`, déjà `both_or` : la mère l'agrège et tout le nœud s'arrête, sans mécanisme de plus.
 
-**3. Le verrou est une propriété du canal, appliquée à l'écriture** (idée du propriétaire, le « cliquet anti-retour »).
-- Toute écriture sur un canal analogique passe par `combus_link_set_raw_analog` (`combus_access.cpp:108`) : les chaînes (`cbWrite`), `main.cpp`, la réception du lien. Il y a déjà un chemin de refus (`layerOk`, `noteDenied`) : le verrou y refuse toute écriture qui sort un canal de sa valeur verrouillée.
-- Déclaré dans le `.cb` du canal (propriété `lockAt: 6` pour `RUNLEVEL`) ; le builder génère une petite table des canaux verrouillés (une entrée aujourd'hui). Verrou par **égalité**, pas « au-delà d'un seuil » : une valeur corrompue très haute ne se verrouille pas par accident.
-- Le problème du verrou placé après les chaînes (il ne voit pas un `HALT` qu'une chaîne a écrasé dans la même boucle, §4) disparaît : le refus se fait **au moment de l'écriture**, pas par observation. Plus d'état privé à part, plus de ligne à copier dans une chaîne de machine, `halt_hold` devient inutile.
-- Qui écrit `HALT` ne change rien (failsafe dur, `default`, carte fille) : il l'écrit, le verrou tient. Un accesseur `system_halt(raison)` n'est que du confort (journaliser). Le démarrage écrit `DEF_RUNLEVEL` par la même porte (`init.cpp:64`) : le verrou démarre ouvert.
+**3. Le verrou est un cliquet dans l'automate de `main.cpp`** (décidé le 2026-12-14, après essai). Une première version en propriété du canal (`lockAt:` dans le `.cb`, appliqué dans la porte d'écriture `combus_link_set_raw_analog`) a été écrite puis **abandonnée** : trop de mécanique (parseur, canon, générateur, structure, porte d'écriture) pour un seul cas. Choisi, le plus simple :
+- `main.cpp` retient déjà `lastRunLevel`. Avant le `switch`, `runLevelAfterHalt(last, cur)` (`machines_defs.h`, à côté de l'énumération) renvoie `HALT` si la boucle précédente était en `HALT`, quoi qu'une chaîne ait écrit par-dessus ; `main` réécrit alors `HALT` sur le bus, le journalise (`halt_is_final`) et réagit en `HALT`.
+- Le verrou n'est donc pas observé en tête de boucle : c'est la mémoire de l'automate (`lastRunLevel`) qui le porte, et la réaction ne dépend d'aucune chaîne de machine.
+- **Garantie plus faible que le bus qui refuse** : `RUNLEVEL` vaut brièvement la valeur écrasante entre la chaîne et le `switch`. Je n'ai pas trouvé de lecteur qui agisse dans cet intervalle (`chains_sim_update` y voit un niveau « pas `RUNNING` » et se remet à zéro) ; à garder en tête si un lecteur est ajouté entre les chaînes et le `switch`.
+- Seul `src/machines/main.cpp` l'applique pour l'instant ; chaque `main` (la télécommande, plus tard) devra appeler `runLevelAfterHalt()`.
+- Principe retenu pour le builder, noté pour ne pas le refaire : une propriété rare d'un canal ne justifie pas un mécanisme du builder ; une propriété que lit du code générique pour chaque canal est un champ de l'emplacement.
 
-**À vérifier avant de coder.** Si quelque chose réactive les drivers pendant `HALT` après la séquence d'arrêt (qui ne se fait qu'une fois, `isNewRunLevel`) ; où part exactement la transmission en fin de boucle (le lien doit continuer en `HALT`) ; les tests écrivent les emplacements du bus directement (`setA`) et contournent le verrou : un test du verrou doit passer par la porte.
+**À vérifier avant de coder la suite.** Si quelque chose réactive les drivers pendant `HALT` après la séquence d'arrêt (qui ne se fait qu'une fois, `isNewRunLevel`) ; où part exactement la transmission en fin de boucle (le lien doit continuer en `HALT`).
 
 **Ordre de travail proposé.**
-1. Le verrou de canal : propriété `lockAt` (parseur, canon), table générée, refus dans la porte d'écriture ; tests, mutants.
-2. Retirer `halt_hold` de la chaîne de la Volvo et `RESET` de l'énumération ; `test_runlevel` repasse sur le verrou.
+1. **Fait (2026-12-14)** : le cliquet dans `main.cpp` (`runLevelAfterHalt`), avec ses tests (hôte et Unity, ce dernier à jouer sur la carte de test).
+2. Retirer `halt_hold` de la chaîne de la Volvo et `RESET` de l'énumération ; `test_runlevel` repasse sur le cliquet.
 3. La boucle minimale de `HALT` et le crochet par machine.
 4. L'étage système en chaîne : `in:` facultatif, dossier d'origine, tête et queue ; puis les chaînes du failsafe en `.cbchain` avec leurs `requires` par étape.
 

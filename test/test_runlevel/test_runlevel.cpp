@@ -45,6 +45,7 @@
 #include <core/system/combus/processors/base/cb_runlevel.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
+#include <machines/system/runlevel_manager.h>   // runlevel_after_halt()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
 #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
@@ -515,6 +516,32 @@ void test_a_block_is_filled_called_and_written_back(void) {
 }
 
   /** Several blocks run in order. */
+// =============================================================================
+// HALT IS ONE-WAY  (runlevel_after_halt(), called by the state machine of main.cpp each loop)
+// =============================================================================
+
+void test_halt_once_halt_stays_whatever_a_chain_wrote(void) {
+    const RunLevel others[] = { RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF,
+                                RunLevel::SLEEPING, RunLevel::NOT_YET_SET };
+
+    for (const RunLevel rl : others) {
+        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runlevel_after_halt(RunLevel::HALT, rl)));
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runlevel_after_halt(RunLevel::HALT, RunLevel::HALT)));
+}
+
+void test_halt_before_it_every_run_level_moves_freely(void) {
+    const RunLevel others[] = { RunLevel::NOT_YET_SET, RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING,
+                                RunLevel::TURNING_OFF, RunLevel::SLEEPING };
+
+    for (const RunLevel last : others) {
+        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE),  static_cast<int>(runlevel_after_halt(last, RunLevel::IDLE)));
+        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT),  static_cast<int>(runlevel_after_halt(last, RunLevel::HALT)));
+        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runlevel_after_halt(last, RunLevel::RUNNING)));
+    }
+}
+
+
 void test_blocks_run_in_order(void) {
     SumIo a {}, b {};
     CbBlock ms[] = {
@@ -566,6 +593,8 @@ void setup() {
     RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
     RUN_TEST(test_a_block_is_filled_called_and_written_back);
     RUN_TEST(test_blocks_run_in_order);
+    RUN_TEST(test_halt_once_halt_stays_whatever_a_chain_wrote);
+    RUN_TEST(test_halt_before_it_every_run_level_moves_freely);
 
     UNITY_END();
 }
