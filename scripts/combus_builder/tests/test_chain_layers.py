@@ -15,6 +15,9 @@ Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
   L6  `in: BUS@prev` reads the end of the previous loop: any bus is allowed.
   L7  A chain, or a stage, whose flags are not all defined does not exist.
   L8  A stage that copies a bus onto itself is not run.
+  L9  A step (a contributor) may add its own flags: it is left out when they are not all
+      defined.  The outer `requires` is always stronger: a chain or a section without all its
+      flags has no step, whatever the flags of the steps.
 """
 
 import sys
@@ -38,8 +41,10 @@ MACHINE = ROOT / "machines/config/machines/m/chains"
 NONE = object()          # a stage that is not written
 
 
-def step(name, out=None, in_=None):
+def step(name, out=None, in_=None, requires=None):
     s = {"name": name, "fn": "cb_abs_fn"}
+    if requires:
+        s["requires"] = requires
     if out:
         s["out"] = out
     if in_:
@@ -264,6 +269,54 @@ def test_l7_a_stage_without_all_its_flags_does_not_run():
     assert names(resolve(c, flags=["HAS_SIM_PROC"])["processing"]) == ["steering"]
     assert resolve(c, flags=["HAS_SIM_PROC"])["simulation"] == []
     assert names(resolve(c, flags=["HAS_SIM_PROC", "HAS_OTHER"])["simulation"]) == ["steering"]
+
+
+# --- L9 ---------------------------------------------------------------------
+
+def _step_names(units):
+    return [st.name for u in units for st in u.chain.sections[u.stage].steps]
+
+
+def test_l9_a_step_without_all_its_flags_is_left_out():
+    c = chain("a", "A_BUS", body=[step("one"), step("two", requires=["HAS_X"]), step("three", requires=["HAS_X", "HAS_Y"])])
+    assert _step_names(resolve(c, flags=[])["body"]) == ["one"]
+    assert _step_names(resolve(c, flags=["HAS_X"])["body"]) == ["one", "two"]
+    assert _step_names(resolve(c, flags=["HAS_X", "HAS_Y"])["body"]) == ["one", "two", "three"]
+
+
+def test_l9_the_flags_of_the_chain_are_stronger_than_those_of_a_step():
+    c = chain("a", "A_BUS", requires=["HAS_CHAIN"], body=[step("one", requires=["HAS_X"])])
+    assert resolve(c, flags=["HAS_X"])["body"] == []                   # the chain is not there: nor its step
+    assert _step_names(resolve(c, flags=["HAS_CHAIN", "HAS_X"])["body"]) == ["one"]
+
+
+def test_l9_the_flags_of_a_section_are_stronger_than_those_of_a_step():
+    doc = {"chain": "a", "in": "A_STICK", "out": "A_BUS",
+           "processing": {"requires": ["HAS_SEC"], "steps": [step("one", requires=["HAS_X"])]}}
+    c = parse_chain(doc, TYPE / "a.cbchain")
+    assert resolve(c, flags=["HAS_X"])["processing"] == []
+    assert _step_names(resolve(c, flags=["HAS_SEC", "HAS_X"])["processing"]) == ["one"]
+
+
+def test_l9_a_side_bus_of_a_step_left_out_is_not_written():
+    one = chain("a", "A_BUS", body=[step("side", out="SIDE_BUS", requires=["HAS_X"])])
+    two = chain("b", "SIDE_BUS")                                        # another chain writes the same bus
+    resolve(one, two, flags=[])                                        # the step is out: no two authors
+    with pytest.raises(ChainError):
+        resolve(one, two, flags=["HAS_X"])                             # the step is in: two authors
+
+
+def test_l9_the_flags_of_a_step_are_a_list_of_names():
+    with pytest.raises(ChainError, match="requires"):
+        chain("a", "A_BUS", body=[step("one", requires="HAS_X")])
+    with pytest.raises(ChainError, match="requires"):
+        chain("a", "A_BUS", body=[{"name": "one", "fn": "cb_abs_fn", "requires": [1]}])
+
+
+def test_l9_a_stage_whose_steps_are_all_left_out_is_a_copy():
+    c = chain("a", "A_BUS", body=[step("one", requires=["HAS_X"])])
+    units = resolve(c, flags=[])["body"]
+    assert units == [] or all(not u.chain.sections["body"].steps for u in units)
 
 
 # --- L8 ---------------------------------------------------------------------

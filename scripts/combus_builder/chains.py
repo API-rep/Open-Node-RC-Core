@@ -36,7 +36,10 @@ the channels of the node, then writes ONE self-contained header per chain and st
 of each step, its own state, the array of processors and the descriptor of the section.
 
 The flags of `requires` guard the whole content of a header: the chain exists on the
-boards that define them, as the channels of a `.cb` do.  See doc/WIP - ComBus
+boards that define them, as the channels of a `.cb` do.  The outer `requires` always wins:
+a chain without all its flags has no section and no step; a section without all its flags
+has no step; a step (a contributor) may add its own flags, and is left out when they are
+not all defined.  See doc/WIP - ComBus
 processors.md, section 5.9.
 """
 
@@ -57,7 +60,7 @@ BODY_KEYS = ("steps", "block", "cfg", "reads", "writes")   # the body is written
 CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body") + BODY_KEYS + SECTION_STAGES
 SECTION_KEYS = ("requires", "steps", "block", "cfg", "reads", "writes")
 REQUIRED_KEYS = ("chain", "in", "out")
-STEP_KEYS = ("name", "fn", "cfg", "in", "out")
+STEP_KEYS = ("name", "fn", "cfg", "in", "out", "requires")
 PREV_SUFFIX = "@prev"
 
 _IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -77,6 +80,7 @@ class Step:
     in_ch: str | None
     out_ch: str | None
     in_prev: bool = False     # the input is read as it was at the end of the previous loop
+    requires: list[str] = field(default_factory=list)   # the flags the step needs, on top of those of its chain and section
 
 
 @dataclass(frozen=True)
@@ -133,7 +137,11 @@ def _parse_step(raw, where: str, seen: set[str]) -> Step:
     in_ch, in_prev = raw.get("in"), False
     if isinstance(in_ch, str) and in_ch.endswith(PREV_SUFFIX):
         in_ch, in_prev = in_ch[:-len(PREV_SUFFIX)], True
-    return Step(sname, raw["fn"], cfg, in_ch, raw.get("out"), in_prev)
+    requires = raw.get("requires") or []
+    if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
+        raise ChainError(f"{where}: step '{sname}': `requires` is a list of flags")
+
+    return Step(sname, raw["fn"], cfg, in_ch, raw.get("out"), in_prev, list(requires))
 
 
 def _parse_section(stage: str, raw, where: str, seen: set[str]) -> Section:

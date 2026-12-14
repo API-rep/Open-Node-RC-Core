@@ -26,7 +26,7 @@ blocks of each stage.  See doc/WIP - ComBus processors.md, section 5.9.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .chains import BODY, STAGES, Chain, ChainError, Section, block_bindings, header_name, symbol_base
@@ -125,11 +125,56 @@ def _check_authors_and_reads(units: dict[str, list[Unit]]) -> None:
                                      f"read it as it was at the end of the previous loop (`{bus}@prev`)")
 
 
+def _with_active_steps(chain: Chain, stage: str, flags: set[str]) -> Chain:
+    """The chain with, at `stage`, only the steps whose own flags are all defined.
+
+    The outer `requires` is stronger: the chain and the section are already selected when this
+    is called, so a step never revives what they left out.
+    """
+    section = chain.sections[stage]
+    steps = [s for s in section.steps if all(f in flags for f in s.requires)]
+    if len(steps) == len(section.steps):
+        return chain
+    sections = dict(chain.sections)
+    sections[stage] = replace(section, steps=steps)
+    return replace(chain, sections=sections)
+
+
+def referenced(unit: Unit) -> set[str]:
+    """Every bus a section names: its in, its out, the buses of its steps or of its block."""
+    if unit.block is not None:
+        reads, writes = block_bindings(unit.chain, unit.stage, unit.block)
+        return {unit.in_name, unit.chain.out_ch} | {bus for _f, bus, _p in reads} | {bus for _f, bus in writes}
+    buses = {unit.in_name, unit.chain.out_ch}
+    for s in unit.section.steps:
+        buses |= {b for b in (s.in_ch, s.out_ch) if b}
+    return buses
+
+
+def _check_channels_exist(units: dict[str, list[Unit]], definitions, flags: set[str]) -> None:
+    """A section that runs names only channels that exist in this build.
+
+    A channel with a `requires` exists when all its flags are defined.  Naming one that does not
+    is refused here, with the flags to add to the chain, the section or the step, instead of a
+    C++ error about a missing identifier.
+    """
+    required = {d.id: sorted(d.requires) for d in definitions if d.requires}
+    for stage in STAGES:
+        for u in units[stage]:
+            for bus in sorted(referenced(u)):
+                missing = [f for f in required.get(bus, []) if f not in flags]
+                if missing:
+                    raise ChainError(f"{u.chain.path.name}: section '{stage}' names {bus}, which exists only with "
+                                     f"{', '.join(missing)}: give the chain, the section or the step the same `requires`")
+
+
 def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
-                   blocks: dict[str, BlockInfo] | None = None) -> dict[str, list[Unit]]:
+                   blocks: dict[str, BlockInfo] | None = None, definitions=None) -> dict[str, list[Unit]]:
     """The sections that run on the board, for each stage, after replacements and checks, sorted by name.
 
     `blocks`: the blocks of the sheets, by name; a section may name one only if it is there.
+    `definitions`: the channel definitions of the build (with their `requires`); when given, a section
+    that names a channel which does not exist with these flags is refused.
     """
     blocks = blocks or {}
     # What does not depend on the flags: the first stage of a chain reads `in`, the next ones read `out`.
@@ -165,7 +210,7 @@ def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
                 continue
             for _r, lower in pieces[:-1]:
                 _check_replaces(pieces[-1][1], lower, stage, blocks)
-            top = pieces[-1][1]
+            top = _with_active_steps(pieces[-1][1], stage, flags)
             in_name = top.in_ch if stage == first_stage[name] else top.out_ch
             held = top.sections[stage].block
             if held is not None:
@@ -180,6 +225,8 @@ def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
         units[stage] = found
 
     _check_authors_and_reads(units)
+    if definitions is not None:
+        _check_channels_exist(units, definitions, flags)
     return units
 
 
