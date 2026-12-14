@@ -70,7 +70,7 @@ Flags (fait en S1b, 2026-10-26) : `HAS_FAILSAFE` est le module entier (les deux 
 
 Décisions complémentaires (2026-10-26) :
 - **un contributeur est lu par une seule chaîne** : chaque chaîne le réarme à `true` après lecture (« consume + guard »), donc branché dans deux chaînes, la seconde lirait une fausse faute. « Rebranchable » veut dire **déplaçable, jamais dupliqué** ;
-- **sortir de `HALT` demande un redémarrage** (à mettre en œuvre en S3) : aujourd'hui `HALT` se quitte par un front de clé après la retombée de la faute, ou par le front de la chaîne douce (qui, sautée par le *claim* de la chaîne dure, voit son front à la retombée et écrit `IDLE`) ; avec un `HALT` verrouillé jusqu'au redémarrage, ces deux sorties disparaissent.
+- **sortir de `HALT` demande un redémarrage** : **fait pour la Volvo** (`halt_hold`, première ligne de la chaîne du runlevel, `runlevel_config.h`, tests `test_runlevel` lignes 1 à 4 et 11) ; les anciennes sorties par un front de clé ou par la chaîne douce n'existent plus. Ce verrou est encore une ligne copiée dans la chaîne de la machine : §2.11 le remplace par un verrou du bus.
 
 **Trous du runlevel trouvés le 2026-10-26** (à corriger avec la règle, étape S3) :
 1. les feux s'éteignent tous en `FAILSAFE` : `kRunLevelMask` a 7 cases (`RunLevel::COUNT`) mais 6 valeurs écrites (`dumper_truck_lights.h:91-98`), la case `FAILSAFE` vaut `0`, soit « tout éteint de force » ; les warnings de batterie basse (`light_interpreter.cpp:55, 64`) ne peuvent pas clignoter en failsafe ;
@@ -206,6 +206,38 @@ Origine : le constat 3 de la revue 08 (une source qui revient avec un stick tenu
 4. La sécurité (runlevel, failsafe) reste dans la boucle principale, en séquence.
 5. Un étage qui tournerait vraiment en parallèle (second cœur, tâche) travaille sur une copie du bus prise en une fois, pas sur le bus vivant.
 
+### 2.11 Étage système, `HALT` et verrou de canal (décidé le 2026-12-14 avec le propriétaire, à relire)
+
+Reprend le §2.10 et le règle sur trois points : où l'étage système tourne, ce qu'est `HALT`, comment il se verrouille.
+
+**Ce qui tourne aujourd'hui** (`main.cpp:51-77`, `sys_manager.cpp`) : `sys_manager_update` (réception, sources, batterie, failsafe dur, failsafe doux), puis l'instantané, le corps, les chaînes d'entrée de la machine (clé et runlevel, écrites à la main), `processing` et `simulation`, puis le `switch (RUNLEVEL)`. Les chaînes du failsafe sont en C++ à la main (`failsafe_chain.cpp`, `failsafe_soft_chain.cpp`), avec un `#if` par contributeur.
+
+**1. Deux points d'appel autour de la pile de la machine, pas un seul.**
+- *Tête* : ce que fait `sys_manager` (réception, sources, batterie, **agrégats** `FAILSAFE_HARD` / `FAILSAFE_SOFT`). Il faut que ce soit tôt, après les contributeurs.
+- *Queue* : ce qui **borne** les intentions de la machine, après ses chaînes et avant le `switch` : la traduction des failsafe en `HALT` / `IDLE` (aujourd'hui copiée dans chaque runlevel), le refus de démarrer quand une entrée est tenue (`safe_init`), le `HALT` d'une carte fille.
+- Ce qui n'est pas commun à tous les environnements (machine, télécommande…) vit dans `core/` ; ce qui est propre à la machine, sans environnement, dans `machines/system/` (comme `sys_manager`, qui appelle les sources). Idéalement ces étages s'écrivent en `.cbchain` ; il manque un `in:` facultatif (le failsafe n'a pas de graine, `cb_reset_fn` met la valeur à zéro), un dossier d'origine pour le système, et le mot d'étage (tête, queue). Le `requires` par étape est déjà fait (règle 1 bis des règles des chaînes, §5.2).
+
+**2. `HALT` est un état terminal.** Comme l'arrêt d'un PC : plus rien de la machine ne tourne. On n'en sort que par un **reset matériel** (un interrupteur, ou un module autonome) : aucune sortie logicielle, ni par la clé, ni par une chaîne. Pas de sommeil du CPU, trop lourd à tenir avec plusieurs cartes ; en revanche :
+- une **boucle minimale** : les sorties à l'état sûr à chaque tour (arrêter, endormir, désactiver les drivers), le watchdog, le journal, et le **lien gardé vivant** pour que les autres cartes reçoivent `HALT` ;
+- un **crochet par machine** pour aller plus bas : une machine qui peut couper sa puissance (un relais) le fait là, les autres s'arrêtent au niveau de base ; le comportement du cœur est le même pour tous ;
+- `RunLevel::RESET` (5, jamais écrit, `main.cpp` cas `RESET`) est **retiré** de l'énumération : il contredit « seul un reset matériel en sort » ;
+- le `default` du `switch` applique déjà la réaction de `HALT` pour une valeur inconnue (`main.cpp:245`, ligne 6 de `test_runlevel`) : fait ;
+- une carte fille qui se met en `HALT` lève `FAILSAFE_HARD`, déjà `both_or` : la mère l'agrège et tout le nœud s'arrête, sans mécanisme de plus.
+
+**3. Le verrou est une propriété du canal, appliquée à l'écriture** (idée du propriétaire, le « cliquet anti-retour »).
+- Toute écriture sur un canal analogique passe par `combus_link_set_raw_analog` (`combus_access.cpp:108`) : les chaînes (`cbWrite`), `main.cpp`, la réception du lien. Il y a déjà un chemin de refus (`layerOk`, `noteDenied`) : le verrou y refuse toute écriture qui sort un canal de sa valeur verrouillée.
+- Déclaré dans le `.cb` du canal (propriété `lockAt: 6` pour `RUNLEVEL`) ; le builder génère une petite table des canaux verrouillés (une entrée aujourd'hui). Verrou par **égalité**, pas « au-delà d'un seuil » : une valeur corrompue très haute ne se verrouille pas par accident.
+- Le problème du verrou placé après les chaînes (il ne voit pas un `HALT` qu'une chaîne a écrasé dans la même boucle, §4) disparaît : le refus se fait **au moment de l'écriture**, pas par observation. Plus d'état privé à part, plus de ligne à copier dans une chaîne de machine, `halt_hold` devient inutile.
+- Qui écrit `HALT` ne change rien (failsafe dur, `default`, carte fille) : il l'écrit, le verrou tient. Un accesseur `system_halt(raison)` n'est que du confort (journaliser). Le démarrage écrit `DEF_RUNLEVEL` par la même porte (`init.cpp:64`) : le verrou démarre ouvert.
+
+**À vérifier avant de coder.** Si quelque chose réactive les drivers pendant `HALT` après la séquence d'arrêt (qui ne se fait qu'une fois, `isNewRunLevel`) ; où part exactement la transmission en fin de boucle (le lien doit continuer en `HALT`) ; les tests écrivent les emplacements du bus directement (`setA`) et contournent le verrou : un test du verrou doit passer par la porte.
+
+**Ordre de travail proposé.**
+1. Le verrou de canal : propriété `lockAt` (parseur, canon), table générée, refus dans la porte d'écriture ; tests, mutants.
+2. Retirer `halt_hold` de la chaîne de la Volvo et `RESET` de l'énumération ; `test_runlevel` repasse sur le verrou.
+3. La boucle minimale de `HALT` et le crochet par machine.
+4. L'étage système en chaîne : `in:` facultatif, dossier d'origine, tête et queue ; puis les chaînes du failsafe en `.cbchain` avec leurs `requires` par étape.
+
 ## 3. Premier pas fait (recadrage du 2026-10-25)
 
 | Flag | Chaîne | Code | Channels produits |
@@ -228,7 +260,7 @@ Les deux flags sont posés sur la carte mère de la Volvo et du nœud d'essai. L
 - Liste des thèmes qui ont des chaînes, et nom de leurs flags ; place de la chaîne du runlevel, aujourd'hui dans les chaînes d'entrée (piste : l'étage système, §2.10).
 - **Retrait de `layerOk()`** (identité des écritures, `combus_access.cpp`), décidé au link rework (2026-12-05) : gardée pour le merge, elle ne refuse rien dans une configuration valide (le code de la carte écrit en `BOARD`, les liens n'écrivent que leur vue ou leur table). Deux préalables à son retrait : un contrôle du builder (une table de lien qui n'est pas une source ne vise jamais un `BOARD`) ; et la portée du lien à la place de l'identité pour savoir si un lien va vers un autre nœud, **réglé** par le chantier ComBus directions (2026-12-06) : l'indicateur `interNode` de `combus_frame.cpp` est retiré avec le chemin sans table entre nœuds.
 - **Restes du chemin sans table entre nœuds** (ComBus directions, 2026-12-06) : depuis que tout lien entre nœuds a sa table, ces morceaux ne servent plus : la taille de trame de la vue `BASE` (`combus_tx.cpp`, `case ChanLayer::BASE`), le comptage `INTER_NODE` de `wireCounts()` (`combus_link_setup.cpp`), l'attente du MD5 `BASE` dans `combus_link_start()`, la génération de `combus_base_md5.h` et des constantes `kCombusBaseStable*`. À retirer avec les protocoles, preuve à part.
-- **Le verrou `HALT` dans l'étage système** (§2.10) : un processeur avec un état `{ latched }`, mais il doit voir `HALT` avant qu'on puisse l'écraser. Le `HALT` écrit par le `default` de `main.cpp` arrive dans `RUNLEVEL` au cycle suivant ; placé après les chaînes de la machine, le verrou arrive trop tard (sur un front de `KEY_ACTIVE`, `runlevel` a déjà écrit `STARTING` par-dessus). Deux pistes : le processeur a deux points d'appel (il observe en tête de boucle, il impose après les chaînes) ; ou l'automate de `main.cpp` garde le verrou avec son `lastRunLevel`, vérifié avant le `switch` (sinon `STARTING` réveille les moteurs un cycle).
+- **Le verrou `HALT` dans l'étage système** (§2.10) — **réglé par le verrou de canal, §2.11** ; texte d'origine : un processeur avec un état `{ latched }`, mais il doit voir `HALT` avant qu'on puisse l'écraser. Le `HALT` écrit par le `default` de `main.cpp` arrive dans `RUNLEVEL` au cycle suivant ; placé après les chaînes de la machine, le verrou arrive trop tard (sur un front de `KEY_ACTIVE`, `runlevel` a déjà écrit `STARTING` par-dessus). Deux pistes : le processeur a deux points d'appel (il observe en tête de boucle, il impose après les chaînes) ; ou l'automate de `main.cpp` garde le verrou avec son `lastRunLevel`, vérifié avant le `switch` (sinon `STARTING` réveille les moteurs un cycle).
 - Fichier mort à nettoyer : `volvo_A60H_bruder/combus/processors/runlevel/runlevel_procs.h` n'est inclus nulle part (remplacé par `input/runlevel_config.h`).
 - Les autres boutons bruts de `inputs/input.cb` (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) : commandes qu'une télécommande pourra envoyer, donc `BASE downlink` comme `KEY_BTN` ? Les sticks bruts restent `SYSTEM` (périphérique local, avant conditionnement). **Tranché le 2026-11-24** ([sources de commandes](../src/core/system/input/README.md)) : tous les boutons et sticks, `KEY_BTN`, `DIRECT_DRIVE_BTN` et `CRUISE_TOGGLE_BTN` compris, deviennent les entrées `BOARD` du type, sous `requires: [HAS_REMOTE]`, sur la carte d'acquisition.
 
