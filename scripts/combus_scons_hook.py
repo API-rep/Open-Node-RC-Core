@@ -567,7 +567,7 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
     sheet = load_headers(headers)
     kinds = {d.id: d.type for d in definitions}
     chains = load_chains(chain_paths)
-    layers = resolve_layers(chains, Path(src_root), flags, sheet.blocks)
+    layers = resolve_layers(chains, Path(src_root), flags, sheet.blocks, definitions)
 
     # One header per section that runs on the board; a section replaced by a closer one gives its place to it.
     units = [(u.chain, u.stage, u.in_name) for stage_units in layers.values() for u in stage_units]

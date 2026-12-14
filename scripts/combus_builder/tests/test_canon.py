@@ -150,7 +150,7 @@ def test_extract_sections_extension_agnostic(tmp_path):
     p_cbchain = tmp_path / "b.cbchain"
     parsed = [
         _parsed(p_cb, {"channels": [_ch("FOO")]}, type_label="channel_def"),
-        _parsed(p_cbchain, {"channels": [_ch("BAR")]}, type_label="chain_def"),
+        _parsed(p_cbchain, {"channels": [_ch("BAR", scope="BOARD")]}, type_label="chain_def"),   # a chain declares BOARD only
     ]
     sections = extract_channels_sections(parsed)
     assert len(sections) == 2
@@ -1506,16 +1506,17 @@ def test_active_vs_canonical(tmp_path):
 # Structural test: the canon does NOT depend on extension for routing
 # =============================================================================
 
-def test_a5_does_not_branch_on_extension():
+def test_a5_the_selection_is_by_key_and_only_the_chain_has_a_rule_of_its_own():
+    """Every document with a `channels:` is extracted, whatever its extension; only a `chain_def` is
+    checked more (BOARD only, the `requires` of its chain): that is the one place the label is read."""
     from scripts.combus_builder.canon import channels as channels_mod
     src = inspect.getsource(channels_mod.extract_channels_sections)
-    assert "_type_label" in src
     for line in src.splitlines():
         stripped = line.strip()
-        if stripped.startswith("#"):
+        if stripped.startswith("#") or "type_label" not in stripped:
             continue
-        assert "type_label" not in stripped or "_type_label" in stripped, (
-            f"extract_channels_sections must not branch on type_label: {line!r}"
+        assert "type_label, raw" in stripped or '"chain_def"' in stripped, (
+            f"extract_channels_sections reads type_label only to give a chain its own rule: {line!r}"
         )
 
 

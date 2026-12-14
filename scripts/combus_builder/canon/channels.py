@@ -816,7 +816,7 @@ def extract_channels_sections(
     `chains:`), which are not handled here.
     """
     out: list[tuple[Path, list[Any]]] = []
-    for path, _type_label, raw in parsed:
+    for path, type_label, raw in parsed:
         if not isinstance(raw, dict):
             continue
         if "channels" not in raw:
@@ -836,7 +836,44 @@ def extract_channels_sections(
                 path, None,
                 f"`channels:` must be a list, got {type(section).__name__}",
             )
+        if type_label == "chain_def":
+            section = _chain_channels(path, raw, section)
         out.append((path, section))
+    return out
+
+
+def _chain_channels(path: Path, chain_doc: dict, section: list[Any]) -> list[Any]:
+    """The channels a `.cbchain` declares: BOARD only, under the `requires` of the chain.
+
+    A chain creates only what is private to its board.  The BASE channels come from the catalogue
+    (picked by the machine type), the SYSTEM channels from a `.cb` of a module: a chain refers to
+    them, it does not declare them.  A channel of a chain has no `requires` of its own: it exists
+    exactly when its chain does, so the flags of the chain are its flags.
+    """
+    chain_requires = chain_doc.get("requires") or []
+    out: list[Any] = []
+    for raw in section:
+        if not isinstance(raw, dict):
+            out.append(raw)                    # validate_channel() reports it
+            continue
+        cid = raw.get("id")
+        scope = raw.get("scope")
+        if scope != "BOARD":
+            raise ChannelValidationError(
+                path, cid if isinstance(cid, str) else None,
+                f"a chain declares BOARD channels only, got scope={scope!r}: a BASE channel comes from the "
+                f"catalogue and a SYSTEM channel from a module `.cb`; a chain refers to them",
+            )
+        if raw.get("requires"):
+            raise ChannelValidationError(
+                path, cid if isinstance(cid, str) else None,
+                "a channel of a chain has no `requires` of its own: it exists with its chain, "
+                "under the `requires` of the chain",
+            )
+        merged = dict(raw)
+        if chain_requires:
+            merged["requires"] = list(chain_requires)
+        out.append(merged)
     return out
 
 
