@@ -27,14 +27,6 @@ void setup() {
 }
 
 
-// =============================================================================
-// PERSISTENT SIMULATION STATE
-// =============================================================================
-
-/// IDLE → SLEEPING after 15 min in IDLE state (key off).
-static constexpr uint32_t kSleepTimeoutMs     = 15u * 60u * 1000u;
-
-
 /**
  * @brief Main Loop
  */
@@ -59,10 +51,9 @@ void loop() {
 // 3. RUNLEVEL STATE MACHINE
 // =============================================================================
 
-	// --- 1. RunLevel tracking and timing tokens ---
+	// --- 1. RunLevel tracking ---
   // lastRunLevel reads the analog channel RUNLEVEL.
   static RunLevel lastRunLevel = RunLevel::NOT_YET_SET;
-  static uint32_t stateTM      = 0;
 
 	// --- 2. RunLevel change detection ---
   RunLevel curRunLevel = (RunLevel)comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
@@ -86,18 +77,9 @@ void loop() {
       if (isNewRunLevel) {
           // --- 1. Run once at startup ---
         sys_log_info("[SYSTEM][STATE] runlevel=IDLE msg=system_locked_press_TRIANGLE_to_start\n");
-        stateTM = millis();
         stopAllDcDrivers(machine);
         wakeupAllDcDrivers(machine);
         disableAllDcDrivers(machine);
-      }
-
-        // --- 2. Sleep timeout: prolonged idle (key inactive) → SLEEPING ---
-      const bool keyActive = comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value;
-      if (!keyActive && (millis() - stateTM >= kSleepTimeoutMs)) {
-          sys_log_info("[SYSTEM][EVENT] reason=sleep_timeout action=enter_SLEEPING\n");
-          // Write the run level to the analog channel RUNLEVEL.
-          combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)RunLevel::SLEEPING);
       }
       break;
     }
@@ -107,7 +89,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=STARTING\n");
-        stateTM = millis();
         stopAllDcDrivers(machine);
         wakeupAllDcDrivers(machine);
         enableAllDcDrivers(machine);
@@ -124,7 +105,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=RUNNING\n");
-        stateTM = millis();
         stopAllDcDrivers(machine);
 #ifdef PATCH_MOTORS_FORCE_SLEEP
         sys_log_warn("[PATCH] PATCH_MOTORS_FORCE_SLEEP active — all DC drivers forced to sleep\n");
@@ -158,7 +138,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=TURNING_OFF\n");
-        stateTM = millis();
         stopAllDcDrivers(machine);
         wakeupAllDcDrivers(machine);
         disableAllDcDrivers(machine);
@@ -174,7 +153,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=SLEEPING\n");
-        stateTM = millis();
         stopAllDcDrivers(machine);
         sleepAllDcDrivers(machine);
         disableAllDcDrivers(machine);
@@ -206,7 +184,6 @@ void loop() {
       // The case only keeps it out of `default` (which would HALT).
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=RESET\n");
-        stateTM = millis();
       }
       break;
     }

@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_runlevel.cpp
- * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold and timeout.
+ * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold, timeout and release.
  *
  * @details The two setters share applyLever(); they differ only in when they call
  *   it.  The behaviour of each is in cb_runlevel.h.
@@ -111,7 +111,9 @@ void cb_runlevel_timeout_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
 		// Check the window: the run level (`from`, or any), what there is left to do, and the lever
 	const bool inLevel = !cfg->from.has_value() || value == static_cast<uint16_t>(cfg->from.value());
 
-	if (!inLevel || value == static_cast<uint16_t>(cfg->to) || proc->inValue == 0) {
+	const bool lever = !proc->inCh.has_value() || proc->inValue != 0;
+
+	if (!inLevel || value == static_cast<uint16_t>(cfg->to) || !lever) {
 		state->counting = false;
 		return;
 	}
@@ -126,6 +128,17 @@ void cb_runlevel_timeout_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
 	if ((now - state->startMs) >= cfg->timeoutMs) {
 		value           = static_cast<uint16_t>(cfg->to);
 		state->counting = false;
+	}
+}
+
+	/// While the run level is one of `cfg->levels`, the lever of the chain goes back to 0.
+void cb_runlevel_release_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
+	const auto*    cfg   = static_cast<const CbRunlevelReleaseCfg*>(proc->cfg);
+	const uint32_t level = static_cast<uint32_t>(proc->inValue);
+
+		// Check that the run level is in the set
+	if (level < 16u && ((cfg->levels >> level) & 1u) != 0u) {
+		value = 0;
 	}
 }
 

@@ -7,15 +7,20 @@
  *     CbBtnCfg, CbBtnState, CbBtnTrigger, CbProc, cb_btn_push_fn,
  *     DigitalComBusID, comBus.
  *
- *   Chain function: KEY_BTN → [key_on, key_off] → KEY_ACTIVE.
+ *   Chain function: KEY_BTN → [key_on, key_off, key_release] → KEY_ACTIVE.
  *   In:  KEY_BTN (physical key switch).
- *   Out: KEY_ACTIVE (flag — 0 = engine off, 1 = engine on).
+ *   Out: KEY_ACTIVE (the lever: a request to run, 1 = run).  The key is the one subsystem that
+ *        asks; the runlevel chain (runlevel_config.h) only reads the lever.
  *
  *   1  key_on:    immediate ON_PRESS (holdMs=0) → KEY_ACTIVE = 1 on rising edge.
  *   2  key_off:   long ON_PRESS (holdMs=3000) → KEY_ACTIVE = 0 while held >= 3 s.
+ *   3  key_release: inCh = RUNLEVEL.  RELEASE (cb_runlevel_release_fn).
+ *                 While the machine is IDLE, SLEEPING or HALT, the request is consumed:
+ *                 KEY_ACTIVE = 0.  A new press then makes a new edge, after a delay, a soft fault
+ *                 or a refused start.  key_on and key_off claim the chain when they fire, so the
+ *                 press that starts the machine is not consumed in its own cycle.
  *
- *   The RunLevel FSM (KEY_ACTIVE → RUNLEVEL) is now handled by the dedicated
- *   runlevelProcs[] chain (see runlevel_config.h), NOT by this chain.
+ *   See doc/WIP - RunLevel manager.md, section 6.
  *******************************************************************************
  */
 #pragma once
@@ -31,6 +36,13 @@ static constexpr CbBtnCfg kKeyOnCfg {
     .bound   = 1u,
     .holdMs  = 0u,                    ///< Fires on press-down.
     .trigger = CbBtnTrigger::ON_PRESS,
+};
+
+  ///  key_release — the request is consumed while the machine is IDLE, SLEEPING or HALT.
+static constexpr CbRunlevelReleaseCfg kKeyReleaseCfg {
+    .levels = static_cast<uint16_t>((1u << static_cast<uint8_t>(RunLevel::IDLE))
+                                  | (1u << static_cast<uint8_t>(RunLevel::SLEEPING))
+                                  | (1u << static_cast<uint8_t>(RunLevel::HALT))),
 };
 
   ///  key_off — long ON_PRESS (holdMs=3000): fires WHILE held >= 3 s → KEY_ACTIVE = 0.
@@ -59,6 +71,7 @@ static CbBtnState gKeyOffState {};
  * @details Steps:
  *   1  key_on   : press-down → KEY_ACTIVE = 1.  Once per press (repeat-guarded).
  *   2  key_off  : hold >= 3 s WHILE pressed → KEY_ACTIVE = 0.  Fires before release.
+ *   3  key_release : the machine is IDLE, SLEEPING or HALT → KEY_ACTIVE = 0 (the request is consumed).
  */
 static CbProc kKeyRunlevelProcs[] = {
       // 1. key_on — press-down → KEY_ACTIVE = 1.  Once per press (repeat-guarded).
@@ -74,6 +87,13 @@ static CbProc kKeyRunlevelProcs[] = {
       .fn    = cb_btn_push_fn,
       .cfg   = &kKeyOffCfg,
       .state = &gKeyOffState,
+    },
+      // 3. key_release — the machine is IDLE, SLEEPING or HALT → KEY_ACTIVE = 0.  Skipped in the cycle of a press.
+    { .name  = "key_release",
+      .inCh  = AnalogComBusID::RUNLEVEL,
+      .fn    = cb_runlevel_release_fn,
+      .cfg   = &kKeyReleaseCfg,
+      .state = nullptr,
     },
 };
 

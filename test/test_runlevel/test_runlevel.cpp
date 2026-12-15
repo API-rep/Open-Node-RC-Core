@@ -2,12 +2,14 @@
  * @file test_runlevel.cpp
  * @brief Runlevel chain of the Volvo: HALT held until a reboot.
  *
- * @details The real chain (kRunlevelProcs, runlevel_config.h) runs through the
- *   real runner (proc_chain_step), one call = one cycle.  The levers
- *   (FAILSAFE_HARD, FAILSAFE_SOFT, KEY_ACTIVE) and RUNLEVEL are written
- *   directly on the bus, as their sources would.
+ * @details The real chains run through the real runner (proc_chain_step), one call = one
+ *   cycle: the key chain (kKeyRunlevelProcs, key_runlevel_config.h) turns the button into the
+ *   lever KEY_ACTIVE and consumes it when the machine stops, then the runlevel chain
+ *   (kRunlevelProcs, runlevel_config.h) reads the lever.  The levers (FAILSAFE_HARD,
+ *   FAILSAFE_SOFT, KEY_BTN, INPUTS_SAFE_INIT) are written directly on the bus, as their sources
+ *   would; the state machine of main.cpp is played by hand (STARTING → RUNNING).
  *
- *   Rows of the table validated by the owner:
+ *   Rows of the table validated by the owner, seen from the pilot (the button):
  *     1  RUNNING, hard fault → HALT;
  *     2  HALT, hard fault cleared → stays HALT;
  *     3  HALT, fault cleared, key pressed → stays HALT (was STARTING);
@@ -15,7 +17,7 @@
  *     5  reboot (RUNLEVEL back to its init value IDLE) → IDLE, the key starts again;
  *     7  IDLE, key pressed → STARTING;
  *     8  RUNNING, soft fault rising edge → IDLE;
- *     9  IDLE after a soft fault, KEY_ACTIVE still 1, short press of KEY_BTN → STARTING;
+ *     9  IDLE after a soft fault, the key consumed, short press of KEY_BTN → STARTING;
  *    10  RUNNING, short press of KEY_BTN → stays RUNNING;
  *    11  HALT, short press of KEY_BTN → stays HALT;
  *    12  soft fault still raised: neither a short press nor the key restarts.
@@ -26,6 +28,10 @@
  *    16  the key and the inputs at rest in the same cycle → STARTING;
  *    17  only STARTING is refused: RUNNING stays, the key off still turns off, HALT and the
  *        soft fault are unchanged.
+ *   Rows of the key as a subsystem (doc/WIP - RunLevel manager.md, section 6):
+ *    18  the request is consumed when the machine is IDLE, SLEEPING or HALT, and consuming it
+ *        stops nothing;
+ *    19  IDLE for the time of its config → SLEEPING; a press wakes it; a press never sleeps it.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
  *   Then the runner: a centred channel comes back unchanged, a value beyond the bus is held.
@@ -43,12 +49,14 @@
 #include <core/system/combus/processors/proc_chain.h>
 #include <core/system/combus/processors/base/cb_io.h>
 #include <core/system/combus/processors/base/cb_runlevel.h>
+#include <core/system/combus/processors/input/cb_btn.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 #include <machines/system/runlevel_manager.h>   // runlevel_after_halt()
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
+#include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/key_runlevel_config.h>
 #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
 
 
@@ -66,6 +74,15 @@ static CbChain s_chain = {
 };
 
 
+static CbChain s_keyChain = {
+    .name      = "key_runlevel",
+    .inCh      = DigitalComBusID::KEY_ACTIVE,
+    .outCh     = DigitalComBusID::KEY_ACTIVE,
+    .procs     = kKeyRunlevelProcs,
+    .procCount = static_cast<uint8_t>(std::size(kKeyRunlevelProcs)),
+};
+
+
 static void setRunLevel(RunLevel rl) { comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value = static_cast<uint16_t>(rl); }
 static RunLevel runLevel(void)       { return static_cast<RunLevel>(comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value); }
 static void setHard(bool v)          { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_HARD)].value = v; }
@@ -74,8 +91,11 @@ static void setKey(bool v)           { comBus.digitalBus[static_cast<uint8_t>(Di
 static void setKeyBtn(bool v)        { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value = v; }
 static void setInputsSafe(bool v)    { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INPUTS_SAFE_INIT)].value = v; }
 
-  /** One cycle of the runlevel chain. */
+  /** One cycle of the runlevel chain alone: the lever KEY_ACTIVE is written by the test. */
 static void cycle(void) { proc_chain_step(s_chain, comBus); }
+
+  /** One cycle of the key chain, then of the runlevel chain: the order of kInputChains. */
+static void cycleAll(void) { proc_chain_step(s_keyChain, comBus); proc_chain_step(s_chain, comBus); }
 
   // The clock of the tests: the timers of the chain read it.
 static uint32_t s_nowMs = 1000u;
@@ -89,8 +109,11 @@ void setUp(void) {
     setKey(false);
     setKeyBtn(false);
     setInputsSafe(true);   // the source manager found the inputs at rest
-    gRunlevelOnceState   = {};
-    gResumeOnceState     = {};
+    gStartOnceState      = {};
+    gStopOnceState       = {};
+    gSleepTimeoutState   = {};
+    gKeyOnState          = {};
+    gKeyOffState         = {};
 #if defined(HAS_REMOTE)
     gIdleTimeoutState    = {};
 #endif
@@ -102,14 +125,40 @@ void setUp(void) {
 void tearDown(void) { cb_time_set_source(nullptr); }
 
 
-  /** From IDLE, the key brings the machine to RUNNING (as main.cpp would after STARTING). */
+  /** A short press of the key: pressed one cycle, released the next. */
+static void pressKeyBtn(void) {
+    setKeyBtn(true);
+    cycleAll();
+    setKeyBtn(false);
+    cycleAll();
+}
+
+  /** The key held for 3 s: the key off.  key_on claims the chain in the cycle of the press, so the window of
+   *  key_off starts with the next cycle. */
+static void holdKeyOff(void) {
+    setKeyBtn(true);
+    cycleAll();
+    cycleAll();
+    s_nowMs += 3000u;
+    cycleAll();
+    setKeyBtn(false);
+    cycleAll();
+}
+
+static int rl(void) { return static_cast<int>(runLevel()); }
+static bool keyActive(void) { return comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value; }
+
+
+  /** From IDLE, a press brings the machine to RUNNING (as main.cpp would after STARTING). */
 static void startRunning(void) {
-    setKey(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+    setKeyBtn(true);
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+    setKeyBtn(false);
     setRunLevel(RunLevel::RUNNING);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
+    TEST_ASSERT_TRUE_MESSAGE(keyActive(), "the request was consumed while the machine runs");
 }
 
 
@@ -120,104 +169,94 @@ static void startRunning(void) {
 void test_row1_hard_fault_gives_halt(void) {
     startRunning();
     setHard(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
 void test_row2_halt_stays_when_hard_fault_clears(void) {
     startRunning();
     setHard(true);
-    cycle();
+    cycleAll();
     setHard(false);
-    for (int i = 0; i < 5; i++) cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    for (int i = 0; i < 5; i++) cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
 void test_row3_key_does_not_leave_halt(void) {
     startRunning();
     setHard(true);
-    cycle();
+    cycleAll();
     setHard(false);
-    cycle();
-    setKey(false);   // key off ...
-    cycle();
-    setKey(true);    // ... and on again
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    cycleAll();
+    holdKeyOff();                                                 // key off ...
+    pressKeyBtn();                                                // ... and on again
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
 void test_row4_soft_fault_does_not_turn_halt_into_idle(void) {
     startRunning();
     setHard(true);
-    cycle();
+    cycleAll();
     setSoft(true);   // soft fault raised while the hard one holds
-    cycle();
+    cycleAll();
     setHard(false);  // hard fault clears, the soft one stays
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
 void test_row5_reboot_leaves_halt(void) {
     startRunning();
     setHard(true);
-    cycle();
+    cycleAll();
     setHard(false);
-    cycle();
+    cycleAll();
 
     setUp();         // reboot: init.cpp writes RUNLEVEL = IDLE, the chain states restart at zero
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
-    setKey(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
 
 void test_row7_key_starts_from_idle(void) {
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
-    setKey(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    setKeyBtn(true);
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());      // the press is seen in its own cycle
 }
 
 
 void test_row8_soft_fault_edge_gives_idle(void) {
     startRunning();
     setSoft(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
 }
 
 
-  /** A short press of the key: pressed one cycle, released the next. */
-static void pressKeyBtn(void) {
-    setKeyBtn(true);
-    cycle();
-    setKeyBtn(false);
-}
-
-
-void test_row9_short_press_resumes_after_soft_fault(void) {
+void test_row9_short_press_restarts_after_soft_fault(void) {
     startRunning();
     setSoft(true);
-    cycle();
-    setSoft(false);   // the source is back; KEY_ACTIVE is still 1
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    cycleAll();
+    setSoft(false);   // the source is back
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the request survived the stop");
     pressKeyBtn();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
 
 void test_row10_short_press_while_running_changes_nothing(void) {
     startRunning();
     pressKeyBtn();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
 }
 
 
@@ -225,36 +264,31 @@ void test_row10_short_press_while_running_changes_nothing(void) {
 void test_row12_no_restart_while_the_soft_fault_holds(void) {
     startRunning();
     setSoft(true);
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
 
-    cycle();                                                      // the fault holds
+    cycleAll();                                                   // the fault holds
     pressKeyBtn();
-    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "a short press restarted during the soft fault");
-    cycle();
-
-    setKey(false);                                                // key off ...
-    cycle();
-    setKey(true);                                                 // ... and on again
-    cycle();
-    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "the key restarted during the soft fault");
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a short press restarted during the soft fault");
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "the key restarted during the soft fault");
 
     setSoft(false);                                               // the fault clears: no restart by itself ...
-    cycle();
-    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()), "the key turned during the fault restarted at its end");
+    cycleAll();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "the key turned during the fault restarted at its end");
     pressKeyBtn();                                                // ... a press restarts
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), static_cast<int>(runLevel()));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
 
 void test_row11_short_press_does_not_leave_halt(void) {
     startRunning();
     setHard(true);
-    cycle();
+    cycleAll();
     setHard(false);
-    cycle();
+    cycleAll();
     pressKeyBtn();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
@@ -262,40 +296,37 @@ void test_row11_short_press_does_not_leave_halt(void) {
 // START REFUSED WHILE AN INPUT IS HELD (INPUTS_SAFE_INIT, review 08)
 // =============================================================================
 
-static int rl(void) { return static_cast<int>(runLevel()); }
-
-
 void test_row13_the_key_does_not_start_with_an_input_held(void) {
-    cycle();
+    cycleAll();
     setInputsSafe(false);                                         // a stick held
-    setKey(true);                                                 // the key turned
-    cycle();
+    pressKeyBtn();                                                // the key turned
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "the key started with an input held");
 
-    setInputsSafe(true);                                          // the stick released, the key still on
-    for (int i = 0; i < 5; i++) cycle();
+    setInputsSafe(true);                                          // the stick released
+    for (int i = 0; i < 5; i++) cycleAll();
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a refused start came back by itself");
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the refused request stayed pending");
 
     pressKeyBtn();                                                // pressed again: it starts
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
 
-void test_row14_the_resume_does_not_start_with_an_input_held(void) {
+void test_row14_the_restart_does_not_start_with_an_input_held(void) {
     startRunning();
     setSoft(true);
-    cycle();
+    cycleAll();
     setSoft(false);
-    cycle();
+    cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
 
     setInputsSafe(false);
     pressKeyBtn();
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a short press started with an input held");
-    cycle();
+    cycleAll();
 
     setInputsSafe(true);
-    cycle();
+    cycleAll();
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a refused start came back by itself");
     pressKeyBtn();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
@@ -307,20 +338,19 @@ void test_row15_never_written_the_key_does_not_start(void) {
     TEST_ASSERT_FALSE_MESSAGE(comBus.digitalBus[static_cast<uint8_t>(id)].safe, "the safe value of INPUTS_SAFE_INIT lets a start through");
 
     setInputsSafe(comBus.digitalBus[static_cast<uint8_t>(id)].safe);
-    cycle();
-    setKey(true);
-    cycle();
+    cycleAll();
+    pressKeyBtn();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
 }
 
 
 void test_row16_key_and_rest_in_the_same_cycle_start(void) {
-    cycle();
+    cycleAll();
     setInputsSafe(false);
-    cycle();
+    cycleAll();
     setInputsSafe(true);                                          // released ...
-    setKey(true);                                                 // ... and the key, in the same cycle
-    cycle();
+    setKeyBtn(true);                                              // ... and the key, in the same cycle
+    cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
@@ -328,26 +358,77 @@ void test_row16_key_and_rest_in_the_same_cycle_start(void) {
 void test_row17_only_the_start_is_refused(void) {
     startRunning();
     setInputsSafe(false);
-    for (int i = 0; i < 5; i++) cycle();
+    for (int i = 0; i < 5; i++) cycleAll();
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::RUNNING), rl(), "an input held stopped a running machine");
 
-    setKey(false);                                                // key off while steering
-    cycle();
+    holdKeyOff();                                                 // key off while steering
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::TURNING_OFF), rl(), "the key off was refused");
 
     setUp();                                                      // HALT
     startRunning();
     setHard(true);
     setInputsSafe(false);
-    cycle();
+    cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 
     setUp();                                                      // soft fault
     startRunning();
     setInputsSafe(false);
     setSoft(true);
-    cycle();
+    cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+}
+
+
+// =============================================================================
+// THE KEY AS A SUBSYSTEM  (the request is consumed when the machine stops; the sleep timeout)
+// =============================================================================
+
+void test_row18_the_request_is_consumed_when_the_machine_stops_and_stops_nothing(void) {
+    startRunning();
+    setRunLevel(RunLevel::IDLE);                                  // the idle timeout, or anything else, stops the machine
+    cycleAll();
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the request survived IDLE");
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "consuming the request started a shutdown");
+
+    setRunLevel(RunLevel::SLEEPING);                              // and SLEEPING, and HALT
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SLEEPING), rl());
+    TEST_ASSERT_FALSE(keyActive());
+}
+
+
+void test_row18_a_running_machine_keeps_its_request(void) {
+    startRunning();
+    for (int i = 0; i < 10; i++) cycleAll();
+    TEST_ASSERT_TRUE(keyActive());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
+}
+
+
+void test_row19_idle_for_fifteen_minutes_goes_to_sleep_and_a_press_wakes_it(void) {
+    cycleAll();                                                   // IDLE: the window opens
+    s_nowMs += 15u * 60u * 1000u - 1u;
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+
+    s_nowMs += 1u;
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SLEEPING), rl());
+
+    pressKeyBtn();                                                // the key: STARTING, from SLEEPING too
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+}
+
+
+void test_row19_a_machine_that_runs_never_sleeps(void) {
+    startRunning();
+    setInputsSafe(false);                                         // an input held: no idle timeout either
+    for (int i = 0; i < 40; i++) {
+        s_nowMs += 60u * 1000u;
+        cycleAll();
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
 }
 
 
@@ -661,15 +742,19 @@ void setup() {
     RUN_TEST(test_row5_reboot_leaves_halt);
     RUN_TEST(test_row7_key_starts_from_idle);
     RUN_TEST(test_row8_soft_fault_edge_gives_idle);
-    RUN_TEST(test_row9_short_press_resumes_after_soft_fault);
+    RUN_TEST(test_row9_short_press_restarts_after_soft_fault);
     RUN_TEST(test_row10_short_press_while_running_changes_nothing);
     RUN_TEST(test_row11_short_press_does_not_leave_halt);
     RUN_TEST(test_row12_no_restart_while_the_soft_fault_holds);
     RUN_TEST(test_row13_the_key_does_not_start_with_an_input_held);
-    RUN_TEST(test_row14_the_resume_does_not_start_with_an_input_held);
+    RUN_TEST(test_row14_the_restart_does_not_start_with_an_input_held);
     RUN_TEST(test_row15_never_written_the_key_does_not_start);
     RUN_TEST(test_row16_key_and_rest_in_the_same_cycle_start);
     RUN_TEST(test_row17_only_the_start_is_refused);
+    RUN_TEST(test_row18_the_request_is_consumed_when_the_machine_stops_and_stops_nothing);
+    RUN_TEST(test_row18_a_running_machine_keeps_its_request);
+    RUN_TEST(test_row19_idle_for_fifteen_minutes_goes_to_sleep_and_a_press_wakes_it);
+    RUN_TEST(test_row19_a_machine_that_runs_never_sleeps);
     RUN_TEST(test_runner_gives_a_centred_channel_back_as_it_was);
     RUN_TEST(test_runner_holds_a_value_beyond_the_bus_at_its_end);
     RUN_TEST(test_a_step_reads_the_previous_loop_from_the_snapshot);

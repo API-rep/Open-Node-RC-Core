@@ -6,9 +6,9 @@
  *   Compiled only in machine-node builds (IS_MAINBOARD guard).
  *
  *   INPUT pipelines left in C++ (the others are `.cbchain` files of the machine type):
- *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> out(KEY_ACTIVE)
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> runlevel -> resume -> safe_init -> failsafe_soft
- *                          -> out(RUNLEVEL)
+ *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> key_release -> out(KEY_ACTIVE)
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> start -> stop -> safe_init -> idle_timeout
+ *                          -> sleep_timeout -> failsafe_soft -> out(RUNLEVEL)
  *   Both belong to the future key and run level module.
  *
  *   Read-modify-write pattern: each proc reads current value, modifies it,
@@ -33,8 +33,8 @@
 
 // Chain configs — included in any order (no cross-dependencies between input chains).
 // All types and function pointers are resolved by the common includes above.
-#include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off
-#include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + failsafe_soft + runlevel
+#include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off + key_release
+#include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + start + stop + timeouts + failsafe_soft
 
 
 // =============================================================================
