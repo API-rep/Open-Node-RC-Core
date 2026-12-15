@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_runlevel.h
- * @brief CbProc — RunLevel setters (continuous + edge-triggered variants) and hold.
+ * @brief CbProc — RunLevel setters (continuous + edge-triggered variants), hold and timeout.
  *
  * @details Two setter functions are provided, both sharing the same
  *   `CbRunlevelCfg` (high/low/claim) but differing in WHEN they write:
@@ -16,6 +16,10 @@
  *       Requires a `CbRunlevelOnceState` per instance.  Use when the lever
  *       drives a one-shot transition (e.g. KEY_ACTIVE 0→1 → STARTING, then
  *       leave RUNLEVEL alone so the FSM in main.cpp can progress to RUNNING).
+ *
+ *   A fourth function, cb_runlevel_timeout_fn, is a timer on the run level: while its lever
+ *   stays true (and the run level is `from`, when one is given), it writes `to` once `timeoutMs` has passed.  It is the
+ *   idle timeout of a machine (RUNNING to IDLE while the inputs of the operator are at rest).
  *
  *   A third function, cb_runlevel_hold_fn, writes nothing: while the current
  *   run level is the held one (`CbRunlevelHoldCfg::hold`), it claims the
@@ -75,9 +79,18 @@ struct CbRunlevelHoldCfg {
 	RunLevel hold;   ///< Run level held: once reached, the chain is claimed every cycle.
 };
 
+/**
+ * @brief Static configuration for the RunLevel timeout processor.
+ */
+struct CbRunlevelTimeoutCfg {
+	uint32_t                timeoutMs;                  ///< How long the lever must stay true, in ms.
+	RunLevel                to;                         ///< The run level written when the time is over.
+	std::optional<RunLevel> from = std::nullopt;        ///< The run level the time counts in.  nullopt = any.
+};
+
 
 // =============================================================================
-// 2. STATE (edge-triggered variant only)
+// 2. STATE (edge-triggered and timeout variants)
 // =============================================================================
 
 /**
@@ -88,6 +101,16 @@ struct CbRunlevelHoldCfg {
  */
 struct CbRunlevelOnceState {
 	uint16_t prevValue = 0u;   ///< Previous lever reading (0 or non-zero).
+};
+
+/**
+ * @brief Mutable runtime state for the RunLevel timeout processor.
+ *
+ * @details Zero-init is valid: no window is open.  One instance per CbProc.
+ */
+struct CbRunlevelTimeoutState {
+	bool     counting = false;   ///< The window is open: the run level is `from` and the lever is true.
+	uint32_t startMs  = 0u;      ///< Start of the window, valid while `counting`.
 };
 
 
@@ -145,6 +168,26 @@ void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed);
  * @cbproc cb_runlevel_hold_fn  cfg=CbRunlevelHoldCfg  stateless
  */
 void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed);
+
+
+/**
+ * @brief RunLevel timeout processor function.
+ *
+ * @details The time counts while the lever (`proc->inValue`) is true AND the pipeline `value`
+ *   is `cfg->from` (any run level when `from` is not given).  A change of either restarts it from
+ *   zero: a lever that falls, or a run level that is not `from` any more (the time never counts in
+ *   another level, so a machine that has been at rest for long before it reaches `from` starts a
+ *   full time).  Nothing counts when `value` is already `cfg->to`.  When `timeoutMs` has passed,
+ *   `value` becomes `cfg->to`.  Never claims the chain.  The window is a flag and a
+ *   start (`cb_now_ms()`), safe across the wrap of `millis()`.
+ *
+ * @param proc     CbProc descriptor.  `cfg` = CbRunlevelTimeoutCfg*, `state` = CbRunlevelTimeoutState*.
+ * @param value    Pipeline value (in/out) — set to `cfg->to` when the time is over.
+ * @param claimed  Not modified.
+ *
+ * @cbproc cb_runlevel_timeout_fn  cfg=CbRunlevelTimeoutCfg  state=CbRunlevelTimeoutState
+ */
+void cb_runlevel_timeout_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_runlevel.h

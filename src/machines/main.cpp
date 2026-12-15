@@ -31,11 +31,6 @@ void setup() {
 // PERSISTENT SIMULATION STATE
 // =============================================================================
 
-/// @brief Timestamp of the last operator activity (analog stick moved or button pressed).
-static uint32_t s_lastActivityMs = 0u;
-
-/// RUNNING → IDLE after 2 min of no stick/button input.
-static constexpr uint32_t kEngineOffTimeoutMs = 2u  * 60u * 1000u;
 /// IDLE → SLEEPING after 15 min in IDLE state (key off).
 static constexpr uint32_t kSleepTimeoutMs     = 15u * 60u * 1000u;
 
@@ -129,8 +124,7 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=RUNNING\n");
-        stateTM          = millis();
-        s_lastActivityMs = millis();   // reset idle countdown on each RUNNING entry
+        stateTM = millis();
         stopAllDcDrivers(machine);
 #ifdef PATCH_MOTORS_FORCE_SLEEP
         sys_log_warn("[PATCH] PATCH_MOTORS_FORCE_SLEEP active — all DC drivers forced to sleep\n");
@@ -140,33 +134,6 @@ void loop() {
         wakeupAllDcDrivers(machine);
         enableAllDcDrivers(machine);
 #endif
-      }
-
-        // --- 0.5. Idle timeout: no stick/button input for kEngineOffTimeoutMs → IDLE ---
-      {
-        const int32_t kIdleBand = static_cast<int32_t>(CbusNeutral) / 20;  // ±5 % threshold
-        // Each type of channel has its own 0-based
-        // counter, so CH_COUNT is the exact count per type — no
-        // subtraction needed.
-        constexpr uint8_t kBaseAnalogCount =
-            static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT);
-        constexpr uint8_t kBaseDigitalCount =
-            static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT);
-        bool active = false;
-        for (uint8_t i = 0; i < kBaseAnalogCount && !active; i++) {
-            const int32_t off = static_cast<int32_t>(comBus.analogBus[i].value) - static_cast<int32_t>(CbusNeutral);
-            if (off > kIdleBand || off < -kIdleBand) active = true;
-        }
-        for (uint8_t i = 0; i < kBaseDigitalCount && !active; i++) {
-            if (comBus.digitalBus[i].value) active = true;
-        }
-        if (active) s_lastActivityMs = millis();
-        if (millis() - s_lastActivityMs >= kEngineOffTimeoutMs) {
-            sys_log_info("[SYSTEM][EVENT] reason=idle_timeout action=enter_IDLE\n");
-            // Write the run level to the analog channel RUNLEVEL.
-            combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)RunLevel::IDLE);
-            break;
-        }
       }
 
         // --- 1. Process DC Drivers ---

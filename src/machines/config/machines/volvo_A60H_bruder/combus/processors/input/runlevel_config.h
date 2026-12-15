@@ -8,7 +8,7 @@
  *     cb_runlevel_fn, cb_runlevel_once_fn, cb_runlevel_hold_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, safe_init, failsafe_soft] → RUNLEVEL.
+ *   Chain function: RUNLEVEL → [halt_hold, failsafe, runlevel, resume, safe_init, idle_timeout, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
  *
@@ -34,7 +34,15 @@
  *                 Gated by `-D HAS_REMOTE` (the board that acquires the
  *                 commands, the main board).
  *
- *   5  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
+ *   5  idle_timeout: inCh = INPUTS_SAFE_INIT.  TIMER (cb_runlevel_timeout_fn).
+ *                 While RUNNING and every input of the operator is at rest, the time
+ *                 of its config (2 min) counts; over, RUNLEVEL=IDLE.  An input that moves,
+ *                 or another run level, restarts it from zero, so a start never falls back
+ *                 at once.  INPUTS_SAFE_INIT is the list of the inputs that matter for safety
+ *                 (safeAtInit): the notion is the one of the core, not of a traction.
+ *                 Gated by `-D HAS_REMOTE`.
+ *
+ *   6  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
  *                 FAILSAFE_SOFT is the OR-aggregated health of the command
  *                 sources and of the links to other nodes, computed by the
  *                 failsafe_soft_chain.  While it is true, RUNLEVEL=IDLE on
@@ -102,6 +110,13 @@ static constexpr CbRunlevelCfg kSafeInitRunlevelCfg {
     .claim = false,                 ///< failsafe_soft still runs behind.
     .from  = RunLevel::STARTING,    ///< Only a start is refused.
 };
+  ///  idle_timeout — RUNNING with every input of the operator at rest for 2 min → IDLE.
+  ///  The time is the one of the processor: a live or rom config can change it later.
+static constexpr CbRunlevelTimeoutCfg kIdleTimeoutCfg {
+    .timeoutMs = 2u * 60u * 1000u,
+    .to        = RunLevel::IDLE,
+    .from      = RunLevel::RUNNING,      ///< Only the time spent RUNNING counts.
+};
 #endif  // HAS_REMOTE
 
 #if defined(HAS_FAILSAFE)
@@ -124,6 +139,11 @@ static CbRunlevelOnceState gRunlevelOnceState {};
   //  resume edge-triggered state — the press of KEY_BTN.
 static CbRunlevelOnceState gResumeOnceState {};
 
+#if defined(HAS_REMOTE)
+  //  idle_timeout window — the time the inputs have been at rest while RUNNING.
+static CbRunlevelTimeoutState gIdleTimeoutState {};
+#endif
+
 
 // =============================================================================
 // 3. PROC ARRAY
@@ -137,7 +157,8 @@ static CbRunlevelOnceState gResumeOnceState {};
  *   2  runlevel    : EDGE-TRIGGERED — KEY_ACTIVE transition → RUNLEVEL=STARTING or TURNING_OFF.
  *   3  resume      : EDGE-TRIGGERED — KEY_BTN pressed while IDLE → STARTING.
  *   4  safe_init   : CONTINUOUS — STARTING with an input held (INPUTS_SAFE_INIT false) → IDLE.
- *   5  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
+ *   5  idle_timeout  : TIMER — RUNNING with the inputs at rest for the time of its config → IDLE.
+ *   6  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
  *   Priority: halt_hold > failsafe > failsafe_soft > runlevel, resume.  Failsafe
  *   always wins (it claims the chain), and the HALT it writes is held by
@@ -182,9 +203,16 @@ static CbProc kRunlevelProcs[] = {
       .cfg   = &kSafeInitRunlevelCfg,
       .state = nullptr,
     },
+      // 5. idle_timeout — TIMER: RUNNING with every input at rest for the time of its config → IDLE.
+    { .name  = "idle_timeout",
+      .inCh  = DigitalComBusID::INPUTS_SAFE_INIT,
+      .fn    = cb_runlevel_timeout_fn,
+      .cfg   = &kIdleTimeoutCfg,
+      .state = &gIdleTimeoutState,
+    },
 #endif
 #if defined(HAS_FAILSAFE)
-      // 5. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
+      // 6. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
     { .name  = "failsafe_soft",
       .inCh  = DigitalComBusID::FAILSAFE_SOFT,
       .fn    = cb_runlevel_fn,

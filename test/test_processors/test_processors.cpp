@@ -451,6 +451,129 @@ void test_runlevel_hold_claims_on_the_held_level(void)
 
 
 // =============================================================================
+// 5 bis. CB_RUNLEVEL_TIMEOUT
+// =============================================================================
+
+static const CbRunlevelTimeoutCfg kIdleCfg { .timeoutMs = 1000u, .to = RunLevel::IDLE, .from = RunLevel::RUNNING };
+
+static constexpr int32_t kRlRunning  = static_cast<int32_t>(RunLevel::RUNNING);
+static constexpr int32_t kRlIdle     = static_cast<int32_t>(RunLevel::IDLE);
+static constexpr int32_t kRlStarting = static_cast<int32_t>(RunLevel::STARTING);
+
+
+void test_runlevel_timeout_writes_the_target_when_the_time_is_over(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+
+	expect(call(p, 0u,    1, kRlRunning), kRlRunning, false, 0);        // the window opens
+	expect(call(p, 999u,  1, kRlRunning), kRlRunning, false, 0);        // 999 ms: not yet
+	expect(call(p, 1000u, 1, kRlRunning), kRlIdle,    false, 0);        // 1000 ms: over, and the chain is not claimed
+}
+
+
+void test_runlevel_timeout_restarts_when_the_lever_falls(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+
+	call(p, 0u, 1, kRlRunning);
+	call(p, 900u, 0, kRlRunning);                                        // an input moved
+	call(p, 1000u, 1, kRlRunning);                                       // at rest again: a full time from here
+	expect(call(p, 1999u, 1, kRlRunning), kRlRunning, false, 0);
+	expect(call(p, 2000u, 1, kRlRunning), kRlIdle,    false, 0);
+}
+
+
+void test_runlevel_timeout_never_counts_in_another_run_level(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+
+	call(p, 0u, 1, kRlIdle);
+	expect(call(p, 5000u, 1, kRlIdle), kRlIdle, false, 0);               // long at rest in IDLE: nothing
+	call(p, 5001u, 1, kRlRunning);                                       // it reaches RUNNING: the time starts here
+	expect(call(p, 6000u, 1, kRlRunning), kRlRunning, false, 0);         // a start does not fall back at once
+	expect(call(p, 6001u, 1, kRlRunning), kRlIdle,    false, 0);
+}
+
+
+void test_runlevel_timeout_restarts_when_the_run_level_changes(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+
+	call(p, 0u, 1, kRlRunning);
+	call(p, 500u, 1, kRlStarting);                                       // another level in between
+	call(p, 600u, 1, kRlRunning);
+	expect(call(p, 1599u, 1, kRlRunning), kRlRunning, false, 0);
+	expect(call(p, 1600u, 1, kRlRunning), kRlIdle,    false, 0);
+}
+
+
+void test_runlevel_timeout_leaves_a_value_that_is_not_its_level_alone(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+
+	expect(call(p, 0u,     1, kRlStarting), kRlStarting, false, 0);
+	expect(call(p, 99999u, 1, kRlStarting), kRlStarting, false, 0);
+}
+
+
+void test_runlevel_timeout_without_a_from_counts_in_any_run_level(void)
+{
+	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 1000u, .to = RunLevel::IDLE };      // no `from`: any level
+	CbRunlevelTimeoutState     st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+
+	call(p, 0u, 1, kRlStarting);
+	expect(call(p, 999u,  1, kRlStarting), kRlStarting, false, 0);
+	expect(call(p, 1000u, 1, kRlStarting), kRlIdle,     false, 0);                   // counted in STARTING
+
+	call(p, 2000u, 1, kRlRunning);
+	expect(call(p, 3000u, 1, kRlRunning), kRlIdle, false, 0);                        // and in RUNNING
+}
+
+
+void test_runlevel_timeout_does_not_count_when_the_value_is_already_the_target(void)
+{
+	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 1000u, .to = RunLevel::IDLE };
+	CbRunlevelTimeoutState     st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+
+	call(p, 0u, 1, kRlIdle);
+	TEST_ASSERT_FALSE(st.counting);                                                  // already there: no window opens
+	expect(call(p, 5000u, 1, kRlIdle), kRlIdle, false, 0);
+	TEST_ASSERT_FALSE(st.counting);
+}
+
+
+void test_runlevel_timeout_across_the_wrap_of_millis(void)
+{
+	CbRunlevelTimeoutState st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	const uint32_t t0 = 0xFFFFFF00u;
+
+	call(p, t0, 1, kRlRunning);
+	expect(call(p, static_cast<uint32_t>(t0 + 999u),  1, kRlRunning), kRlRunning, false, 0);   // the clock has wrapped
+	expect(call(p, static_cast<uint32_t>(t0 + 1000u), 1, kRlRunning), kRlIdle,    false, 0);
+}
+
+
+void test_runlevel_timeout_takes_its_time_and_its_target_from_the_config(void)
+{
+	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 50u, .to = RunLevel::SLEEPING, .from = RunLevel::IDLE };
+	CbRunlevelTimeoutState     st {};
+	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+
+	call(p, 0u, 1, kRlIdle);
+	expect(call(p, 49u, 1, kRlIdle), kRlIdle, false, 0);
+	expect(call(p, 50u, 1, kRlIdle), static_cast<int32_t>(RunLevel::SLEEPING), false, 0);
+}
+
+
+// =============================================================================
 // 6. CB_RAMP
 // =============================================================================
 
@@ -1056,6 +1179,15 @@ void setup()
 	RUN_TEST(test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
 	RUN_TEST(test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral);
 	RUN_TEST(test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick);
+	RUN_TEST(test_runlevel_timeout_writes_the_target_when_the_time_is_over);
+	RUN_TEST(test_runlevel_timeout_restarts_when_the_lever_falls);
+	RUN_TEST(test_runlevel_timeout_never_counts_in_another_run_level);
+	RUN_TEST(test_runlevel_timeout_restarts_when_the_run_level_changes);
+	RUN_TEST(test_runlevel_timeout_leaves_a_value_that_is_not_its_level_alone);
+	RUN_TEST(test_runlevel_timeout_without_a_from_counts_in_any_run_level);
+	RUN_TEST(test_runlevel_timeout_does_not_count_when_the_value_is_already_the_target);
+	RUN_TEST(test_runlevel_timeout_across_the_wrap_of_millis);
+	RUN_TEST(test_runlevel_timeout_takes_its_time_and_its_target_from_the_config);
 	RUN_TEST(test_two_speed_starts_in_low_at_rest);
 	RUN_TEST(test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis);
 	RUN_TEST(test_two_speed_reads_the_size_of_the_speed_not_its_sign);

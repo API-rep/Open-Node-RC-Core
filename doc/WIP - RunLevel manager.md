@@ -20,7 +20,7 @@ Un gestionnaire en `machines/system/` (comme `sys_manager` et `chain_runner` : i
 | `HALT` est final | juste avant `isNewRunLevel` | `runlevel_after_halt()` (`runlevel_manager.h`) : si la boucle d'avant était `HALT`, on le remet sur le bus et on réagit en `HALT` |
 | `IDLE` | `case IDLE` | à l'entrée : arrêter, réveiller, désactiver les drivers ; sans clé active pendant `kSleepTimeoutMs` (15 min) → `SLEEPING` |
 | `STARTING` | `case STARTING` | à l'entrée : arrêter, réveiller, activer ; passe tout de suite à `RUNNING` |
-| `RUNNING` | `case RUNNING` | à l'entrée : arrêter, réveiller, activer ; **délai d'inactivité** `kEngineOffTimeoutMs` (2 min) → `IDLE` ; puis la boucle des drivers DC (la vitesse de chaque moteur) |
+| `RUNNING` | `case RUNNING` | à l'entrée : arrêter, réveiller, activer ; puis la boucle des drivers DC (la vitesse de chaque moteur). Le délai d'inactivité n'est plus ici : c'est l'étape `idle_timeout` de la chaîne du runlevel (voir §4) |
 | `TURNING_OFF` | `case TURNING_OFF` | arrêter, réveiller, désactiver ; passe tout de suite à `IDLE` (« pas de séquence d'arrêt avant l'hiver 2026 ») |
 | `SLEEPING` | `case SLEEPING` | arrêter, endormir, désactiver ; rien d'autre |
 | `HALT` | `case HALT` | à l'entrée, une fois : arrêter, endormir, désactiver ; rien ensuite |
@@ -39,7 +39,8 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 
 ## 4. À vérifier
 
-- **Le délai d'inactivité de `RUNNING` ne se déclenche peut-être jamais.** Il balaie tous les canaux `BASE` et les tient pour « actifs » dès qu'un analogique s'écarte de plus de 5 % du neutre (`CbusNeutral`). Or plusieurs canaux `BASE` ont une valeur sûre qui n'est pas le neutre : `BRAKE_BUS` à 0, `GEAR_BUS` à 1, `ENGINE_RPM_BUS` à 0, `GEAR_CTRL` à 0 (voir les avertissements du builder). Au repos, ils sortent donc de la bande, et la machine serait toujours « active ». **Constat de lecture du code, à confirmer sur la carte** avant d'en faire une règle.
+- **Le délai d'inactivité de `RUNNING` : réglé (2026-12-15).** L'ancien balayage de `main.cpp` tenait pour « actifs » tous les canaux `BASE` qui s'écartaient de plus de 5 % du neutre ; or cinq canaux analogiques de la Volvo reposent loin du neutre (`BRAKE_BUS` 0, `ENGINE_RPM_BUS` 0, `GEAR_BUS` 1, `GEAR_CTRL` 0, `GEAR_SUB_CTRL` 0, relevé dans le code généré), et les feux, la simulation et le klaxon comptaient aussi : la machine était toujours « active », le délai ne se déclenchait jamais. **Remplacé** par une étape de la chaîne du runlevel, `idle_timeout` (processeur `cb_runlevel_timeout_fn`, dans `base/cb_runlevel`) : tant que le niveau est `RUNNING` et que `INPUTS_SAFE_INIT` est vrai (toutes les entrées du pilote déclarées `safeAtInit` sont au repos), le temps de sa config (2 min) compte ; fini, `IDLE`. Une entrée qui bouge, ou un autre niveau, repart de zéro : un démarrage ne retombe jamais aussitôt. C'est une notion de base du cœur : pas de `DIRECTION_BUS`, une machine sans traction l'a aussi ; les feux et la simulation ne comptent plus. À garder en tête : un régulateur de vitesse qui tient la machine sans toucher un stick devra empêcher ce délai (il lui faudra son propre signal).
+- **Le délai de veille (`IDLE` → `SLEEPING`, 15 min)** reste dans `main.cpp` (`kSleepTimeoutMs`) : il fonctionne. Il pourra suivre le même motif (`cb_runlevel_timeout_fn`, `from: IDLE`, `to: SLEEPING`) avec un levier adapté.
 - Si quelque chose réactive les drivers pendant `HALT` après la séquence d'arrêt (qui ne se fait qu'une fois).
 - Où part exactement la transmission en fin de boucle (le lien doit continuer en `HALT`).
 - `RESET` : à retirer de l'énumération (propriétaire).

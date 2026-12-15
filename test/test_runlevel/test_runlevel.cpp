@@ -46,6 +46,7 @@
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 #include <machines/system/runlevel_manager.h>   // runlevel_after_halt()
+#include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
 #include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
@@ -76,6 +77,10 @@ static void setInputsSafe(bool v)    { comBus.digitalBus[static_cast<uint8_t>(Di
   /** One cycle of the runlevel chain. */
 static void cycle(void) { proc_chain_step(s_chain, comBus); }
 
+  // The clock of the tests: the timers of the chain read it.
+static uint32_t s_nowMs = 1000u;
+static uint32_t fakeNow(void) { return s_nowMs; }
+
 
   /** Fresh start: levers at rest, edge memories cleared, RUNLEVEL at its init value. */
 void setUp(void) {
@@ -86,10 +91,15 @@ void setUp(void) {
     setInputsSafe(true);   // the source manager found the inputs at rest
     gRunlevelOnceState   = {};
     gResumeOnceState     = {};
+#if defined(HAS_REMOTE)
+    gIdleTimeoutState    = {};
+#endif
+    s_nowMs = 1000u;
+    cb_time_set_source(fakeNow);
     setRunLevel(RunLevel::IDLE);
 }
 
-void tearDown(void) {}
+void tearDown(void) { cb_time_set_source(nullptr); }
 
 
   /** From IDLE, the key brings the machine to RUNNING (as main.cpp would after STARTING). */
@@ -517,6 +527,82 @@ void test_a_block_is_filled_called_and_written_back(void) {
 
   /** Several blocks run in order. */
 // =============================================================================
+// IDLE TIMEOUT  (RUNNING with every input of the operator at rest for 2 min → IDLE)
+// =============================================================================
+
+static constexpr uint32_t kIdleMs = 2u * 60u * 1000u;
+
+void test_idle_timeout_running_with_the_inputs_at_rest_goes_idle_after_two_minutes(void) {
+    setRunLevel(RunLevel::RUNNING);
+    setInputsSafe(true);
+    cycle();                                                      // the window opens
+
+    s_nowMs += kIdleMs - 1u;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+
+    s_nowMs += 1u;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+}
+
+void test_idle_timeout_an_input_that_moves_restarts_the_two_minutes(void) {
+    setRunLevel(RunLevel::RUNNING);
+    setInputsSafe(true);
+    cycle();
+
+    s_nowMs += 100u * 1000u;                                      // 100 s at rest, then a stick moves
+    setInputsSafe(false);
+    cycle();
+
+    setInputsSafe(true);
+    cycle();                                                      // at rest again: a full time from here
+    s_nowMs += kIdleMs - 1u;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+
+    s_nowMs += 1u;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+}
+
+void test_idle_timeout_an_input_held_keeps_the_machine_running(void) {
+    setRunLevel(RunLevel::RUNNING);
+    setInputsSafe(false);
+
+    for (uint8_t i = 0u; i < 20u; ++i) {                          // 20 x 30 s = 10 min
+        s_nowMs += 30u * 1000u;
+        cycle();
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+}
+
+void test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once(void) {
+    setRunLevel(RunLevel::IDLE);
+    setInputsSafe(true);
+
+    for (uint8_t i = 0u; i < 20u; ++i) {                          // 10 min at rest in IDLE: the time never counts there
+        s_nowMs += 30u * 1000u;
+        cycle();
+    }
+
+    setRunLevel(RunLevel::RUNNING);                               // the machine starts
+    s_nowMs += 1000u;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+}
+
+void test_idle_timeout_does_not_leave_halt(void) {
+    setRunLevel(RunLevel::HALT);
+    setInputsSafe(true);
+    cycle();
+    s_nowMs += 2u * kIdleMs;
+    cycle();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+}
+
+
+// =============================================================================
 // HALT IS ONE-WAY  (runlevel_after_halt(), called by the state machine of main.cpp each loop)
 // =============================================================================
 
@@ -593,6 +679,11 @@ void setup() {
     RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
     RUN_TEST(test_a_block_is_filled_called_and_written_back);
     RUN_TEST(test_blocks_run_in_order);
+    RUN_TEST(test_idle_timeout_running_with_the_inputs_at_rest_goes_idle_after_two_minutes);
+    RUN_TEST(test_idle_timeout_an_input_that_moves_restarts_the_two_minutes);
+    RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);
+    RUN_TEST(test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once);
+    RUN_TEST(test_idle_timeout_does_not_leave_halt);
     RUN_TEST(test_halt_once_halt_stays_whatever_a_chain_wrote);
     RUN_TEST(test_halt_before_it_every_run_level_moves_freely);
 
