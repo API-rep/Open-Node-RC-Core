@@ -25,7 +25,7 @@
  *   @code
  *     processing:
  *       block: cb_rev_stick_brake_update
- *       reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS, gear: GEAR_BUS@prev }
+ *       reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS, pedal: BRAKE_BUS, gear: GEAR_BUS }
  *       writes: { brake: BRAKE_BUS }
  *       cfg: { emergencyAt: 29491, hybrid: true }   # or cfg: {} for the defaults
  *   @endcode

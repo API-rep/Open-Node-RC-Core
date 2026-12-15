@@ -171,7 +171,7 @@ void proc_chain_step(CbChain& ch, ComBus& bus, const CbSnapshot* prev)
  * @brief Run one block.
  *
  * @details In order: 1. every read field of `io` is filled from its bus (or from the
- *   snapshot when bound `@prev`); 2. the block is called; 3. every write field is
+ *   snapshot when the field reads the bus of another chain); 2. the block is called; 3. every write field is
  *   written to its bus.  A field the block does not set keeps its last value.
  */
 void proc_block_step(CbBlock& m, ComBus& bus, const CbSnapshot* prev)

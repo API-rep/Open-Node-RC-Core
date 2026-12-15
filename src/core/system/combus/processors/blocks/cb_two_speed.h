@@ -16,7 +16,7 @@
  *   @code
  *     processing:
  *       block: cb_two_speed_update
- *       reads:  { speed: TRACTION_BUS@prev }
+ *       reads:  { speed: TRACTION_BUS }
  *       writes: { gear: GEAR_BUS }
  *       cfg: {}                      # low up to 20 %, a hysteresis of 2 %
  *   @endcode

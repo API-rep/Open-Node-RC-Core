@@ -112,7 +112,7 @@ Three sizes of code, three names. A processor stays generic; logic made for one 
 
 **The rule: a processor that would serve one precise task is a block.** A block reads better, states its contract in one place and breaks nothing of the reuse of the primitives, which stay processors. A block that turns out useful elsewhere moves from the machine type to the core.
 
-A block is a pure function on its `io` structure: the runner fills the read fields from the buses (`BUS@prev` for the end of the previous loop), calls it, then writes the write fields. It never touches the bus or the clock by itself (`cb_now_ms()` gives the hour), its state starts at zero, and each field is an `int32_t`. Its header holds the fiche, which lists the **fields** and no bus:
+A block is a pure function on its `io` structure: the runner fills the read fields from the buses (the buses of the other chains as they were at the end of the previous loop, its own thread now), calls it, then writes the write fields. It never touches the bus or the clock by itself (`cb_now_ms()` gives the hour), its state starts at zero, and each field is an `int32_t`. Its header holds the fiche, which lists the **fields** and no bus:
 
 ```text
 /// @cbblock cb_rev_stick_brake_update  cfg=CbRevStickBrakeCfg  state=CbRevStickBrakeState  io=CbRevStickBrakeIo
@@ -125,7 +125,7 @@ The **chain** binds each field to a bus, so that its file shows what the block w
 ```yaml
 processing:
   block: cb_rev_stick_brake_update
-  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS@prev, pedal: BRAKE_BUS, gear: GEAR_BUS@prev }
+  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS, pedal: BRAKE_BUS, gear: GEAR_BUS }
   writes: { brake: BRAKE_BUS }
   cfg: {}                               # the defaults: emergency at 90 % of the stick, the neutral required above the first gear
 ```

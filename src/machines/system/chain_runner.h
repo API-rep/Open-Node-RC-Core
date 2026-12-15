@@ -25,8 +25,9 @@
 /**
  * @brief Stage 0: take the snapshot of the buses, at the head of the loop.
  *
- * @details The steps that read a bus `@prev` read this snapshot, so what they see does
- *   not depend on the order of the units of a stage.
+ * @details The steps and blocks that read the bus of another chain (or an input) read this
+ *   snapshot, so what they see does not depend on the order of the units of a stage.  Only
+ *   the thread of a chain (its `in`, its `out`, the side buses it writes) is read now.
  *
  * @param bus  The shared ComBus.
  */

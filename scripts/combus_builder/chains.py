@@ -22,13 +22,18 @@ that the value it carries is the one of the point of the stack where it is read:
     simulation:                          # the `sim` level only: the machine reacts
       requires: [HAS_SIM_PROC]
       block: name                       # or steps: [...]
-      reads:  { field: BUS, other: BUS@prev }   # the buses of a block, field by field
+      reads:  { field: BUS, other: BUS }        # the buses of a block, field by field
       writes: { result: BUS }
 
 The body is the `minimal` chain; `body: none` removes it, for a chain that only exists at `sim`.
 A stage without `steps` is a plain copy.  The first stage of the chain reads `in`, the
-next ones read `out` again.  A step may read a secondary channel (`in:`), either as it is at
-this point of the stack, or as it was at the end of the previous loop (`in: BUS@prev`).
+next ones read `out` again.  A step may read a secondary channel (`in:`).
+
+The thread of a chain is its own: its `in`, its `out` and the side buses it writes are read
+now, as the stages hand them on.  Every other bus, the ones another chain writes and the
+inputs, is read as it was at the end of the previous loop (the snapshot of the head of the
+loop): the chains talk to each other with one loop of delay, so that the order in which they
+run never matters.  The inputs written by the code before the snapshot are not late.
 
 The builder checks the chain against the sheets of the processors (proc_sheet.py) and
 the channels of the node, then writes ONE self-contained header per chain and stage,
@@ -61,7 +66,6 @@ CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body") + BODY_KEYS 
 SECTION_KEYS = ("requires", "steps", "block", "cfg", "reads", "writes")
 REQUIRED_KEYS = ("chain", "in", "out")
 STEP_KEYS = ("name", "fn", "cfg", "in", "out", "requires")
-PREV_SUFFIX = "@prev"
 
 _IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
 _KIND_ENUM = {"analog": "AnalogComBusID", "digital": "DigitalComBusID"}
@@ -79,7 +83,6 @@ class Step:
     cfg: dict | None
     in_ch: str | None
     out_ch: str | None
-    in_prev: bool = False     # the input is read as it was at the end of the previous loop
     requires: list[str] = field(default_factory=list)   # the flags the step needs, on top of those of its chain and section
 
 
@@ -91,7 +94,7 @@ class Section:
     steps: list[Step] = field(default_factory=list)
     block: str | None = None
     cfg: dict | None = None            # the configuration of the block
-    reads: dict = field(default_factory=dict)    # field of the block -> (bus, read as it was at the end of the previous loop)
+    reads: dict = field(default_factory=dict)    # field of the block -> bus
     writes: dict = field(default_factory=dict)   # field of the block -> bus
 
     @property
@@ -134,14 +137,12 @@ def _parse_step(raw, where: str, seen: set[str]) -> Step:
     if cfg is not None and not isinstance(cfg, dict):
         raise ChainError(f"{where}: step '{sname}': `cfg` is a mapping of fields")
 
-    in_ch, in_prev = raw.get("in"), False
-    if isinstance(in_ch, str) and in_ch.endswith(PREV_SUFFIX):
-        in_ch, in_prev = in_ch[:-len(PREV_SUFFIX)], True
+    in_ch = raw.get("in")
     requires = raw.get("requires") or []
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
         raise ChainError(f"{where}: step '{sname}': `requires` is a list of flags")
 
-    return Step(sname, raw["fn"], cfg, in_ch, raw.get("out"), in_prev, list(requires))
+    return Step(sname, raw["fn"], cfg, in_ch, raw.get("out"), list(requires))
 
 
 def _parse_section(stage: str, raw, where: str, seen: set[str]) -> Section:
@@ -181,11 +182,7 @@ def _parse_section(stage: str, raw, where: str, seen: set[str]) -> Section:
             raise ChainError(f"{where}: section '{stage}': `{key}` is a mapping `field: BUS`")
         bound[key] = value
 
-    read_map = {f: ((bus[:-len(PREV_SUFFIX)], True) if bus.endswith(PREV_SUFFIX) else (bus, False))
-                for f, bus in bound["reads"].items()}
-    for f, bus in bound["writes"].items():
-        if bus.endswith(PREV_SUFFIX):
-            raise ChainError(f"{where}: section '{stage}': a bus is written now, not `@prev` ({f}: {bus})")
+    read_map = dict(bound["reads"])
 
     raw_steps = raw.get("steps") or []
     if not isinstance(raw_steps, list):
@@ -211,8 +208,8 @@ def parse_chain(doc, path: Path) -> Chain:
         raise ChainError(f"{where}: the name of the chain '{name}' is not an identifier (lower case, digits, _)")
 
     for key in ("in", "out"):
-        if not isinstance(doc[key], str) or doc[key].endswith(PREV_SUFFIX):
-            raise ChainError(f"{where}: `{key}` is the name of a channel (the previous loop is read by a step)")
+        if not isinstance(doc[key], str):
+            raise ChainError(f"{where}: `{key}` is the name of a channel")
 
     requires = doc.get("requires") or []
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
@@ -305,10 +302,22 @@ def _include_of(path: Path | None, src_root: Path, label: str) -> str:
         raise ChainError(f"{label}: the header is not under {src_root}") from e
 
 
+def own_buses(chain: Chain) -> set[str]:
+    """The thread of the chain: its `in`, its `out`, and every bus it writes from a step or a block.
+
+    These are read now.  Any other bus is read in the snapshot of the previous loop.
+    """
+    own = {chain.in_ch, chain.out_ch}
+    for section in chain.sections.values():
+        own |= {step.out_ch for step in section.steps if step.out_ch}
+        own |= set(section.writes.values())
+    return own
+
+
 def block_bindings(chain: Chain, stage: str, info: BlockInfo):
     """The buses of a block, in the order of its fiche, as its chain binds them: `(reads, writes)`.
 
-    `reads` is a list of `(field, bus, read as it was at the end of the previous loop)`, `writes` of
+    `reads` is a list of `(field, bus, read in the snapshot of the previous loop)`, `writes` of
     `(field, bus)`.  Every field of the fiche is bound once, no other is, and the `out` of the chain is
     among the buses written.
     """
@@ -324,7 +333,8 @@ def block_bindings(chain: Chain, stage: str, info: BlockInfo):
             raise ChainError(f"{label}: `{key}:` binds '{extra[0]}', which the block does not {key[:-1]}"
                              f"{_suggest(extra[0], known)}")
 
-    reads = [(f, section.reads[f][0], section.reads[f][1]) for f in info.reads]
+    own = own_buses(chain)
+    reads = [(f, section.reads[f], section.reads[f] not in own) for f in info.reads]
     writes = [(f, section.writes[f]) for f in info.writes]
 
     if chain.out_ch not in [bus for _f, bus in writes]:
@@ -428,6 +438,7 @@ def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: 
     in_id = _channel(chain, "the input", in_name, kinds)
     out_id = _channel(chain, "the output", chain.out_ch, kinds)
 
+    own = own_buses(chain)
     includes: list[str] = []
     uses_norm = False
     cfg_blocks: list[str] = []
@@ -452,8 +463,8 @@ def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: 
         lines = [f"\t{{ .name = \"{step.name}\","]
         if step.in_ch is not None:
             lines.append(f"\t  .inCh  = {_channel(chain, f'the input of step {step.name}', step.in_ch, kinds)},")
-            if step.in_prev:
-                lines.append("\t  .inPrev = true,")
+            if step.in_ch not in own:
+                lines.append("\t  .inPrev = true,")           # the bus of another chain, or an input: the snapshot
         if step.out_ch is not None:
             lines.append(f"\t  .outCh = {_channel(chain, f'the output of step {step.name}', step.out_ch, kinds)},")
         lines.append(f"\t  .fn    = {step.fn},")

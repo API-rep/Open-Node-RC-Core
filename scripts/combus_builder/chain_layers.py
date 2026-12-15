@@ -15,13 +15,11 @@ The rules are checked here, and written out as `combus_chains.h`: the chains and
 blocks of each stage.  See doc/WIP - ComBus processors.md, section 5.9.
 
   - A bus has ONE author: the chain whose `out` it is, or that writes it from a step.
-  - A chain reads, "this loop", the inputs, the buses of the EARLIER stages, and its own;
-    never the bus another chain writes at the same stage.
-  - A block (code that holds a whole section) reads the same, and also the buses the
-    CHAINS of its own stage write: at a stage, the chains run first, then the blocks.
-    It never reads a bus another block writes at its stage.
-  - To read what a bus held at the end of the previous loop, a step writes `in: BUS@prev`,
-    a block `field=BUS@prev` in its fiche.
+  - The thread of a chain (its `in`, its `out`, the side buses it writes) is read now, as the
+    stages hand it on.  Every other bus is read as it was at the end of the previous loop: the
+    chains talk to each other with one loop of delay, so the order in which they run, in a
+    stage or from one stage to the next, never matters.
+  - The `in` of a chain is an input, or its own bus: not the bus another chain writes.
 """
 
 from __future__ import annotations
@@ -71,13 +69,6 @@ def outputs(unit: Unit) -> set[str]:
     return {unit.chain.out_ch} | {s.out_ch for s in unit.section.steps if s.out_ch}
 
 
-def reads_now(unit: Unit) -> set[str]:
-    """The buses a section reads as they are at its point of the stack (not `@prev`)."""
-    if unit.block is not None:
-        return {bus for _f, bus, prev in block_bindings(unit.chain, unit.stage, unit.block)[0] if not prev}
-    return {unit.in_name} | {s.in_ch for s in unit.section.steps if s.in_ch and not s.in_prev}
-
-
 def _side_outputs(chain: Chain, stage: str, blocks: dict[str, BlockInfo]) -> set[str]:
     """The buses a section writes besides the `out` of its chain."""
     section = chain.sections[stage]
@@ -94,35 +85,22 @@ def _check_replaces(new: Chain, old: Chain, stage: str, blocks: dict[str, BlockI
                          f"not write {', '.join(lost)}: a replacement writes at least what it replaces")
 
 
-def _check_authors_and_reads(units: dict[str, list[Unit]]) -> None:
-    """One author per bus; who reads what, at which stage."""
+def _check_authors(units: dict[str, list[Unit]]) -> None:
+    """One author per bus; the `in` of a chain is not the bus another chain writes."""
     author: dict[str, str] = {}
-    written_at: dict[str, dict[str, set[str]]] = {}           # bus -> stage -> {"chain", "block"}
     for stage in STAGES:
         for u in units[stage]:
             for bus in sorted(outputs(u)):
                 if author.setdefault(bus, u.chain.name) != u.chain.name:
                     raise ChainError(f"{bus} is written by the chains '{author[bus]}' and '{u.chain.name}': "
                                      f"a bus has one author")
-                written_at.setdefault(bus, {}).setdefault(stage, set()).add("block" if u.is_block else "chain")
 
     for stage in STAGES:
         for u in units[stage]:
-            for bus in sorted(reads_now(u)):
-                by = author.get(bus)
-                if by is None or by == u.chain.name:
-                    continue
-                stages = written_at[bus]
-                if stage in stages:
-                    # The chains of a stage run before its blocks: a block may read what a chain wrote.
-                    if u.is_block and stages[stage] == {"chain"}:
-                        continue
-                    raise ChainError(f"stage '{stage}': '{u.chain.name}' reads {bus}, which the chain '{by}' writes at "
-                                     f"the same stage: a chain never reads the bus of a neighbour of its stage, "
-                                     f"and a block reads only the buses of the chains of its stage")
-                if not any(STAGES.index(s) < STAGES.index(stage) for s in stages):
-                    raise ChainError(f"stage '{stage}': '{u.chain.name}' reads {bus} before the chain '{by}' writes it: "
-                                     f"read it as it was at the end of the previous loop (`{bus}@prev`)")
+            by = author.get(u.chain.in_ch)
+            if by is not None and by != u.chain.name:
+                raise ChainError(f"{u.chain.path.name}: `in: {u.chain.in_ch}` is a bus the chain '{by}' writes: the `in` of "
+                                 f"a chain is an input or its own bus, a step or a block reads the bus of another chain")
 
 
 def _with_active_steps(chain: Chain, stage: str, flags: set[str]) -> Chain:
@@ -224,7 +202,7 @@ def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
             found.append(Unit(top, stage, in_name))
         units[stage] = found
 
-    _check_authors_and_reads(units)
+    _check_authors(units)
     if definitions is not None:
         _check_channels_exist(units, definitions, flags)
     return units

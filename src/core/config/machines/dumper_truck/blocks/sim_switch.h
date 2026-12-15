@@ -12,7 +12,7 @@
  *   @code
  *     block: sim_switch_update
  *     reads:  { button: DIRECT_DRIVE_BTN, throttle: THROTTLE_STICK, steering: STEERING_STICK,
- *               dump: DUMP_STICK, pedal: BRAKE_STICK, direction: DIRECTION_BUS@prev }
+ *               dump: DUMP_STICK, pedal: BRAKE_STICK, direction: DIRECTION_BUS }
  *     writes: { level: SIM_ENABLE_CTRL }
  *     cfg: {}
  *   @endcode

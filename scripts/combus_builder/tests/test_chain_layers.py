@@ -10,9 +10,10 @@ Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
   L3  A replacement keeps the `in` and the `out`, and writes at least the side buses of
       the stage it replaces.
   L4  A bus has one author: a chain, which may write it at every stage.
-  L5  A chain reads, as they are at its point of the stack, the inputs, the buses of the
-      earlier stages and its own; never the bus a neighbour writes at the same stage.
-  L6  `in: BUS@prev` reads the end of the previous loop: any bus is allowed.
+  L5  The thread of a chain (its `in`, its `out`, the side buses it writes) is its own and is
+      read now.  Any other bus (another chain's, or an input) is read as it was at the end of
+      the previous loop: the order of the chains never matters, nothing is refused for it.
+  L6  The `in` of a chain is an input or its own bus, not the bus another chain writes.
   L7  A chain, or a stage, whose flags are not all defined does not exist.
   L8  A stage that copies a bus onto itself is not run.
   L9  A step (a contributor) may add its own flags: it is left out when they are not all
@@ -31,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.combus_builder.chain_layers import render_stages, resolve_layers
-from scripts.combus_builder.chains import ChainError, parse_chain
+from scripts.combus_builder.chains import ChainError, own_buses, parse_chain
 
 ROOT = Path("/p/src")
 CORE = ROOT / "core/config/combus/chains"
@@ -200,24 +201,19 @@ def test_l4_a_chain_may_write_a_side_bus_at_several_stages():
 
 # --- L5 ---------------------------------------------------------------------
 
-def test_l5_a_chain_never_reads_the_bus_a_neighbour_writes_at_its_stage():
-    a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS")])
-    with pytest.raises(ChainError, match="neighbour"):
-        resolve(a, b)
+def test_l5_the_thread_of_a_chain_is_its_in_its_out_and_its_side_buses():
+    c = chain("a", "A_BUS", in_="A_STICK", body=[step("s", out="SIDE_BUS")], processing=[step("t", out="OTHER_SIDE")])
+    assert own_buses(c) == {"A_STICK", "A_BUS", "SIDE_BUS", "OTHER_SIDE"}
 
 
-def test_l5_a_chain_may_read_the_bus_of_an_earlier_stage():
+def test_l5_nothing_is_refused_for_the_order_of_the_chains():
     a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", body=NONE, simulation=[step("s", in_="A_BUS")])
+    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS")])                               # same stage
     resolve(a, b)
-
-
-def test_l5_a_chain_may_not_read_a_bus_a_neighbour_writes_again_at_its_stage():
-    a = chain("a", "A_BUS", simulation=[step("t")])
-    b = chain("b", "B_BUS", body=NONE, simulation=[step("s", in_="A_BUS")])
-    with pytest.raises(ChainError, match="neighbour"):
-        resolve(a, b)
+    c = chain("c", "C_BUS", body=NONE, simulation=[step("s", in_="D_BUS")])               # written at a later stage
+    d = chain("d", "D_BUS", body=NONE, simulation=[step("t")])
+    resolve(c, d)
+    resolve(chain("e", "E_BUS", body=[step("s", in_="F_BUS")]), chain("f", "F_BUS", body=NONE, simulation=[step("t")]))
 
 
 def test_l5_a_chain_reads_its_own_bus():
@@ -229,25 +225,18 @@ def test_l5_an_input_nobody_writes_is_free():
     resolve(chain("brake", "BRAKE_BUS", body=[step("s", in_="THROTTLE_STICK")]))
 
 
-def test_l5_a_bus_written_at_a_later_stage_is_read_with_prev():
-    a = chain("a", "A_BUS", body=NONE, simulation=[step("t")])
-    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS")])
-    with pytest.raises(ChainError, match="@prev"):
+# --- L6 ---------------------------------------------------------------------
+
+def test_l6_the_in_of_a_chain_is_not_the_bus_another_chain_writes():
+    a = chain("a", "A_BUS")
+    b = chain("b", "B_BUS", in_="A_BUS")
+    with pytest.raises(ChainError, match="`in: A_BUS`"):
         resolve(a, b)
 
 
-# --- L6 ---------------------------------------------------------------------
-
-def test_l6_the_previous_loop_may_read_any_bus():
-    a = chain("a", "A_BUS", body=NONE, simulation=[step("t")])
-    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS@prev")])
-    resolve(a, b)
-
-
-def test_l6_the_previous_loop_may_read_the_bus_of_a_neighbour_of_the_same_stage():
-    a = chain("a", "A_BUS")
-    b = chain("b", "B_BUS", body=[step("s", in_="A_BUS@prev")])
-    resolve(a, b)
+def test_l6_the_in_of_a_chain_may_be_its_own_bus_or_an_input():
+    resolve(chain("a", "A_BUS", in_="A_BUS"))
+    resolve(chain("b", "B_BUS", in_="B_STICK"))
 
 
 # --- L7 ---------------------------------------------------------------------

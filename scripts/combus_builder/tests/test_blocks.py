@@ -4,13 +4,12 @@ Rules (doc/WIP - ComBus processors.md, 5.9; doc/WIP - Traction.md):
   M1  The fiche names the function and the structures of the block (`cfg`, `state`, and its
       `io`), then the fields of the `io` it reads and writes.  No bus: the block works on any.
   M2  Each field is an `int32_t` of the `io` structure, listed once; the block writes a field.
-  M3  The chain binds each field to a bus: `reads: { field: BUS, field: BUS@prev }` and
+  M3  The chain binds each field to a bus: `reads: { field: BUS, field: BUS }` and
       `writes: { field: BUS }`, next to `block: <function>` and `cfg:`.
   M4  Every field of the fiche is bound, no other is, and one of the written buses is the
       `out` of the chain.
-  M5  At a stage the chains run first, then the blocks: a block reads the buses the CHAINS of
-      its stage write, never those of another block of its stage.  A chain never reads a bus
-      a block writes at its stage.
+  M5  A block reads its own thread (its `in`, its `out`, what it writes) now, and every other
+      bus as it was at the end of the previous loop: same stage or not, nothing is refused.
   M6  A block has the same author rule as a chain: a bus has one author.
   M7  A block that replaces steps writes at least their side buses.
 """
@@ -26,7 +25,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.combus_builder.chain_layers import render_stages, resolve_layers
-from scripts.combus_builder.chains import ChainError, parse_chain, render_section
+from scripts.combus_builder.chains import ChainError, own_buses, parse_chain, render_section
 from scripts.combus_builder.proc_sheet import ProcSheetError, load_headers, parse_header
 
 ROOT = Path("/p/src")
@@ -65,7 +64,7 @@ struct CopyIo {
 };
 """
 
-TRACTION_READS = {"demand": "TRACTION_BUS", "speed": "TRACTION_BUS@prev", "brake": "BRAKE_BUS"}
+TRACTION_READS = {"demand": "TRACTION_BUS", "speed": "GEAR_BUS", "brake": "BRAKE_BUS"}
 TRACTION_WRITES = {"wheels": "TRACTION_BUS", "rpm": "ENGINE_RPM_BUS"}
 
 
@@ -186,14 +185,14 @@ def test_m3_a_stage_binds_the_buses_of_its_block():
     c = chain("traction", "TRACTION_BUS", simulation=traction())
     s = c.sections["simulation"]
     assert s.block == "traction_update" and s.cfg == {"massPct": 1}
-    assert s.reads == {"demand": ("TRACTION_BUS", False), "speed": ("TRACTION_BUS", True), "brake": ("BRAKE_BUS", False)}
+    assert s.reads == {"demand": "TRACTION_BUS", "speed": "GEAR_BUS", "brake": "BRAKE_BUS"}
     assert s.writes == {"wheels": "TRACTION_BUS", "rpm": "ENGINE_RPM_BUS"}
 
 
 def test_m3_the_body_may_be_held_by_a_block_with_its_buses():
     c = parse_chain({"chain": "x", "in": "A_BUS", "out": "B_BUS", **copy_block()}, TYPE / "x.cbchain")
     assert c.sections["body"].block == "copy_update"
-    assert c.sections["body"].reads == {"in": ("A_BUS", False)}
+    assert c.sections["body"].reads == {"in": "A_BUS"}
 
 
 def test_m3_cfg_without_a_block_is_refused():
@@ -212,12 +211,6 @@ def test_m3_a_binding_without_a_block_is_refused(key):
 def test_m3_a_binding_is_a_mapping_field_to_bus(key):
     with pytest.raises(ChainError, match="mapping"):
         parse_chain({"chain": "t", "in": "A_BUS", "out": "B_BUS", "simulation": {"block": "b", key: ["A_BUS"]}}, TYPE / "t.cbchain")
-
-
-def test_m3_a_bus_is_written_now_not_from_the_previous_loop():
-    with pytest.raises(ChainError, match="@prev"):
-        parse_chain({"chain": "t", "in": "A_BUS", "out": "B_BUS",
-                     "simulation": {"block": "b", "writes": {"out": "B_BUS@prev"}}}, TYPE / "t.cbchain")
 
 
 def test_m3_steps_and_a_block_in_the_same_stage_are_refused():
@@ -239,8 +232,9 @@ def test_m3_the_header_of_a_block_has_its_bindings_state_and_reset(sheet):
     assert "static constexpr TractionCfg kTractionSimulationCfg {" in text and ".massPct = 100u," in text
     assert "static TractionState gTractionSimulationState {};" in text
     assert "static TractionIo gTractionSimulationIo {};" in text
-    assert "{ offsetof(TractionIo, demand), AnalogComBusID::TRACTION_BUS, false }," in text
-    assert "{ offsetof(TractionIo, speed), AnalogComBusID::TRACTION_BUS, true }," in text
+    assert "{ offsetof(TractionIo, demand), AnalogComBusID::TRACTION_BUS, false }," in text      # its own bus: now
+    assert "{ offsetof(TractionIo, speed), AnalogComBusID::GEAR_BUS, true }," in text            # another chain's: the snapshot
+    assert "{ offsetof(TractionIo, brake), AnalogComBusID::BRAKE_BUS, true }," in text
     assert "{ offsetof(TractionIo, rpm), AnalogComBusID::ENGINE_RPM_BUS, false }," in text
     assert "traction_update(*static_cast<const TractionCfg*>(cfg), *static_cast<TractionState*>(state), "\
            "*static_cast<TractionIo*>(io));" in text
@@ -253,7 +247,7 @@ def test_m3_the_same_block_works_on_other_buses(sheet):
     s, root = sheet
     c = chain("other", "B_BUS", in_="A_BUS", simulation=copy_block(reads={"in": "THROTTLE_STICK"}, writes={"out": "B_BUS"}))
     text = render_section(c, "simulation", "B_BUS", s, KINDS, root)
-    assert "{ offsetof(CopyIo, in), AnalogComBusID::THROTTLE_STICK, false }," in text
+    assert "{ offsetof(CopyIo, in), AnalogComBusID::THROTTLE_STICK, true }," in text            # not its own: the snapshot
     assert "{ offsetof(CopyIo, out), AnalogComBusID::B_BUS, false }," in text
 
 
@@ -373,8 +367,8 @@ def test_m5_a_block_reads_the_bus_a_chain_writes_at_its_stage(sheet):
     resolve(brake, c, blocks=s.blocks)
 
 
-def test_m5_a_block_never_reads_the_bus_another_block_writes_at_its_stage(sheet):
-    s, _root = sheet
+def test_m5_a_block_reads_the_bus_another_block_writes_at_its_stage_in_the_snapshot(sheet):
+    s, root = sheet
     other = chain("brake", "BRAKE_BUS", in_="BRAKE_STICK", processing=False,
                   simulation={"block": "brake_update", "writes": {"out": "BRAKE_BUS"}})
     brake_m = parse_header("""
@@ -385,16 +379,17 @@ struct BrakeIo {
 };
 """, Path("b.h")).blocks
     c = chain("traction", "TRACTION_BUS", simulation=traction())
-    with pytest.raises(ChainError, match="block reads only"):
-        resolve(other, c, blocks={**s.blocks, **brake_m})
+    resolve(other, c, blocks={**s.blocks, **brake_m})                       # nothing refused for the order
+    text = render_section(c, "simulation", "TRACTION_BUS", s, KINDS, root)
+    assert "{ offsetof(TractionIo, brake), AnalogComBusID::BRAKE_BUS, true }," in text
 
 
-def test_m5_a_chain_never_reads_the_bus_a_block_writes_at_its_stage(sheet):
+def test_m5_a_chain_reads_the_bus_a_block_writes_at_its_stage_in_the_snapshot(sheet):
     s, _root = sheet
     c = chain("traction", "TRACTION_BUS", processing=False, simulation=traction())
     reader = plain("reader", "A_BUS", steps=[{"name": "s", "fn": "cb_abs_fn", "in": "TRACTION_BUS"}], stage="simulation")
-    with pytest.raises(ChainError, match="neighbour"):
-        resolve(c, reader, blocks=s.blocks)
+    resolve(c, reader, blocks=s.blocks)                                     # accepted
+    assert "TRACTION_BUS" not in own_buses(reader)                          # so it is read in the snapshot
 
 
 def test_m5_a_block_reads_a_bus_of_an_earlier_stage(sheet):
@@ -404,7 +399,7 @@ def test_m5_a_block_reads_a_bus_of_an_earlier_stage(sheet):
     resolve(brake, c, blocks=s.blocks)
 
 
-def test_m5_a_block_reads_a_bus_written_later_with_prev_only(sheet):
+def test_m5_a_block_reads_a_bus_written_later(sheet):
     s, _root = sheet
     late = plain("brake", "BRAKE_BUS", in_="BRAKE_STICK", stage="simulation")
     m = parse_header("""
@@ -418,10 +413,7 @@ struct EarlyIo {
 """, Path("e.h")).blocks
     bound = {"block": "early_update", "reads": {"b": "BRAKE_BUS"}, "writes": {"out": "A_BUS"}}
     early = chain("early", "A_BUS", processing=bound, simulation=None, in_="A_BUS")
-    with pytest.raises(ChainError, match="@prev"):
-        resolve(late, early, blocks=m)
-    bound["reads"]["b"] = "BRAKE_BUS@prev"
-    resolve(late, chain("early", "A_BUS", processing=bound, simulation=None, in_="A_BUS"), blocks=m)
+    resolve(late, early, blocks=m)                                          # the snapshot is the rule: nothing is refused
 
 
 def test_m6_a_block_and_a_chain_never_write_the_same_bus(sheet):

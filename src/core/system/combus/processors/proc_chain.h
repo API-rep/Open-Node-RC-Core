@@ -98,7 +98,7 @@ void proc_chain_step(CbChain& ch, ComBus& bus, const CbSnapshot* prev = nullptr)
  *
  * @param m     The block.
  * @param bus   Shared ComBus.
- * @param prev  Snapshot of the previous loop, for the fields bound `@prev`; nullptr = the bus.
+ * @param prev  Snapshot of the previous loop, for the fields that read the bus of another chain; nullptr = the bus.
  */
 void proc_block_step(CbBlock& m, ComBus& bus, const CbSnapshot* prev = nullptr);
 

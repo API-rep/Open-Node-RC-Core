@@ -16,7 +16,8 @@ Rules (doc/WIP - ComBus processors.md, 5.2, 5.5 and 5.9):
   K8  Two chains of the same name in a folder are refused.
   K9  The constants of the bus norm keep their name.
   K10 A section is a list of steps or a block, not both; a section without steps is a copy.
-  K11 A step reads a bus as it was at the end of the previous loop with `in: BUS@prev`.
+  K11 A step reads the bus of another chain (or an input) as it was at the end of the previous
+      loop (the snapshot).  Its own thread is read now.
 """
 
 import sys
@@ -172,11 +173,6 @@ def test_k1_a_section_without_steps_is_a_plain_copy(sheet):
 def test_k1_steps_must_be_a_list():
     with pytest.raises(ChainError, match="steps"):
         _chain(steps="none")
-
-
-def test_k1_in_and_out_are_channels_not_previous_loop_reads():
-    with pytest.raises(ChainError, match="in"):
-        _chain(**{"in": "BRAKE_STICK@prev"})
 
 
 # --- K2 ---------------------------------------------------------------------
@@ -418,27 +414,22 @@ def test_k10_the_name_of_a_block_is_an_identifier():
         parse_chain(doc, Path("x.cbchain"))
 
 
-# --- K11: the previous loop -------------------------------------------------
+# --- K11: the snapshot --------------------------------------------------------
 
-def test_k11_a_step_reads_the_previous_loop():
-    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS@prev"}]
-    step = _chain(steps=steps).sections["processing"].steps[0]
-    assert (step.in_ch, step.in_prev) == ("BRAKE_BUS", True)
-
-
-def test_k11_a_step_reads_the_bus_as_it_is_by_default():
-    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS"}]
-    step = _chain(steps=steps).sections["processing"].steps[0]
-    assert (step.in_ch, step.in_prev) == ("BRAKE_BUS", False)
-
-
-def test_k11_the_previous_loop_is_marked_in_the_generated_step(sheet):
-    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS@prev"}]
+def test_k11_a_step_reads_the_bus_of_another_chain_in_the_snapshot(sheet):
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "KEY_ACTIVE"}]
     text = _render(sheet, steps=steps)
-    assert ".inCh  = AnalogComBusID::BRAKE_BUS," in text
+    assert ".inCh  = DigitalComBusID::KEY_ACTIVE," in text
     assert ".inPrev = true," in text
 
 
-def test_k11_a_step_that_reads_the_bus_now_does_not_set_the_mark(sheet):
-    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS"}]
+def test_k11_a_step_reads_its_own_bus_now(sheet):
+    steps = [{"name": "speed", "fn": "cb_abs_fn", "in": "BRAKE_BUS"}]          # the `out` of the chain: its thread
+    text = _render(sheet, steps=steps)
+    assert ".inCh  = AnalogComBusID::BRAKE_BUS," in text
+    assert "inPrev" not in text
+
+
+def test_k11_a_step_reads_the_side_bus_its_chain_writes_now(sheet):
+    steps = [{"name": "side", "fn": "cb_abs_fn", "out": "KEY_ACTIVE"}, {"name": "back", "fn": "cb_abs_fn", "in": "KEY_ACTIVE"}]
     assert "inPrev" not in _render(sheet, steps=steps)

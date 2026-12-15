@@ -11,7 +11,7 @@
 #               reads it to know if the stick must come back to neutral after an emergency
 
 chain: gear
-in:  TRACTION_BUS
+in:  GEAR_BUS
 out: GEAR_BUS
 requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
@@ -20,6 +20,6 @@ body: none
 processing:
   requires: [HAS_SIM_PROC]
   block: cb_two_speed_update
-  reads:  { speed: TRACTION_BUS@prev }
+  reads:  { speed: TRACTION_BUS }
   writes: { gear: GEAR_BUS }
   cfg: { lowUpTo: 500 }        # low up to 50 % of the top speed (the block default is 20 %), a hysteresis of 2 %

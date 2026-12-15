@@ -391,7 +391,7 @@ static void takeSecondaryIn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
 static uint16_t rawA(AnalogComBusID id) { return comBus.analogBus[static_cast<uint8_t>(id)].value; }
 static void     setRawA(AnalogComBusID id, uint16_t v) { comBus.analogBus[static_cast<uint8_t>(id)].value = v; }
 
-  /** A step that reads `@prev` sees the bus as it was when the snapshot was taken, not as a section has written it since. */
+  /** A step that reads the snapshot sees the bus as it was when the snapshot was taken, not as a section has written it since. */
 void test_a_step_reads_the_previous_loop_from_the_snapshot(void) {
     CbProc procs[] = { { .name = "prev", .inCh = AnalogComBusID::BRAKE_BUS, .inPrev = true, .fn = takeSecondaryIn } };
     CbChain chain  = { .name = "c", .inCh = AnalogComBusID::TRACTION_BUS, .outCh = AnalogComBusID::BRAKE_BUS,
@@ -494,7 +494,7 @@ static const CbBlockBinding kSumWrites[] = {
     { offsetof(SumIo, back), AnalogComBusID::BRAKE_STICK, false },
 };
 
-  /** The runner fills the block from the buses (the snapshot for `@prev`), then writes its fields back. */
+  /** The runner fills the block from the buses (the snapshot for the buses of the other chains), then writes its fields back. */
 void test_a_block_is_filled_called_and_written_back(void) {
     SumIo io {};
     CbBlock m = { .name = "sum", .fn = sumBlock, .cfg = nullptr, .state = nullptr, .io = &io,
