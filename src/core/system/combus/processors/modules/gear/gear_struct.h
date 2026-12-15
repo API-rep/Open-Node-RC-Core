@@ -2,8 +2,8 @@
  * @file  gear_struct.h
  * @brief Virtual gearbox module — config and state structures.
  *
- * @details Shared between FSM primitives (`gear_fsm`) and CbProc wrappers
- *   (`cb_gear`).  Includes:
+ * @details Shared between the archived FSM primitives (`gear_fsm.*.cbpro.bak`) and CbProc wrappers
+ *   (`cb_gear.*.cbpro.bak`), and used by the sound profile.  Includes:
  *   - GearStepCfg / SubGearStepCfg / GearShiftProfile — shift threshold profiles
  *   - GearFsmState — runtime FSM state (gear, prevRpm, shift guard, sub-gear)
  *   - GearProcCfg — CbProc config (profile pointer)
@@ -47,7 +47,7 @@ struct GearStepCfg {
  *   RPM (sound) flows freely from stick by default.
  *
  *   Cruise-control mode (hold+nudge) is a proc-level option — see `CbCruiseCfg`
- *   in `cb_cruise.h` (motion proc layer, independent of the gear module).
+ *   in the archived `cb_cruise.h.cbpro.bak` (motion proc layer, independent of the gear module).
  */
 struct SubGearStepCfg {
 	uint16_t rampTime;    ///< Inertia ramp duration (ms) for this sub-gear.

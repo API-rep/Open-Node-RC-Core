@@ -245,14 +245,12 @@ def test_s9_the_real_structures_are_read_and_written(real_sheet, struct, values)
 
 
 def test_s9_every_processor_function_of_the_repository_has_its_sheet(real_sheet):
-    assert {"cb_btn_push_fn", "cb_delay_fn", "cb_scale_fn", "cb_sym_ramp_fn", "gear_fsm_fn"} <= set(real_sheet.procs)
+    assert {"cb_btn_push_fn", "cb_delay_fn", "cb_scale_fn", "cb_sym_ramp_fn"} <= set(real_sheet.procs)
 
 
-def test_s9_the_pointer_fields_of_the_brake_and_the_cruise_are_unsupported(real_sheet):
-    kinds = {f.name: f.kind for f in real_sheet.structs["CbBrakeCfg"]}
-    assert kinds["dynRampCfg"] == "unsupported"
-    kinds = {f.name: f.kind for f in real_sheet.structs["CbCruiseCfg"]}
-    assert kinds["rampState"] == "unsupported"
+def test_s9_a_pointer_field_of_a_real_config_is_unsupported(real_sheet):
+    kinds = {f.name: f.kind for f in real_sheet.structs["GearProcCfg"]}
+    assert kinds["profile"] == "unsupported"                  # a pointer to a table cannot be written in a chain
 
 
 # --- S10: the constants of the norm -----------------------------------------
