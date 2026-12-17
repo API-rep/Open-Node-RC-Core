@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_runlevel.cpp
- * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold, timeout and release.
+ * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold and release.
  *
  * @details The two setters share applyLever(); they differ only in when they call
  *   it.  The behaviour of each is in cb_runlevel.h.
@@ -8,7 +8,6 @@
 
 #include "cb_runlevel.h"
 
-#include <core/system/combus/processors/cb_time.h>   // cb_now_ms()
 
 
 
@@ -100,34 +99,6 @@ void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed) {
 		// Check for the held run level
 	if (value == static_cast<uint16_t>(cfg->hold)) {
 		claimed = true;
-	}
-}
-
-	/// While the run level is `from` and the lever is true, `to` once the time is over.
-void cb_runlevel_timeout_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
-	const auto* cfg   = static_cast<const CbRunlevelTimeoutCfg*>(proc->cfg);
-	auto*       state = static_cast<CbRunlevelTimeoutState*>(proc->state);
-
-		// Check the window: the run level (`from`, or any), what there is left to do, and the lever
-	const bool inLevel = !cfg->from.has_value() || value == static_cast<uint16_t>(cfg->from.value());
-
-	const bool lever = !proc->inCh.has_value() || proc->inValue != 0;
-
-	if (!inLevel || value == static_cast<uint16_t>(cfg->to) || !lever) {
-		state->counting = false;
-		return;
-	}
-
-	const uint32_t now = cb_now_ms();
-
-	if (!state->counting) {
-		state->counting = true;
-		state->startMs  = now;
-	}
-
-	if ((now - state->startMs) >= cfg->timeoutMs) {
-		value           = static_cast<uint16_t>(cfg->to);
-		state->counting = false;
 	}
 }
 

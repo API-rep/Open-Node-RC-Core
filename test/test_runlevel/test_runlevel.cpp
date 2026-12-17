@@ -32,6 +32,8 @@
  *    18  the request is consumed when the machine is IDLE, SLEEPING or HALT, and consuming it
  *        stops nothing;
  *    19  IDLE for the time of its config → SLEEPING; a press wakes it; a press never sleeps it.
+ *    20  the idle timeout (step of the key chain): the inputs at rest for 2 min lower the key, the runlevel
+ *        chain goes through TURNING_OFF; an input that moves restarts it; HALT is never left.
  *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
  *
  *   Then the runner: a centred channel comes back unchanged, a value beyond the bus is held.
@@ -49,6 +51,7 @@
 #include <core/system/combus/processors/proc_chain.h>
 #include <core/system/combus/processors/base/cb_io.h>
 #include <core/system/combus/processors/base/cb_runlevel.h>
+#include <core/system/combus/processors/base/cb_timeout.h>
 #include <core/system/combus/processors/input/cb_btn.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
@@ -606,80 +609,88 @@ void test_a_block_is_filled_called_and_written_back(void) {
                                      "a centred bus must be written back as its raw value");
 }
 
-  /** Several blocks run in order. */
-// =============================================================================
-// IDLE TIMEOUT  (RUNNING with every input of the operator at rest for 2 min → IDLE)
+  // =============================================================================
+// IDLE TIMEOUT  (the key on and every input of the operator at rest for 2 min → the key falls → TURNING_OFF)
 // =============================================================================
 
 static constexpr uint32_t kIdleMs = 2u * 60u * 1000u;
 
-void test_idle_timeout_running_with_the_inputs_at_rest_goes_idle_after_two_minutes(void) {
-    setRunLevel(RunLevel::RUNNING);
+void test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes(void) {
+    startRunning();
     setInputsSafe(true);
-    cycle();                                                      // the window opens
+    cycleAll();                                                   // the window opens
 
     s_nowMs += kIdleMs - 1u;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
+    TEST_ASSERT_TRUE(keyActive());
 
     s_nowMs += 1u;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    cycleAll();                                                   // the key falls: the runlevel chain stops the machine
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the idle timeout did not lower the key");
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::TURNING_OFF), rl(), "the idle timeout must go through TURNING_OFF");
+
+    setRunLevel(RunLevel::IDLE);                                  // main.cpp: TURNING_OFF → IDLE
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    TEST_ASSERT_FALSE(keyActive());
 }
 
 void test_idle_timeout_an_input_that_moves_restarts_the_two_minutes(void) {
-    setRunLevel(RunLevel::RUNNING);
+    startRunning();
     setInputsSafe(true);
-    cycle();
+    cycleAll();
 
     s_nowMs += 100u * 1000u;                                      // 100 s at rest, then a stick moves
     setInputsSafe(false);
-    cycle();
+    cycleAll();
 
     setInputsSafe(true);
-    cycle();                                                      // at rest again: a full time from here
+    cycleAll();                                                   // at rest again: a full time from here
     s_nowMs += kIdleMs - 1u;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
 
     s_nowMs += 1u;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::TURNING_OFF), rl());
 }
 
 void test_idle_timeout_an_input_held_keeps_the_machine_running(void) {
-    setRunLevel(RunLevel::RUNNING);
+    startRunning();
     setInputsSafe(false);
 
     for (uint8_t i = 0u; i < 20u; ++i) {                          // 20 x 30 s = 10 min
         s_nowMs += 30u * 1000u;
-        cycle();
+        cycleAll();
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
+    TEST_ASSERT_TRUE(keyActive());
 }
 
 void test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once(void) {
     setRunLevel(RunLevel::IDLE);
     setInputsSafe(true);
 
-    for (uint8_t i = 0u; i < 20u; ++i) {                          // 10 min at rest in IDLE: the time never counts there
+    for (uint8_t i = 0u; i < 20u; ++i) {                          // 10 min at rest in IDLE: the key is off, nothing counts
         s_nowMs += 30u * 1000u;
-        cycle();
+        cycleAll();
     }
 
-    setRunLevel(RunLevel::RUNNING);                               // the machine starts
+    startRunning();                                               // the pilot starts the machine
     s_nowMs += 1000u;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
+    TEST_ASSERT_TRUE(keyActive());
 }
 
 void test_idle_timeout_does_not_leave_halt(void) {
     setRunLevel(RunLevel::HALT);
     setInputsSafe(true);
-    cycle();
+    cycleAll();
     s_nowMs += 2u * kIdleMs;
-    cycle();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runLevel()));
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
 }
 
 
@@ -764,7 +775,7 @@ void setup() {
     RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
     RUN_TEST(test_a_block_is_filled_called_and_written_back);
     RUN_TEST(test_blocks_run_in_order);
-    RUN_TEST(test_idle_timeout_running_with_the_inputs_at_rest_goes_idle_after_two_minutes);
+    RUN_TEST(test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes);
     RUN_TEST(test_idle_timeout_an_input_that_moves_restarts_the_two_minutes);
     RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);
     RUN_TEST(test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once);

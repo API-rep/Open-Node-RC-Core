@@ -26,6 +26,7 @@
 #include <core/system/combus/processors/base/cb_io.h>
 #include <core/system/combus/processors/base/cb_reset.h>
 #include <core/system/combus/processors/base/cb_runlevel.h>
+#include <core/system/combus/processors/base/cb_timeout.h>
 #include <core/system/combus/processors/input/cb_btn.h>
 #include <core/system/combus/processors/logic/cb_delay.h>
 #include <core/system/combus/processors/logic/cb_or.h>
@@ -451,20 +452,20 @@ void test_runlevel_hold_claims_on_the_held_level(void)
 
 
 // =============================================================================
-// 5 bis. CB_RUNLEVEL_TIMEOUT
+// 5 bis. CB_TIMEOUT
 // =============================================================================
 
-static const CbRunlevelTimeoutCfg kIdleCfg { .timeoutMs = 1000u, .to = RunLevel::IDLE, .from = RunLevel::RUNNING };
+static const CbTimeoutCfg kIdleCfg { .timeoutMs = 1000u, .to = static_cast<int32_t>(RunLevel::IDLE), .from = static_cast<int32_t>(RunLevel::RUNNING) };
 
 static constexpr int32_t kRlRunning  = static_cast<int32_t>(RunLevel::RUNNING);
 static constexpr int32_t kRlIdle     = static_cast<int32_t>(RunLevel::IDLE);
 static constexpr int32_t kRlStarting = static_cast<int32_t>(RunLevel::STARTING);
 
 
-void test_runlevel_timeout_writes_the_target_when_the_time_is_over(void)
+void test_timeout_writes_the_target_when_the_time_is_over(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 
 	expect(call(p, 0u,    1, kRlRunning), kRlRunning, false, 0);        // the window opens
 	expect(call(p, 999u,  1, kRlRunning), kRlRunning, false, 0);        // 999 ms: not yet
@@ -472,10 +473,10 @@ void test_runlevel_timeout_writes_the_target_when_the_time_is_over(void)
 }
 
 
-void test_runlevel_timeout_restarts_when_the_lever_falls(void)
+void test_timeout_restarts_when_the_lever_falls(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 
 	call(p, 0u, 1, kRlRunning);
 	call(p, 900u, 0, kRlRunning);                                        // an input moved
@@ -485,10 +486,10 @@ void test_runlevel_timeout_restarts_when_the_lever_falls(void)
 }
 
 
-void test_runlevel_timeout_never_counts_in_another_run_level(void)
+void test_timeout_never_counts_in_another_run_level(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 
 	call(p, 0u, 1, kRlIdle);
 	expect(call(p, 5000u, 1, kRlIdle), kRlIdle, false, 0);               // long at rest in IDLE: nothing
@@ -498,10 +499,10 @@ void test_runlevel_timeout_never_counts_in_another_run_level(void)
 }
 
 
-void test_runlevel_timeout_restarts_when_the_run_level_changes(void)
+void test_timeout_restarts_when_the_run_level_changes(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 
 	call(p, 0u, 1, kRlRunning);
 	call(p, 500u, 1, kRlStarting);                                       // another level in between
@@ -511,20 +512,20 @@ void test_runlevel_timeout_restarts_when_the_run_level_changes(void)
 }
 
 
-void test_runlevel_timeout_leaves_a_value_that_is_not_its_level_alone(void)
+void test_timeout_leaves_a_value_that_is_not_its_level_alone(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 
 	expect(call(p, 0u,     1, kRlStarting), kRlStarting, false, 0);
 	expect(call(p, 99999u, 1, kRlStarting), kRlStarting, false, 0);
 }
 
 
-void test_runlevel_timeout_without_a_lever_channel_counts_as_always_true(void)
+void test_timeout_without_a_lever_channel_counts_as_always_true(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };           // no inCh: no lever to read
+	CbTimeoutState st {};
+	CbProc p { .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };           // no inCh: no lever to read
 
 	call(p, 0u, 0, kRlRunning);                                                         // whatever the secondary value is
 	expect(call(p, 999u,  0, kRlRunning), kRlRunning, false, 0);
@@ -532,11 +533,11 @@ void test_runlevel_timeout_without_a_lever_channel_counts_as_always_true(void)
 }
 
 
-void test_runlevel_timeout_without_a_from_counts_in_any_run_level(void)
+void test_timeout_without_a_from_counts_in_any_run_level(void)
 {
-	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 1000u, .to = RunLevel::IDLE };      // no `from`: any level
-	CbRunlevelTimeoutState     st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+	const CbTimeoutCfg cfg { .timeoutMs = 1000u, .to = static_cast<int32_t>(RunLevel::IDLE) };      // no `from`: any level
+	CbTimeoutState     st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &cfg, .state = &st };
 
 	call(p, 0u, 1, kRlStarting);
 	expect(call(p, 999u,  1, kRlStarting), kRlStarting, false, 0);
@@ -547,11 +548,11 @@ void test_runlevel_timeout_without_a_from_counts_in_any_run_level(void)
 }
 
 
-void test_runlevel_timeout_does_not_count_when_the_value_is_already_the_target(void)
+void test_timeout_does_not_count_when_the_value_is_already_the_target(void)
 {
-	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 1000u, .to = RunLevel::IDLE };
-	CbRunlevelTimeoutState     st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+	const CbTimeoutCfg cfg { .timeoutMs = 1000u, .to = static_cast<int32_t>(RunLevel::IDLE) };
+	CbTimeoutState     st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &cfg, .state = &st };
 
 	call(p, 0u, 1, kRlIdle);
 	TEST_ASSERT_FALSE(st.counting);                                                  // already there: no window opens
@@ -560,10 +561,10 @@ void test_runlevel_timeout_does_not_count_when_the_value_is_already_the_target(v
 }
 
 
-void test_runlevel_timeout_across_the_wrap_of_millis(void)
+void test_timeout_across_the_wrap_of_millis(void)
 {
-	CbRunlevelTimeoutState st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &kIdleCfg, .state = &st };
+	CbTimeoutState st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &kIdleCfg, .state = &st };
 	const uint32_t t0 = 0xFFFFFF00u;
 
 	call(p, t0, 1, kRlRunning);
@@ -572,11 +573,24 @@ void test_runlevel_timeout_across_the_wrap_of_millis(void)
 }
 
 
-void test_runlevel_timeout_takes_its_time_and_its_target_from_the_config(void)
+void test_timeout_lowers_a_lever_that_is_not_a_run_level(void)
 {
-	const CbRunlevelTimeoutCfg cfg { .timeoutMs = 50u, .to = RunLevel::SLEEPING, .from = RunLevel::IDLE };
-	CbRunlevelTimeoutState     st {};
-	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_runlevel_timeout_fn, .cfg = &cfg, .state = &st };
+	const CbTimeoutCfg cfg { .timeoutMs = 1000u, .to = 0 };           // a lever (the key): 1 → 0, no `from`
+	CbTimeoutState     st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &cfg, .state = &st };
+
+	expect(call(p, 0u,    1, 1), 1, false, 0);                        // the window opens
+	expect(call(p, 999u,  1, 1), 1, false, 0);
+	expect(call(p, 1000u, 1, 1), 0, false, 0);                        // the time is over: the lever falls
+	expect(call(p, 2000u, 1, 0), 0, false, 0);                        // already 0: nothing counts
+}
+
+
+void test_timeout_takes_its_time_and_its_target_from_the_config(void)
+{
+	const CbTimeoutCfg cfg { .timeoutMs = 50u, .to = static_cast<int32_t>(RunLevel::SLEEPING), .from = static_cast<int32_t>(RunLevel::IDLE) };
+	CbTimeoutState     st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &cfg, .state = &st };
 
 	call(p, 0u, 1, kRlIdle);
 	expect(call(p, 49u, 1, kRlIdle), kRlIdle, false, 0);
@@ -1230,19 +1244,20 @@ void setup()
 	RUN_TEST(test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
 	RUN_TEST(test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral);
 	RUN_TEST(test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick);
-	RUN_TEST(test_runlevel_timeout_writes_the_target_when_the_time_is_over);
-	RUN_TEST(test_runlevel_timeout_restarts_when_the_lever_falls);
-	RUN_TEST(test_runlevel_timeout_never_counts_in_another_run_level);
-	RUN_TEST(test_runlevel_timeout_restarts_when_the_run_level_changes);
-	RUN_TEST(test_runlevel_timeout_leaves_a_value_that_is_not_its_level_alone);
-	RUN_TEST(test_runlevel_timeout_without_a_lever_channel_counts_as_always_true);
-	RUN_TEST(test_runlevel_timeout_without_a_from_counts_in_any_run_level);
+	RUN_TEST(test_timeout_writes_the_target_when_the_time_is_over);
+	RUN_TEST(test_timeout_restarts_when_the_lever_falls);
+	RUN_TEST(test_timeout_never_counts_in_another_run_level);
+	RUN_TEST(test_timeout_restarts_when_the_run_level_changes);
+	RUN_TEST(test_timeout_leaves_a_value_that_is_not_its_level_alone);
+	RUN_TEST(test_timeout_without_a_lever_channel_counts_as_always_true);
+	RUN_TEST(test_timeout_without_a_from_counts_in_any_run_level);
 	RUN_TEST(test_runlevel_release_puts_the_lever_back_to_zero_in_the_levels_of_the_set);
 	RUN_TEST(test_runlevel_release_leaves_the_lever_alone_in_the_other_levels);
 	RUN_TEST(test_runlevel_release_ignores_a_value_that_is_not_a_run_level);
-	RUN_TEST(test_runlevel_timeout_does_not_count_when_the_value_is_already_the_target);
-	RUN_TEST(test_runlevel_timeout_across_the_wrap_of_millis);
-	RUN_TEST(test_runlevel_timeout_takes_its_time_and_its_target_from_the_config);
+	RUN_TEST(test_timeout_does_not_count_when_the_value_is_already_the_target);
+	RUN_TEST(test_timeout_across_the_wrap_of_millis);
+	RUN_TEST(test_timeout_lowers_a_lever_that_is_not_a_run_level);
+	RUN_TEST(test_timeout_takes_its_time_and_its_target_from_the_config);
 	RUN_TEST(test_two_speed_starts_in_low_at_rest);
 	RUN_TEST(test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis);
 	RUN_TEST(test_two_speed_reads_the_size_of_the_speed_not_its_sign);

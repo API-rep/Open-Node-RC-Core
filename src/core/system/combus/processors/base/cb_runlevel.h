@@ -2,17 +2,17 @@
  * @file  cb_runlevel.h
  * @brief Processors that read or write the run level (STARTING, RUNNING, IDLE, HALT...).
  *
- * @details Five processors, all working on the pipeline `value` of a chain
+ * @details Four processors, all working on the pipeline `value` of a chain
  *   (read-modify-write, never a side call to `combus_set_analog()`).  They are
  *   built to sit in the run-level chain (`inCh` = lever, chain value = RUNLEVEL),
- *   except the release one, which sits in the chain of a lever.
+ *   except the release one, which sits in the chain of a lever.  The delays (idle, sleep)
+ *   are `cb_timeout_fn` (cb_timeout.h).
  *
  *   | Processor               | What it does                                              |
  *   |-------------------------|-----------------------------------------------------------|
  *   | cb_runlevel_fn          | While the lever is true (false), forces a run level.      |
  *   | cb_runlevel_once_fn     | Same, but only at the moment the lever changes.           |
  *   | cb_runlevel_hold_fn     | Freezes the run level once a given one is reached.        |
- *   | cb_runlevel_timeout_fn  | Moves to another run level after a delay (idle timeout).  |
  *   | cb_runlevel_release_fn  | Puts a lever (the key) back to 0 in some run levels.      |
  *
  *   Rules of the two setters (`cb_runlevel_fn`, `cb_runlevel_once_fn`):
@@ -71,18 +71,9 @@ struct CbRunlevelReleaseCfg {
 	uint16_t levels;   ///< The run levels that release the lever: bit n is `RunLevel` n (IDLE = bit 0).
 };
 
-/**
- * @brief Config of the timeout: delay, target level, level it counts in.
- */
-struct CbRunlevelTimeoutCfg {
-	uint32_t                timeoutMs;                  ///< How long the lever must stay true, in ms (no lever channel: always true).
-	RunLevel                to;                         ///< The run level written when the time is over.
-	std::optional<RunLevel> from = std::nullopt;        ///< The run level the time counts in.  nullopt = any.
-};
-
 
 // =============================================================================
-// 2. STATE (edge-triggered and timeout variants)
+// 2. STATE (edge-triggered variant)
 // =============================================================================
 
 /**
@@ -93,16 +84,6 @@ struct CbRunlevelTimeoutCfg {
  */
 struct CbRunlevelOnceState {
 	uint16_t prevValue = 0u;   ///< Previous lever reading (0 or non-zero).
-};
-
-/**
- * @brief State of the timeout: delay running or not, and its start.
- *
- * @details Zero-init is valid: no window is open.  One instance per CbProc.
- */
-struct CbRunlevelTimeoutState {
-	bool     counting = false;   ///< The window is open: the run level is `from` and the lever is true.
-	uint32_t startMs  = 0u;      ///< Start of the window, valid while `counting`.
 };
 
 
@@ -160,27 +141,6 @@ void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed);
  * @cbproc cb_runlevel_hold_fn  cfg=CbRunlevelHoldCfg  stateless
  */
 void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed);
-
-
-/**
- * @brief Changes the run level after a delay (idle timeout).
- *
- * @details The time counts while the lever (`proc->inValue`; always true when the step has no
- *   `inCh`) is true AND the pipeline `value`
- *   is `cfg->from` (any run level when `from` is not given).  A change of either restarts it from
- *   zero: a lever that falls, or a run level that is not `from` any more (the time never counts in
- *   another level, so a machine that has been at rest for long before it reaches `from` starts a
- *   full time).  Nothing counts when `value` is already `cfg->to`.  When `timeoutMs` has passed,
- *   `value` becomes `cfg->to`.  Never claims the chain.  The window is a flag and a
- *   start (`cb_now_ms()`), safe across the wrap of `millis()`.
- *
- * @param proc     CbProc descriptor.  `cfg` = CbRunlevelTimeoutCfg*, `state` = CbRunlevelTimeoutState*.
- * @param value    Pipeline value (in/out) — set to `cfg->to` when the time is over.
- * @param claimed  Not modified.
- *
- * @cbproc cb_runlevel_timeout_fn  cfg=CbRunlevelTimeoutCfg  state=CbRunlevelTimeoutState
- */
-void cb_runlevel_timeout_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 /**

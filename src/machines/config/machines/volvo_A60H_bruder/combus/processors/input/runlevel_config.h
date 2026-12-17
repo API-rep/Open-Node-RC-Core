@@ -4,12 +4,12 @@
  *
  * @details Private include — included only from proc_config.cpp.
  *   Context provided by umbrella (do not include standalone):
- *     CbRunlevelCfg, CbRunlevelHoldCfg, CbRunlevelTimeoutCfg, CbRunlevelOnceState,
- *     CbRunlevelTimeoutState, CbProc, cb_runlevel_fn, cb_runlevel_once_fn,
- *     cb_runlevel_hold_fn, cb_runlevel_timeout_fn,
+ *     CbRunlevelCfg, CbRunlevelHoldCfg, CbTimeoutCfg, CbRunlevelOnceState,
+ *     CbTimeoutState, CbProc, cb_runlevel_fn, cb_runlevel_once_fn,
+ *     cb_runlevel_hold_fn, cb_timeout_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [halt_hold, failsafe, start, stop, safe_init, idle_timeout,
+ *   Chain function: RUNLEVEL → [halt_hold, failsafe, start, stop, safe_init,
  *   sleep_timeout, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
@@ -51,21 +51,13 @@
  *                 Gated by `-D HAS_REMOTE` (the board that acquires the
  *                 commands, the main board).
  *
- *   5  idle_timeout: inCh = INPUTS_SAFE_INIT.  TIMER (cb_runlevel_timeout_fn).
- *                 While RUNNING and every input of the operator is at rest, the time
- *                 of its config (2 min) counts; over, RUNLEVEL=IDLE.  An input that moves,
- *                 or another run level, restarts it from zero, so a start never falls back
- *                 at once.  INPUTS_SAFE_INIT is the list of the inputs that matter for safety
- *                 (safeAtInit): the notion is the one of the core, not of a traction.
- *                 Gated by `-D HAS_REMOTE` and `-D HAS_IGNIT_KEY`: without a key, nothing could
- *                 start the machine again.
- *
- *   6  sleep_timeout: no lever.  TIMER (cb_runlevel_timeout_fn).
+ *   5  sleep_timeout: no lever.  TIMER (cb_timeout_fn).
  *                 While IDLE, the time of its config (15 min) counts; over, RUNLEVEL=SLEEPING.
  *                 The key has consumed itself in IDLE, so it needs no condition on the key.
- *                 Gated by `-D HAS_IGNIT_KEY`, like idle_timeout.
+ *                 Gated by `-D HAS_IGNIT_KEY`: without a key, nothing could wake the machine.
+ *                 The idle timeout (RUNNING → IDLE) is not here: it is a step of the key chain.
  *
- *   7  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
+ *   6  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
  *                 FAILSAFE_SOFT is the OR-aggregated health of the command
  *                 sources and of the links to other nodes, computed by the
  *                 failsafe_soft_chain.  While it is true, RUNLEVEL=IDLE on
@@ -129,22 +121,12 @@ static constexpr CbRunlevelCfg kSafeInitRunlevelCfg {
 };
 #endif  // HAS_REMOTE
 
-#if defined(HAS_REMOTE) && defined(HAS_IGNIT_KEY)
-  ///  idle_timeout — RUNNING with every input of the operator at rest for 2 min → IDLE.
-  ///  The time is the one of the processor: a live or rom config can change it later.
-static constexpr CbRunlevelTimeoutCfg kIdleTimeoutCfg {
-    .timeoutMs = 2u * 60u * 1000u,
-    .to        = RunLevel::IDLE,
-    .from      = RunLevel::RUNNING,      ///< Only the time spent RUNNING counts.
-};
-#endif  // HAS_REMOTE && HAS_IGNIT_KEY
-
 #if defined(HAS_IGNIT_KEY)
   ///  sleep_timeout — IDLE for 15 min → SLEEPING.  No lever: the key has consumed itself in IDLE.
-static constexpr CbRunlevelTimeoutCfg kSleepTimeoutCfg {
+static constexpr CbTimeoutCfg kSleepTimeoutCfg {
     .timeoutMs = 15u * 60u * 1000u,
-    .to        = RunLevel::SLEEPING,
-    .from      = RunLevel::IDLE,
+    .to        = static_cast<int32_t>(RunLevel::SLEEPING),
+    .from      = static_cast<int32_t>(RunLevel::IDLE),
 };
 #endif  // HAS_IGNIT_KEY
 
@@ -168,12 +150,7 @@ static CbRunlevelOnceState gStartOnceState {};
 static CbRunlevelOnceState gStopOnceState  {};
 
   //  sleep_timeout window — the time spent in IDLE.
-static CbRunlevelTimeoutState gSleepTimeoutState {};
-#endif
-
-#if defined(HAS_REMOTE) && defined(HAS_IGNIT_KEY)
-  //  idle_timeout window — the time the inputs have been at rest while RUNNING.
-static CbRunlevelTimeoutState gIdleTimeoutState {};
+static CbTimeoutState gSleepTimeoutState {};
 #endif
 
 
@@ -189,9 +166,8 @@ static CbRunlevelTimeoutState gIdleTimeoutState {};
  *   2  start         : EDGE-TRIGGERED — KEY_ACTIVE rises → STARTING.
  *   3  stop          : EDGE-TRIGGERED — KEY_ACTIVE falls while RUNNING → TURNING_OFF.
  *   4  safe_init     : CONTINUOUS — STARTING with an input held (INPUTS_SAFE_INIT false) → IDLE.
- *   5  idle_timeout  : TIMER — RUNNING with the inputs at rest for the time of its config → IDLE.
- *   6  sleep_timeout : TIMER — IDLE for the time of its config → SLEEPING.
- *   7  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
+ *   5  sleep_timeout : TIMER — IDLE for the time of its config → SLEEPING.
+ *   6  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
  *   Priority: halt_hold > failsafe > failsafe_soft > start, stop.  Failsafe
  *   always wins (it claims the chain), and the HALT it writes is held by
@@ -237,25 +213,16 @@ static CbProc kRunlevelProcs[] = {
       .state = nullptr,
     },
 #endif
-#if defined(HAS_REMOTE) && defined(HAS_IGNIT_KEY)
-      // 5. idle_timeout — TIMER: RUNNING with every input at rest for the time of its config → IDLE.
-    { .name  = "idle_timeout",
-      .inCh  = DigitalComBusID::INPUTS_SAFE_INIT,
-      .fn    = cb_runlevel_timeout_fn,
-      .cfg   = &kIdleTimeoutCfg,
-      .state = &gIdleTimeoutState,
-    },
-#endif
 #if defined(HAS_IGNIT_KEY)
-      // 6. sleep_timeout — TIMER: IDLE for the time of its config → SLEEPING.  No lever: always true.
+      // 5. sleep_timeout — TIMER: IDLE for the time of its config → SLEEPING.  No lever: always true.
     { .name  = "sleep_timeout",
-      .fn    = cb_runlevel_timeout_fn,
+      .fn    = cb_timeout_fn,
       .cfg   = &kSleepTimeoutCfg,
       .state = &gSleepTimeoutState,
     },
 #endif
 #if defined(HAS_FAILSAFE)
-      // 7. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
+      // 6. failsafe_soft — CONTINUOUS, last: FAILSAFE_SOFT true → RUNLEVEL=IDLE, over what the key wrote.
     { .name  = "failsafe_soft",
       .inCh  = DigitalComBusID::FAILSAFE_SOFT,
       .fn    = cb_runlevel_fn,

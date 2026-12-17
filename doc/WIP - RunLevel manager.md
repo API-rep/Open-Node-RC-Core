@@ -60,17 +60,18 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 ```
 ENTRÉES                     CHAÎNE « CLÉ »  (HAS_IGNIT_KEY)            SORTIE
 KEY_BTN (appui, maintien)   key_on        : appui → 1             ┐
-RUNLEVEL (réaction)         key_off       : maintien 3 s → 0      ├─►  KEY_ACTIVE (le levier)
+INPUTS_SAFE_INIT (repos)    key_off       : maintien 3 s → 0      ├─►  KEY_ACTIVE (le levier)
+RUNLEVEL (réaction)         idle_timeout  : repos 2 min → 0       │
                             key_release   : se consomme quand     ┘
                                             le niveau est IDLE, SLEEPING ou HALT
 
-CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · idle_timeout · sleep_timeout · failsafe_soft
+CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · sleep_timeout · failsafe_soft
 ```
 
 **La clé se consomme.** `key_release` (processeur `cb_runlevel_release_fn`, `base/cb_runlevel`, config : un masque de niveaux) remet `KEY_ACTIVE` à 0 tant que `RUNLEVEL` est dans le masque. `KEY_ACTIVE` ne reste donc plus accroché à 1 après un `IDLE` forcé (délai d'inactivité, faute douce, démarrage refusé) : redémarrer, c'est un nouvel appui, donc un nouveau front. Conséquences :
 - **`resume` disparaît** : son rôle (un appui en `IDLE` alors que `KEY_ACTIVE` est déjà à 1) n'existe plus.
 - La chaîne du runlevel a deux étapes de levier à la place de `runlevel` et `resume` : **`start`** (front montant de `KEY_ACTIVE` → `STARTING`, depuis n'importe quel niveau, pour réveiller aussi `SLEEPING`) et **`stop`** (front descendant → `TURNING_OFF`, **seulement depuis `RUNNING`**, pour qu'une consommation de la clé à l'arrêt ne relance pas un arrêt).
-- **Le délai de veille** n'a plus besoin de regarder la clé : `sleep_timeout` (`cb_runlevel_timeout_fn`, `from: IDLE`, `to: SLEEPING`, 15 min) compte le temps passé en `IDLE`. Le levier d'un `cb_runlevel_timeout_fn` est facultatif : un `inCh` absent compte comme « toujours vrai ». `kSleepTimeoutMs` et `stateTM` quittent `main.cpp`.
+- **Le délai de veille** n'a plus besoin de regarder la clé : `sleep_timeout` (`cb_timeout_fn`, `from: IDLE`, `to: SLEEPING`, 15 min) compte le temps passé en `IDLE`. Le levier d'un `cb_runlevel_timeout_fn` est facultatif : un `inCh` absent compte comme « toujours vrai ». `kSleepTimeoutMs` et `stateTM` quittent `main.cpp`.
 
 **Le piège du premier cycle.** La chaîne de la clé tourne avant celle du runlevel, et `RUNLEVEL` vaut encore `IDLE` pendant le cycle de l'appui. `key_on` **réserve la chaîne** quand il se déclenche (`claimed`) : `key_release` est sautée ce cycle-là, l'appui est vu par le runlevel, et le cycle suivant le niveau est déjà `STARTING` puis `RUNNING`. Sans cette réservation, l'appui serait annulé avant d'avoir servi.
 
@@ -81,6 +82,8 @@ CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · idle_t
 
 **Machine sans clé** (`HAS_IGNIT_KEY` absent). Rien ne peut la remettre en marche une fois en `IDLE` ou `SLEEPING` : sans levier, un délai qui l'y envoie la perdrait. **Les deux délais (inactivité et veille) sont donc sous `HAS_IGNIT_KEY`**, comme la clé. Une machine sans clé reste au niveau où elle démarre. Le jour où une autre source (un bouton de la télécommande, un module) fournit le levier de démarrage, ce drapeau se généralise en « il existe un levier de démarrage » ; ce n'est pas construit.
 
-**Ordre.** (1) le processeur `cb_runlevel_release_fn` et le levier facultatif de `cb_runlevel_timeout_fn` ; (2) la chaîne de la clé et la chaîne du runlevel de la Volvo ; (3) `main.cpp` sans délai de veille ni `stateTM` ; (4) les tests : la chaîne de la clé et les rangées au niveau du pilote ; (5) essai sur le camion.
+**Ordre.** (1) le processeur `cb_runlevel_release_fn` et le levier facultatif du processeur de délai ; (2) la chaîne de la clé et la chaîne du runlevel de la Volvo ; (3) `main.cpp` sans délai de veille ni `stateTM` ; (4) les tests : la chaîne de la clé et les rangées au niveau du pilote ; (5) essai sur le camion.
 
 <!-- EOF WIP - RunLevel manager.md -->
+
+**Le délai d'inactivité passe dans la chaîne de la clé (2026-12-17).** `idle_timeout` n'écrit plus `IDLE` : c'est une étape de `key_runlevel` (avant `key_release`, sous `HAS_REMOTE`) qui remet `KEY_ACTIVE` à 0 après 2 min de repos, « comme si le pilote coupait le contact ». La chaîne du runlevel y voit la chute du levier (`stop`) : `RUNNING` → `TURNING_OFF` → `IDLE`, le même chemin qu'un arrêt par la clé (feux de stationnement et de cabine compris). Sans clé, plus de délai d'inactivité : la chaîne n'existe pas. Le processeur de délai est devenu générique, `cb_timeout_fn` (`base/cb_timeout`) : `to` et `from` sont des valeurs brutes, écrites avec un `static_cast<int32_t>(RunLevel::X)` quand c'est un niveau. Le nommer par l'enum directement dans une `.cbchain` demandera un support du builder (champ entier nommé par une énumération), à voir à la migration en `.cbchain`.

@@ -6,8 +6,8 @@
  *   Compiled only in machine-node builds (IS_MAINBOARD guard).
  *
  *   INPUT pipelines left in C++ (the others are `.cbchain` files of the machine type):
- *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> key_release -> out(KEY_ACTIVE)
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> start -> stop -> safe_init -> idle_timeout
+ *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> idle_timeout -> key_release -> out(KEY_ACTIVE)
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> start -> stop -> safe_init
  *                          -> sleep_timeout -> failsafe_soft -> out(RUNLEVEL)
  *   Both belong to the future key and run level module.
  *
@@ -25,6 +25,7 @@
 #include <core/system/combus/combus_defs.h>                                          // ChanLayer
 #include <core/system/combus/processors/input/cb_btn.h>    // cb_btn_push_fn, cb_btn_toggle_fn, cb_btn_inc_fn, cb_btn_dec_fn, CbBtnCfg, CbBtnState, CbBtnTrigger
 #include <core/system/combus/processors/base/cb_runlevel.h>               // cb_runlevel_fn, cb_runlevel_hold_fn, CbRunlevelCfg
+#include <core/system/combus/processors/base/cb_timeout.h>                // cb_timeout_fn, CbTimeoutCfg, CbTimeoutState
 #include <core/system/combus/processors/base/cb_bypass.h>                 // cb_bypass_fn
 #include <core/system/combus/processors/math/cb_center.h>                 // cb_center_fn, CbCenterCfg
 #include <core/system/combus/processors/math/cb_abs.h>                    // cb_abs_fn
@@ -33,7 +34,7 @@
 
 // Chain configs — included in any order (no cross-dependencies between input chains).
 // All types and function pointers are resolved by the common includes above.
-#include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off + key_release
+#include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off + idle_timeout + key_release
 #include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + start + stop + timeouts + failsafe_soft
 
 
