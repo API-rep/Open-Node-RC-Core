@@ -1,6 +1,6 @@
 /*!****************************************************************************
  * @file  key_runlevel_config.h
- * @brief Dumper truck — INPUT key chain: cfg, state, proc array.
+ * @brief INPUT key chain: cfg, state, proc array (default config of the run-level module).
  *
  * @details Private include — included only from proc_config.cpp.
  *   Context provided by umbrella (do not include standalone):

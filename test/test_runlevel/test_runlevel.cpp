@@ -59,8 +59,8 @@
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
-#include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/key_runlevel_config.h>
-#include <machines/config/machines/volvo_A60H_bruder/combus/processors/input/runlevel_config.h>
+#include <machines/system/runlevel/key_runlevel_config.h>
+#include <machines/system/runlevel/runlevel_config.h>
 
 
 

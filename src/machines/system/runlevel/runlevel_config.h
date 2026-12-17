@@ -1,6 +1,6 @@
 /*!****************************************************************************
  * @file  runlevel_config.h
- * @brief Dumper truck — INPUT runlevel chain: cfg, state, proc array.
+ * @brief INPUT runlevel chain: cfg, state, proc array (default config of the run-level module).
  *
  * @details Private include — included only from proc_config.cpp.
  *   Context provided by umbrella (do not include standalone):

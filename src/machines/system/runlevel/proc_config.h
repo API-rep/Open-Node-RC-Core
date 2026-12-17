@@ -1,6 +1,6 @@
 /*!****************************************************************************
  * @file  proc_config.h
- * @brief Dumper truck — INPUT chain declarations (class-level, button processors).
+ * @brief The key and run-level chains: declarations (run-level module, generic to every machine).
  *
  * @details Exposes the INPUT CbChain array consumed by the first runner
  *   in the machine main loop.  Included from the vehicle header (IS_MAINBOARD
