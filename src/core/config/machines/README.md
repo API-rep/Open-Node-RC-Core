@@ -17,7 +17,7 @@ machines/
 ├── dumper_truck/              ← One machine family
 │   ├── dumper_truck.mtype     ← The couplers the family supports, and the BASE models it picks
 │   ├── combus/*.cb            ← Its other ComBus channels (inputs: BOARD)
-│   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM)
+│   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM); none for now (KEY_ACTIVE belongs to the run-level module)
 │   ├── inputs/
 │   │   ├── input.cb           ← Inputs of the type (*_STICK, *_BTN: BOARD, HAS_REMOTE)
 │   │   └── ps4_map.*          ← Mapper of the PS4 source: its channels → the inputs

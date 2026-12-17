@@ -47,7 +47,7 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 
 ## 5. Ordre de travail proposé
 
-1. **Fait (2026-12-14)** : la graine, `src/machines/system/runlevel_manager.h` avec `runlevel_after_halt()`, appelée par `main`. Test hôte (0 échec, 7 avec un mutant) et deux tests Unity dans `test_runlevel` (à jouer sur la carte de test).
+1. **Fait (2026-12-14)** : la graine, `src/core/system/runlevel/runlevel_manager.h` avec `runlevel_after_halt()`, appelée par `main`. Test hôte (0 échec, 7 avec un mutant) et deux tests Unity dans `test_runlevel` (à jouer sur la carte de test).
 2. Déplacer le suivi, le `switch` et le cliquet dans `runlevel_manager.cpp` (`runlevel_update(bus)`), **sans changer de comportement** ; `main.cpp` n'a plus que trois appels.
 3. `HALT` : retirer `halt_hold` de la chaîne de la Volvo et `RESET` de l'énumération ; la boucle minimale et le crochet par machine.
 4. La clé et le refus de démarrer, les délais (revoir la règle d'inactivité du §4).

@@ -3,9 +3,16 @@
 # - KEY_BTN: physical key switch input (TRIANGLE on PS4 in dumper-truck layout).
 #   Written by the command source (PS4 controller, or the remote link) on the
 #   board that acquires the commands (HAS_REMOTE): see inputs/input.cb.
-#   Read by INPUT_KEY_RUNLEVEL chain (key_on + key_off + runlevel).
-# - The engine state it toggles, KEY_ACTIVE, is computed by the machine:
-#   processors/input.cb (SYSTEM).
+#   Read by the key chain (src/core/system/runlevel/key_runlevel_config.h).
+# - The request it produces, KEY_ACTIVE, belongs to the run-level module, not to the type:
+#   src/core/system/runlevel/key_active.cb (SYSTEM, requires HAS_IGNIT_KEY).
+#
+# INTENTION (2026-12-17, to read before touching the remote): KEY_BTN is declared here
+#   on HAS_REMOTE only, so every machine carries it in the remote link, key or not.  The target is
+#   `requires: [HAS_REMOTE, HAS_IGNIT_KEY]`, with the remote inheriting the flags of the machine it
+#   drives (physical button, menu option, channel in the frame of the link).  That needs the
+#   profile of a driven machine on the remote side first: see doc/WIP - Remote firmware.md, section 6.
+#   The buttons will then migrate to their module (as KEY_ACTIVE did), with a creation guard.
 # - safeAtInit: false: the key is pressed precisely to start, so it never has to
 #   be found at rest (src/core/system/input/inputs_safe_init.cb).
 #

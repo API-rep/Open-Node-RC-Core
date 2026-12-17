@@ -15,7 +15,7 @@
 #include <core/system/vbat/vbat_sense.h>
 
 #include <machines/system/sys_manager.h>
-#include <machines/system/runlevel_manager.h>   // runlevel_after_halt()
+#include <core/system/runlevel/runlevel_manager.h>   // runlevel_after_halt()
 #include <combus_base_ids.h>   // AnalogComBusBaseID / DigitalComBusBaseID
 
 

@@ -70,7 +70,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 4. État des lieux (relevé du 2026-10-29, Volvo A60H)
 
-### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `machines/system/runlevel/proc_config.cpp`)
+### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `core/system/runlevel/proc_config.cpp`)
 
 | Chaîne | Entrée → sortie | Nature |
 |---|---|---|

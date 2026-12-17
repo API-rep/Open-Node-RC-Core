@@ -55,12 +55,12 @@
 #include <core/system/combus/processors/input/cb_btn.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <machines/system/runlevel_manager.h>   // runlevel_after_halt()
+#include <core/system/runlevel/runlevel_manager.h>   // runlevel_after_halt()
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
-#include <machines/system/runlevel/key_runlevel_config.h>
-#include <machines/system/runlevel/runlevel_config.h>
+#include <core/system/runlevel/key_runlevel_config.h>
+#include <core/system/runlevel/runlevel_config.h>
 
 
 

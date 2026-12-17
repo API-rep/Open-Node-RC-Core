@@ -1,0 +1,26 @@
+# key_active.cb — ComBus channel of the ignition key (module of the run level)
+#
+# - KEY_ACTIVE: the request to run (0 = off, 1 = on).  It is a lever: the key chain
+#   (src/core/system/runlevel/key_runlevel_config.h) computes it from the key
+#   button KEY_BTN, the idle timeout lowers it, and it consumes itself when the
+#   machine is IDLE, SLEEPING or HALT.  The run-level chain only reads it
+#   (start, stop).  Also read by the dashboards.
+# - Optional like the key itself: `requires: HAS_IGNIT_KEY`.  A machine without a key
+#   has neither this channel, nor the key chain, nor the idle and sleep timeouts.
+# - Written on the board that runs the input chains (HAS_INPUT_PROC), where the key
+#   chain is: SYSTEM uplink, the other boards of the node receive it by diffusion.
+#   (RUNLEVEL, next to it, is owned by HAS_RUNLEVEL_MANAGER: two flags that name the
+#   same board on every machine today.)
+# - KEY_BTN, the button the pilot presses, is not here: it is an input of the
+#   machine type (BOARD, written by the command source), see the type's combus/key.cb.
+
+channels:
+
+- id: KEY_ACTIVE
+  infoName: "Engine active flag (0=off, 1=on)"
+  type: digital
+  theme: input
+  scope: SYSTEM
+  boardDirection: uplink
+  value: low
+  requires: [HAS_INPUT_PROC, HAS_IGNIT_KEY]

@@ -12,7 +12,9 @@ Rules validated by the owner:
   - GEAR_SHIFTING is removed (no reader);
   - a .cb lives next to what is responsible for it: the SYSTEM channels
     computed by the chains of a machine type live under
-    core/config/machines/<type>/processors/, not in the generic core.
+    core/config/machines/<type>/processors/, not in the generic core;
+    the exception is KEY_ACTIVE, the request of the key, which belongs to the run-level module
+    (core/system/runlevel/key_active.cb, requires HAS_IGNIT_KEY), generic to every machine.
 """
 
 from __future__ import annotations
@@ -80,11 +82,10 @@ def test_gear_shifting_is_removed(channels):
     assert "GEAR_SHIFTING" not in channels
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE"])
-def test_computed_states_live_in_the_type_profile(channels, cid):
-    parts = channels[cid].source_path.parts
-    assert ("core", "config", "machines", "dumper_truck", "processors") == \
-        tuple(parts[parts.index("core"):parts.index("core") + 5]), channels[cid].source_path
+def test_the_key_request_lives_with_the_run_level_module(channels):
+    parts = channels["KEY_ACTIVE"].source_path.parts
+    assert ("core", "system", "runlevel") == tuple(parts[parts.index("core"):parts.index("core") + 3]), \
+        channels["KEY_ACTIVE"].source_path
 
 
 def test_generic_core_holds_no_dumper_channel():
