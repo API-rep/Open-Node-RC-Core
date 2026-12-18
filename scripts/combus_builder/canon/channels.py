@@ -46,6 +46,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
+from ..proc_sheet import ENUM_REF, ProcSheetError, project_enums, resolve_enum_ref
+
 # The id of a channel: capitals, digits, underscores; CH_COUNT is the counter of the enums.
 ID_PATTERN = re.compile(r"[A-Z][A-Z0-9_]*")
 RESERVED_IDS: frozenset[str] = frozenset({"CH_COUNT"})
@@ -210,6 +212,18 @@ class ChannelConflictError(ChannelError):
 # =============================================================================
 
 @dataclass(frozen=True)
+class EnumValue:
+    """A value of an analog channel named by an enumeration of the project (`value: RunLevel::IDLE`).
+
+    The C++ code is written with the name; the contracts (MD5) hash the number, so a renumbered
+    enumeration changes them.
+    """
+    enum: str
+    name: str
+    number: int
+
+
+@dataclass(frozen=True)
 class ChannelDefinition:
     """
     A validated and normalised channel definition.
@@ -245,7 +259,7 @@ class ChannelDefinition:
     requires: frozenset[str]
     source_path: Path
     raw: dict[str, Any] = field(default_factory=dict)
-    value: str | int | None = None
+    value: str | int | EnumValue | None = None
     candidate: bool = False  # BASE channel on trial (id ends with _NEXT)
     zero_at_neutral: bool = False  # `zeroAt: neutral`: logical zero at CbusNeutral
     safe_at_init: bool = True  # an input: at rest before a source drives (`safeAtInit`)
@@ -463,6 +477,18 @@ def _validate_value(
         if isinstance(raw_val, str):
             if raw_val in VALID_ANALOG_VALUES:
                 return raw_val
+            if ENUM_REF.match(raw_val):
+                try:
+                    enum, name, number = resolve_enum_ref(project_enums(), raw_val, "`value`")
+                except ProcSheetError as e:
+                    raise ChannelValidationError(path, channel_id, str(e)) from e
+                if not ANALOG_VALUE_MIN <= number <= ANALOG_VALUE_MAX:
+                    raise ChannelValidationError(
+                        path, channel_id,
+                        f"`value` {raw_val} = {number} is outside "
+                        f"[{ANALOG_VALUE_MIN}..{ANALOG_VALUE_MAX}]",
+                    )
+                return EnumValue(enum, name, number)
             raise ChannelValidationError(
                 path, channel_id,
                 f"`value` for analog must be one of "

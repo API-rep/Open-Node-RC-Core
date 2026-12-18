@@ -110,6 +110,7 @@ class Sheet:
     structs: dict[str, list[Field]]
     enums: dict[str, list[str]]
     blocks: dict[str, BlockInfo] = field(default_factory=dict)
+    enum_values: dict[str, dict[str, int]] = field(default_factory=dict)   # the number of each value
 
 
 # =============================================================================
@@ -141,9 +142,13 @@ def parse_header(text: str, path: Path | None = None) -> Sheet:
     blocks = _parse_blocks(text, path)
 
     enums: dict[str, list[str]] = {}
+    enum_values: dict[str, dict[str, int]] = {}
     for m in _ENUM.finditer(_strip_comments(text)):
         entries = [e.strip() for e in m.group(2).split(",") if e.strip()]
         enums[m.group(1)] = [re.match(r"\w+", e).group(0) for e in entries]
+        numbers = _enum_numbers(entries)
+        if numbers is not None:
+            enum_values[m.group(1)] = numbers
 
     structs: dict[str, list[Field]] = {}
     for m in _STRUCT.finditer(text):
@@ -162,7 +167,62 @@ def parse_header(text: str, path: Path | None = None) -> Sheet:
                                 has_default=f.group("default") is not None,
                                 range=_range_of(doc)))
         structs[m.group(1)] = fields
-    return Sheet(procs, structs, enums, blocks)
+    return Sheet(procs, structs, enums, blocks, enum_values)
+
+
+def _enum_numbers(entries: list[str]) -> dict[str, int] | None:
+    """The number of each value of an enumeration, as C++ gives them; None when one is not a plain integer."""
+    numbers: dict[str, int] = {}
+    nxt = 0
+    for e in entries:
+        m = re.fullmatch(r"(\w+)\s*(?:=\s*(.+?))?\s*", e)
+        if m is None:
+            return None
+        if m.group(2) is not None:
+            try:
+                nxt = int(m.group(2), 0)
+            except ValueError:
+                return None
+        numbers[m.group(1)] = nxt
+        nxt += 1
+    return numbers
+
+
+# A value of an enumeration named in a YAML file: `RunLevel::IDLE`.
+ENUM_REF = re.compile(r"^(\w+)::(\w+)$")
+
+
+def resolve_enum_ref(enum_values: dict[str, dict[str, int]], text: str, where: str) -> tuple[str, str, int]:
+    """`Enum::NAME` -> (Enum, NAME, its number); ProcSheetError for an unknown enumeration or value."""
+    m = ENUM_REF.match(text)
+    if m is None:
+        raise ProcSheetError(f"{where}: '{text}' is not a value of an enumeration (write `Enum::NAME`)")
+    enum, name = m.group(1), m.group(2)
+    if enum not in enum_values:
+        near = difflib.get_close_matches(enum, list(enum_values), n=1)
+        hint = f" (did you mean '{near[0]}'?)" if near else ""
+        raise ProcSheetError(f"{where}: '{enum}' is not an enumeration of the headers read{hint}")
+    values = enum_values[enum]
+    if name not in values:
+        near = difflib.get_close_matches(name, list(values), n=1)
+        hint = f" (did you mean '{enum}::{near[0]}'?)" if near else ""
+        raise ProcSheetError(f"{where}: '{name}' is not a value of {enum}{hint}")
+    return enum, name, values[name]
+
+
+_PROJECT_ENUMS: dict[str, dict[str, int]] | None = None
+
+
+def project_enums() -> dict[str, dict[str, int]]:
+    """The enumerations of the project definitions (include/defs/*.h), with their numbers: what a `.cb` can name."""
+    global _PROJECT_ENUMS
+    if _PROJECT_ENUMS is None:
+        folder = Path(__file__).resolve().parents[2] / "include" / "defs"
+        found: dict[str, dict[str, int]] = {}
+        for path in sorted(folder.glob("*.h")):
+            found.update(parse_header(path.read_text(encoding="utf-8", errors="replace"), path).enum_values)
+        _PROJECT_ENUMS = found
+    return _PROJECT_ENUMS
 
 
 def _parse_blocks(text: str, path: Path | None) -> dict[str, BlockInfo]:
@@ -241,6 +301,7 @@ def load_headers(paths: list[Path]) -> Sheet:
     procs: dict[str, ProcInfo] = {}
     structs: dict[str, list[Field]] = {}
     enums: dict[str, list[str]] = {}
+    enum_values: dict[str, dict[str, int]] = {}
     blocks: dict[str, BlockInfo] = {}
     where_of: dict[str, Path] = {}
 
@@ -253,6 +314,7 @@ def load_headers(paths: list[Path]) -> Sheet:
                     raise ProcSheetError(f"{path}: {label} '{name}' is already declared in {where_of.get(label + name)}")
                 table[name] = value
                 where_of[label + name] = path
+        enum_values.update(sheet.enum_values)
 
     for name, fields in list(structs.items()):
         structs[name] = [_classify(f, enums, f"{name}") for f in fields]
@@ -282,7 +344,7 @@ def load_headers(paths: list[Path]) -> Sheet:
             seen.add(name)
         if not info.writes:
             raise ProcSheetError(f"{info.path}: block '{info.fn}' writes no field (`@writes`)")
-    return Sheet(procs, structs, enums, blocks)
+    return Sheet(procs, structs, enums, blocks, enum_values)
 
 
 # =============================================================================
@@ -305,11 +367,17 @@ def _render_value(sheet: Sheet, struct: str, f: Field, value, where: str) -> str
     if base == "int":
         lo, hi = f.range if f.range is not None else INT_TYPES[inner]
         if isinstance(value, str):
+            if ENUM_REF.match(value):
+                enum, name, number = resolve_enum_ref(sheet.enum_values, value, head)
+                if not lo <= number <= hi:
+                    raise ProcSheetError(f"{head}: {value} = {number} is outside {lo}..{hi}")
+                return f"static_cast<{inner}>({enum}::{name})"
             if value not in BUS_CONSTANTS:
                 near = difflib.get_close_matches(value, list(BUS_CONSTANTS), n=1)
                 hint = f" (did you mean '{near[0]}'?)" if near else ""
                 raise ProcSheetError(f"{head}: '{value}' is not a constant of the bus norm "
-                                     f"({', '.join(BUS_CONSTANTS)}){hint}")
+                                     f"({', '.join(BUS_CONSTANTS)}) nor a value of an enumeration "
+                                     f"(`Enum::NAME`){hint}")
             if not lo <= BUS_CONSTANTS[value] <= hi:
                 raise ProcSheetError(f"{head}: {value} = {BUS_CONSTANTS[value]} is outside {lo}..{hi}")
             return value
@@ -320,9 +388,12 @@ def _render_value(sheet: Sheet, struct: str, f: Field, value, where: str) -> str
         return f"{value}u" if inner.startswith("u") else str(value)
 
     allowed = sheet.enums[inner]
-    if not isinstance(value, str) or value not in allowed:
-        raise ProcSheetError(f"{head}: {value!r} is not a value of {inner}, allowed: {', '.join(allowed)}")
-    return f"{inner}::{value}"
+    m = ENUM_REF.match(value) if isinstance(value, str) else None
+    if m is None or m.group(1) != inner or m.group(2) not in allowed:
+        hint = f" (write `{inner}::{value}`)" if isinstance(value, str) and value in allowed else ""
+        raise ProcSheetError(f"{head}: {value!r} is not a value of {inner}{hint}, allowed: "
+                             f"{', '.join(inner + '::' + a for a in allowed)}")
+    return value
 
 
 def render_cfg(sheet: Sheet, struct: str, values: dict, where: str) -> str:

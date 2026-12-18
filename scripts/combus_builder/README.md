@@ -45,6 +45,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 - **The sort is global**, after reading all the files: the order of the files has no meaning.
 - **A type may have no channel.** A node, or a view, may have only digital or only analog channels: the enum exists with `CH_COUNT = 0`, and the array keeps one mute slot that no ID reaches, so that no pointer is null and no array empty.
 - **The default value is the safe value.** A `.cb` must write `value:` for each channel (`parse_yaml_file`); a failsafe alarm declares `value: fault`; an analog channel that is not at `CbusNeutral` is reported in the build log.
+- **A value of an enumeration is written by its C++ name, `Enum::NAME`**, never by its number. In a `.cb`, an analog `value:` can name an enumeration of `include/defs/*.h` (`value: RunLevel::IDLE`). In the configuration of a step or a block, an integer field takes `Enum::NAME` of any enumeration of the headers read, and a field of an enumeration type takes only that form (`hold: RunLevel::HALT`; the bare `HALT` is refused). The generated C++ writes the name (`static_cast<uint16_t>(RunLevel::IDLE)`); the contracts (MD5) hash the number, so `RunLevel::IDLE` hashes like `0`, and a renumbered enumeration changes them.
 
 ### `requires`: the Channel Only Exists If Its Flags Are Defined
 
@@ -254,6 +255,7 @@ Files of `scripts/combus_builder/tests/`:
 |---|---|
 | `test_canon.py` | channel validation, merge, canonical sort |
 | `test_value.py`, `test_safe_values.py`, `test_fault_value.py`, `test_neutral_value.py` | `value` field: validation, C++ rendering, safe value, `fault`, `CbusNeutral` |
+| `test_enum_value.py` | `value: Enum::NAME`: reading, refusals, C++ name, number in the MD5 |
 | `test_zero_at.py` | `zeroAt` field of an analog channel |
 | `test_flags.py`, `test_coherence.py` | `BuildContext`, coherence with `idedata` |
 | `test_machine_type_filter.py` | machine type filter |

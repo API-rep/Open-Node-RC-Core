@@ -80,7 +80,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .canon.channels import ChannelDefinition
+from .canon.channels import ChannelDefinition, EnumValue
 from .flags import BuildContext
 from .links import REMOTE_FLAG
 
@@ -478,6 +478,10 @@ def _render_value(ch: ChannelDefinition, type_: str) -> str:
     if ch.value is None:
         return _default_value_for_type(type_)
 
+    # A value of an enumeration (analog only, validated by _validate_value): the C++ name
+    if isinstance(ch.value, EnumValue):
+        return f"static_cast<uint16_t>({ch.value.enum}::{ch.value.name})"
+
     # Token (str)
     if isinstance(ch.value, str):
         try:
@@ -506,6 +510,17 @@ def _render_value(ch: ChannelDefinition, type_: str) -> str:
         f"unsupported canonical value {ch.value!r} (type={type(ch.value).__name__}) "
         f"for channel {ch.id!r}; this is a bug in the canon<->generator contract."
     )
+
+
+def _contract_value(ch: ChannelDefinition, type_: str) -> str:
+    """The value a contract (MD5) hashes: the number of an enumeration value, the C++ literal otherwise.
+
+    `value: RunLevel::IDLE` hashes like `value: 0`: the contract follows the numbers on the wire,
+    and a renumbered enumeration changes it.
+    """
+    if isinstance(ch.value, EnumValue):
+        return f"{ch.value.number}u"
+    return _render_value(ch, type_)
 
 
 # Mapping view.name -> C++ identifier prefix.  The C++ code writes "ComBus"

@@ -15,8 +15,7 @@
 # - type: analog (uint16_t). The value is mapped to RunLevel enum
 #   (include/defs/machines_defs.h) via static_cast on the C++ side.
 #   The values are those of the enum.
-# - value: 0 (IDLE), written as a number until the builder can name an enum
-#   value (RunLevel::IDLE): roadmap of the run-level module.
+# - value: RunLevel::IDLE, named by the enum (the contracts hash its number).
 # - requires: [HAS_RUNLEVEL_MANAGER] — the channel is declared on the
 #   board that owns the run level (mainboard by convention); in node mode
 #   the other boards receive it by diffusion (the mirror, downlink).
@@ -29,6 +28,6 @@ channels:
     scope: SYSTEM
     theme: core
     boardDirection: uplink    # single writer (owner board, gated by HAS_RUNLEVEL_MANAGER)
-    value: 0             # IDLE default (RunLevel::IDLE = 0)
+    value: RunLevel::IDLE
     requires:
       - HAS_RUNLEVEL_MANAGER

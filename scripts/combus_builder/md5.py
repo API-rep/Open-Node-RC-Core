@@ -54,7 +54,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .generator import View, ViewChannel, _render_value
+from .generator import View, ViewChannel, _contract_value
 
 
 # =============================================================================
@@ -175,7 +175,7 @@ def _view_channel_canonical(vc: ViewChannel, apply_one_way: bool = False) -> dic
         "scope": vc.ch.scope,
         "direction": direction,
         "direction_or": direction_or,
-        "value": _render_value(vc.ch, vc.ch.type),
+        "value": _contract_value(vc.ch, vc.ch.type),
     }
     # The place of the logical zero is part of the contract
     # (two ends disagreeing on it read the same raw value differently).  Hashed

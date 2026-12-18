@@ -177,7 +177,7 @@ def test_s5_an_integer_is_not_a_bool(tmp_path):
 def test_s6_an_unknown_enumeration_value_lists_the_allowed_ones(tmp_path):
     sheet = _sheet(tmp_path)
     with pytest.raises(ProcSheetError, match="ON_PRESS") as exc:
-        render_cfg(sheet, "XCfg", {"bound": 1, "claim": True, "only": None, "trigger": "ON_HOLD"}, where="step")
+        render_cfg(sheet, "XCfg", {"bound": 1, "claim": True, "only": None, "trigger": "Mode::ON_HOLD"}, where="step")
     assert "ON_RELEASE" in str(exc.value)
 
 
@@ -185,10 +185,39 @@ def test_s6_an_enumeration_of_another_header_is_read_there(tmp_path):
     enums = _write(tmp_path, "enum class RunLevel : int8_t { IDLE = 0, STARTING = 1, HALT = 6 };", "defs.h")
     host = _write(tmp_path, "/// @cbproc cb_r_fn cfg=RCfg\nstruct RCfg {\n\tstd::optional<RunLevel> high;\n};\n", "r.h")
     sheet = load_headers([enums, host])
-    text = render_cfg(sheet, "RCfg", {"high": "STARTING"}, where="step")
+    text = render_cfg(sheet, "RCfg", {"high": "RunLevel::STARTING"}, where="step")
     assert "RunLevel::STARTING" in text
     with pytest.raises(ProcSheetError, match="HALT"):
-        render_cfg(sheet, "RCfg", {"high": "RUNNING"}, where="step")
+        render_cfg(sheet, "RCfg", {"high": "RunLevel::RUNNING"}, where="step")
+
+
+def test_s6_a_bare_enumeration_value_is_refused_with_the_prefixed_form(tmp_path):
+    sheet = _sheet(tmp_path)
+    with pytest.raises(ProcSheetError, match=r"write `Mode::ON_PRESS`"):
+        render_cfg(sheet, "XCfg", {"bound": 1, "claim": True, "only": None, "trigger": "ON_PRESS"}, where="step")
+
+
+def test_s6_the_value_of_another_enumeration_is_refused(tmp_path):
+    sheet = _sheet(tmp_path)
+    with pytest.raises(ProcSheetError, match="is not a value of Mode"):
+        render_cfg(sheet, "XCfg", {"bound": 1, "claim": True, "only": None, "trigger": "Other::ON_PRESS"}, where="step")
+
+
+def test_s6_an_integer_field_takes_the_number_of_an_enumeration_value(tmp_path):
+    enums = _write(tmp_path, "enum class RunLevel : int8_t { NOT_YET_SET = -1, IDLE = 0, STARTING, HALT = 6 };", "defs.h")
+    host = _write(tmp_path, "/// @cbproc cb_t_fn cfg=TCfg\nstruct TCfg {\n\tint32_t to;\n\tstd::optional<int32_t> from;\n\tuint8_t small;\n};\n", "t.h")
+    sheet = load_headers([enums, host])
+    assert sheet.enum_values["RunLevel"] == {"NOT_YET_SET": -1, "IDLE": 0, "STARTING": 1, "HALT": 6}
+    text = render_cfg(sheet, "TCfg", {"to": "RunLevel::HALT", "from": "RunLevel::IDLE", "small": "RunLevel::STARTING"},
+                      where="step")
+    assert ".to = static_cast<int32_t>(RunLevel::HALT)," in text
+    assert ".from = static_cast<int32_t>(RunLevel::IDLE)," in text
+    with pytest.raises(ProcSheetError, match="outside"):
+        render_cfg(sheet, "TCfg", {"to": 0, "from": None, "small": "RunLevel::NOT_YET_SET"}, where="step")
+    with pytest.raises(ProcSheetError, match="not a value of RunLevel"):
+        render_cfg(sheet, "TCfg", {"to": "RunLevel::RESET", "from": None, "small": 0}, where="step")
+    with pytest.raises(ProcSheetError, match="not an enumeration"):
+        render_cfg(sheet, "TCfg", {"to": "Runlevel::IDLE", "from": None, "small": 0}, where="step")
 
 
 # --- S7 / S8 ----------------------------------------------------------------
@@ -201,7 +230,7 @@ def test_s7_a_modifier_field_has_its_initial_value_written_like_any_other(tmp_pa
 
 def test_s8_the_initialiser_follows_the_declaration_order(tmp_path):
     sheet = _sheet(tmp_path)
-    text = render_cfg(sheet, "XCfg", {"only": "ON_RELEASE", "claim": True, "bound": 7, "trigger": "ON_RELEASE"}, where="step")
+    text = render_cfg(sheet, "XCfg", {"only": "Mode::ON_RELEASE", "claim": True, "bound": 7, "trigger": "Mode::ON_RELEASE"}, where="step")
     order = [text.index(n) for n in (".bound", ".trigger", ".claim", ".only")]
     assert order == sorted(order)
     assert ".bound = 7u" in text
@@ -221,10 +250,11 @@ def test_s8_an_empty_optional_is_nullopt_and_a_signed_integer_has_no_suffix(tmp_
 # --- S9: the real processors ------------------------------------------------
 
 REAL = {
-    "CbBtnCfg":          {"bound": 3, "holdMs": 500, "trigger": "ON_RELEASE"},
+    "CbBtnCfg":          {"bound": 3, "holdMs": 500, "trigger": "CbBtnTrigger::ON_RELEASE"},
     "CbDelayCfg":        {"delayMs": 500, "whileZeroOnly": True},
-    "CbRunlevelCfg":     {"high": "STARTING", "low": None, "claim": True},
-    "CbRunlevelHoldCfg": {"hold": "HALT"},
+    "CbRunlevelCfg":     {"high": "RunLevel::STARTING", "low": None, "claim": True},
+    "CbRunlevelHoldCfg": {"hold": "RunLevel::HALT"},
+    "CbTimeoutCfg":      {"timeoutMs": 1000, "to": "RunLevel::SLEEPING", "from": "RunLevel::IDLE"},
     "CbBypassCfg":       {"forceValue": 1},
     "CbScaleCfg":        {"inMax": 32767, "outMax": 1000},
     "CbCenterCfg":       {},
