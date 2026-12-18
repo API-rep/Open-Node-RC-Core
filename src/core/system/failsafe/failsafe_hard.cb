@@ -1,7 +1,7 @@
 # failsafe_hard.cb — aggregator of the hard failsafe chain
 #
 # FAILSAFE_HARD is true when at least one contributor of the hard chain reports a
-# fault.  Its reaction is the run level HALT, held until a reboot (the soft
+# fault.  Its reaction is the run level SHUTDOWN, held until a reboot (the soft
 # chain, FAILSAFE_SOFT, leads to IDLE).
 #
 # It is computed, never written by a source:

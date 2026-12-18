@@ -111,7 +111,7 @@ CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · sleep_
 **Écarté (2026-12-18), essayé sans être commité** : une boucle minimale où les chaînes s'arrêtent et les canaux `BASE` reviennent à leur valeur sûre (trop intrusif pour rien : les autres nœuds réagissent d'office) ; un crochet `onHalt` (pointeur de fonction dans `EnvCfg`, il cassait le cadre « tableau d'objets + compte » et passait par `main`) ; un miroir de l'état du tracteur sur la remorque (`TOW_RUNLEVEL`, une couche de plus).
 
 **À coder, dans l'ordre.**
-1. Renommer `HALT` en `SHUTDOWN`.
+1. **Fait (2026-12-18)** : `HALT` est renommé `SHUTDOWN` dans le code, les `.cb`, les tests et les README (`halt_hold` devient `shutdown_hold`). Les WIP gardent l'ancien nom dans leur historique.
 2. La coupure : un canal digital `POWER_SW` (`core/system/hw/power_sw.cb`, `SYSTEM` `uplink`, valeur sûre `low`), sous `-D HAS_POWER_SWITCH` (le drapeau conditionne la création du canal et l'étape qui l'écrit) ; dispositif à part, comme les drivers et les servos, rattaché à aucun module ; une étape de la chaîne du runlevel le lève à l'extinction. Sans coupure : le processeur s'arrête (`esp_deep_sleep_start()` sans source de réveil, seuls le reset et la broche EN le relancent).
 3. **Plus tard** : le pilote des sorties de signal. Les `sigDev` ne sont pilotés par personne aujourd'hui (`sig_dev.cpp` vérifie la config et la journalise) ; tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel. Il servira à tous les signaux (klaxon, feux…).
 4. Plus tard aussi : la garde de l'extinction volontaire, refusée tant qu'un nœud est attelé.

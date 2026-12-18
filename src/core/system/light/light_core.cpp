@@ -137,7 +137,7 @@ void light_core_update(const LightState& state,
                        const LightCfg* descriptors, uint8_t count,
                        const LightModuleCfg& mod) {
 
-    // --- 0. Null-guard: SLEEPING / HALT — hard-off all channels immediately ---
+    // --- 0. Null-guard: SLEEPING / SHUTDOWN — hard-off all channels immediately ---
   if (state.runLevelMask == 0u) {
     statusLED* const arr = light_leds_array();
     if (arr)

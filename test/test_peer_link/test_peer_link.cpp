@@ -2050,7 +2050,7 @@ void test_not_driving_r4_the_driver_is_never_overwritten(void) {
 // A configuration error makes combus_links_init() refuse a link: the link does
 // not exist.  The board then acts as if the link never spoke:
 //   R1  the main board whose link FROM an extension is refused: at the end of
-//       the startup grace, BOARD_LINK_FAIL (HALT), until a reboot;
+//       the startup grace, BOARD_LINK_FAIL (SHUTDOWN), until a reboot;
 //   R2  a machine whose link FROM another node (not the remote, not a trailer)
 //       is refused: NODE_LINK_FAIL at once (no grace between nodes);
 //   R3  a refused link this board only SENDS on: nothing raised here, the board

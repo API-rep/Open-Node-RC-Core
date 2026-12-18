@@ -9,7 +9,7 @@
  *     cb_runlevel_hold_fn, cb_timeout_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [halt_hold, failsafe, start, stop, safe_init,
+ *   Chain function: RUNLEVEL → [shutdown_hold, failsafe, start, stop, safe_init,
  *   sleep_timeout, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
@@ -18,16 +18,16 @@
  *   a lever, KEY_ACTIVE, that consumes itself when the machine stops; this chain only reads the
  *   lever.  See doc/WIP - RunLevel manager.md, section 6.
  *
- *   0  halt_hold: no lever.  HOLD (cb_runlevel_hold_fn).
- *                 When RUNLEVEL is already HALT → claim the chain: nothing
- *                 behind runs (soft fault, key), so HALT is left only by a
+ *   0  shutdown_hold: no lever.  HOLD (cb_runlevel_hold_fn).
+ *                 When RUNLEVEL is already SHUTDOWN → claim the chain: nothing
+ *                 behind runs (soft fault, key), so SHUTDOWN is left only by a
  *                 reboot (init.cpp writes IDLE).
  *
  *   1  failsafe:  inCh = FAILSAFE_HARD.  CONTINUOUS (cb_runlevel_fn).
- *                 When FAILSAFE_HARD=true → write RUNLEVEL=HALT (dedicated value, see machines_defs.h)
+ *                 When FAILSAFE_HARD=true → write RUNLEVEL=SHUTDOWN (dedicated value, see machines_defs.h)
  *                 and claim the chain (blocks the procs behind).
  *                 When FAILSAFE_HARD=false → no write, no claim.
- *                 The dedicated RunLevel::HALT value triggers the
+ *                 The dedicated RunLevel::SHUTDOWN value triggers the
  *                 hardware safety reaction (stop/sleep/disable drivers)
  *                 in main.cpp's switch(curRunLevel).
  *
@@ -82,14 +82,14 @@
 // 1. CONFIG
 // =============================================================================
 
-  ///  halt_hold — once RUNLEVEL is HALT, claim the chain every cycle: only a reboot leaves HALT.
-static constexpr CbRunlevelHoldCfg kHaltHoldCfg {
-    .hold = RunLevel::HALT,
+  ///  shutdown_hold — once RUNLEVEL is SHUTDOWN, claim the chain every cycle: only a reboot leaves SHUTDOWN.
+static constexpr CbRunlevelHoldCfg kShutdownHoldCfg {
+    .hold = RunLevel::SHUTDOWN,
 };
 
-  ///  failsafe — FAILSAFE_HARD=true → force RUNLEVEL=HALT (dedicated value, see machines_defs.h), claim chain.
+  ///  failsafe — FAILSAFE_HARD=true → force RUNLEVEL=SHUTDOWN (dedicated value, see machines_defs.h), claim chain.
 static constexpr CbRunlevelCfg kFailsafeRunlevelCfg {
-    .high  = RunLevel::HALT,    ///< FAILSAFE_HARD=true → write HALT (dedicated value — triggers hardware safety in main.cpp).
+    .high  = RunLevel::SHUTDOWN,    ///< FAILSAFE_HARD=true → write SHUTDOWN (dedicated value — triggers hardware safety in main.cpp).
     .low   = std::nullopt,          ///< FAILSAFE_HARD=false → no write.
     .claim = true,                  ///< Block the procs behind when failsafe is active.
 };
@@ -161,27 +161,27 @@ static CbTimeoutState gSleepTimeoutState {};
 /**
  * @brief  Runlevel chain proc array.
  * @details Steps:
- *   0  halt_hold     : HOLD — RUNLEVEL already HALT → claim (nothing behind runs, until a reboot).
- *   1  failsafe      : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=HALT + claim (highest priority).
+ *   0  shutdown_hold     : HOLD — RUNLEVEL already SHUTDOWN → claim (nothing behind runs, until a reboot).
+ *   1  failsafe      : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=SHUTDOWN + claim (highest priority).
  *   2  start         : EDGE-TRIGGERED — KEY_ACTIVE rises → STARTING.
  *   3  stop          : EDGE-TRIGGERED — KEY_ACTIVE falls while RUNNING → TURNING_OFF.
  *   4  safe_init     : CONTINUOUS — STARTING with an input held (INPUTS_SAFE_INIT false) → IDLE.
  *   5  sleep_timeout : TIMER — IDLE for the time of its config → SLEEPING.
  *   6  failsafe_soft : CONTINUOUS, last — FAILSAFE_SOFT true → RUNLEVEL=IDLE, over the key.
  *
- *   Priority: halt_hold > failsafe > failsafe_soft > start, stop.  Failsafe
- *   always wins (it claims the chain), and the HALT it writes is held by
- *   halt_hold.  failsafe_soft holds IDLE for as long as it is active: the
+ *   Priority: shutdown_hold > failsafe > failsafe_soft > start, stop.  Failsafe
+ *   always wins (it claims the chain), and the SHUTDOWN it writes is held by
+ *   shutdown_hold.  failsafe_soft holds IDLE for as long as it is active: the
  *   operator restarts (the key) once the link is back.
  */
 static CbProc kRunlevelProcs[] = {
-      // 0. halt_hold — HOLD: RUNLEVEL already HALT → claim the chain (only a reboot leaves HALT).
-    { .name  = "halt_hold",
+      // 0. shutdown_hold — HOLD: RUNLEVEL already SHUTDOWN → claim the chain (only a reboot leaves SHUTDOWN).
+    { .name  = "shutdown_hold",
       .fn    = cb_runlevel_hold_fn,
-      .cfg   = &kHaltHoldCfg,
+      .cfg   = &kShutdownHoldCfg,
       .state = nullptr,
     },
-      // 1. failsafe — CONTINUOUS: FAILSAFE_HARD=true → force RunLevel::HALT (dedicated) + claim chain.
+      // 1. failsafe — CONTINUOUS: FAILSAFE_HARD=true → force RunLevel::SHUTDOWN (dedicated) + claim chain.
     { .name  = "failsafe",
       .inCh  = DigitalComBusID::FAILSAFE_HARD,
       .fn    = cb_runlevel_fn,

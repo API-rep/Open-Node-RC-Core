@@ -29,7 +29,7 @@
  *                      restarts the time.  INPUTS_SAFE_INIT is the list of the inputs that matter
  *                      for safety (safeAtInit): the notion is the one of the core.
  *     4  key_release:  inCh = RUNLEVEL.  RELEASE (cb_runlevel_release_fn).
- *                      The machine IDLE, SLEEPING or HALT → KEY_ACTIVE = 0: the request is
+ *                      The machine IDLE, SLEEPING or SHUTDOWN → KEY_ACTIVE = 0: the request is
  *                      consumed, and a new press makes a new edge (after a delay, a soft fault
  *                      or a refused start).
  *
@@ -79,11 +79,11 @@ static constexpr CbTimeoutCfg kKeyIdleTimeoutCfg {
 static CbTimeoutState gIdleTimeoutState {};
 #endif  // HAS_REMOTE
 
-  ///  key_release — the request is consumed while the machine is IDLE, SLEEPING or HALT.
+  ///  key_release — the request is consumed while the machine is IDLE, SLEEPING or SHUTDOWN.
 static constexpr CbRunlevelReleaseCfg kKeyReleaseCfg {
     .levels = static_cast<uint16_t>((1u << static_cast<uint8_t>(RunLevel::IDLE))
                                   | (1u << static_cast<uint8_t>(RunLevel::SLEEPING))
-                                  | (1u << static_cast<uint8_t>(RunLevel::HALT))),
+                                  | (1u << static_cast<uint8_t>(RunLevel::SHUTDOWN))),
 };
 
 
@@ -99,7 +99,7 @@ static constexpr CbRunlevelReleaseCfg kKeyReleaseCfg {
  *     2  key_off      : long press (3 s) → KEY_ACTIVE = 0.  Fires before the release.
  *   B. reactions
  *     3  idle_timeout : TIMER — the inputs at rest for the time of its config → KEY_ACTIVE = 0.
- *     4  key_release  : the machine is IDLE, SLEEPING or HALT → KEY_ACTIVE = 0 (the request is consumed).
+ *     4  key_release  : the machine is IDLE, SLEEPING or SHUTDOWN → KEY_ACTIVE = 0 (the request is consumed).
  */
 static CbProc kKeyRunlevelProcs[] = {
 
@@ -131,7 +131,7 @@ static CbProc kKeyRunlevelProcs[] = {
       .state = &gIdleTimeoutState,
     },
 #endif
-      // 4. key_release — the machine is IDLE, SLEEPING or HALT → KEY_ACTIVE = 0.  Skipped in the cycle of a press.
+      // 4. key_release — the machine is IDLE, SLEEPING or SHUTDOWN → KEY_ACTIVE = 0.  Skipped in the cycle of a press.
     { .name  = "key_release",
       .inCh  = AnalogComBusID::RUNLEVEL,
       .fn    = cb_runlevel_release_fn,

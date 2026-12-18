@@ -10,7 +10,7 @@ The module distinguishes two severities of fault. Each one has its aggregate and
 
 | Chain | Aggregate | Reaction (run level) | Example of cause |
 |---|---|---|---|
-| **hard** | `FAILSAFE_HARD` | `HALT`: motors stopped, put to sleep, disabled; only a reboot leaves it | low battery, loss of a link between boards |
+| **hard** | `FAILSAFE_HARD` | `SHUTDOWN`: motors stopped, put to sleep, disabled; only a reboot leaves it | low battery, loss of a link between boards |
 | **soft** | `FAILSAFE_SOFT` | `IDLE`: on hold; resuming takes the key | no command source drives, loss of a link to another node |
 
 **Why two chains**: losing the remote for a moment (switching to another machine, going out of range) must not trigger the full safety sequence. The machine stops and waits.
@@ -112,13 +112,13 @@ Without the no-echo rule, M would have sent `1` back to E, and the two would kee
 
 The module knows neither run levels nor machines. The reaction lives in the run level chain of the machine (for the Volvo, `runlevel_config.h`), which must keep three priorities:
 
-1. **The hard failsafe wins over everything**: while `FAILSAFE_HARD` is true, the run level is `HALT`, and nothing behind it in the chain may change it.
-2. **`HALT` is only left by a reboot**: once the hard fault has fallen, neither the key nor the soft fault leaves it. At reboot, the run level starts at `IDLE`.
+1. **The hard failsafe wins over everything**: while `FAILSAFE_HARD` is true, the run level is `SHUTDOWN`, and nothing behind it in the chain may change it.
+2. **`SHUTDOWN` is only left by a reboot**: once the hard fault has fallen, neither the key nor the soft fault leaves it. At reboot, the run level starts at `IDLE`.
 3. **The soft failsafe wins over the key**: while `FAILSAFE_SOFT` is true, the run level is `IDLE`, whatever the key does.
 
 **Resuming from the soft failsafe is manual.** Once the fault is gone, nothing is written: the machine stays in `IDLE`, and the operator restarts it with the key. The same happens when the controller is first connected after startup. So that a key turned during the fault never restarts the machine by itself when it clears, the soft failsafe is the last step of the chain: the steps of the key run before it on every cycle, and keep their edges current.
 
-`main.cpp` reacts to the run level: on `HALT`, it stops the motors, puts them to sleep and disables them. Any value outside `RunLevel` (a bug, a corrupted value) is treated as a hard fault: it becomes `HALT`, which is then held.
+`main.cpp` reacts to the run level: on `SHUTDOWN`, it stops the motors, puts them to sleep and disables them. Any value outside `RunLevel` (a bug, a corrupted value) is treated as a hard fault: it becomes `SHUTDOWN`, which is then held.
 
 ---
 

@@ -441,9 +441,9 @@ void test_runlevel_once_acts_on_a_change_of_the_lever_only(void)
 
 void test_runlevel_hold_claims_on_the_held_level(void)
 {
-	CbRunlevelHoldCfg cfg { .hold = RunLevel::HALT };
+	CbRunlevelHoldCfg cfg { .hold = RunLevel::SHUTDOWN };
 	CbProc            p   { .fn = cb_runlevel_hold_fn, .cfg = &cfg };
-	const uint16_t halt    = static_cast<uint16_t>(RunLevel::HALT);
+	const uint16_t halt    = static_cast<uint16_t>(RunLevel::SHUTDOWN);
 	const uint16_t running = static_cast<uint16_t>(RunLevel::RUNNING);
 
 	expect(call(p, 0u, 0u, running), running, false, 0u);
@@ -604,7 +604,7 @@ void test_timeout_takes_its_time_and_its_target_from_the_config(void)
 
 static constexpr uint16_t levelBit(RunLevel rl) { return static_cast<uint16_t>(1u << static_cast<uint8_t>(rl)); }
 
-static const CbRunlevelReleaseCfg kReleaseCfg { .levels = static_cast<uint16_t>(levelBit(RunLevel::IDLE) | levelBit(RunLevel::SLEEPING) | levelBit(RunLevel::HALT)) };
+static const CbRunlevelReleaseCfg kReleaseCfg { .levels = static_cast<uint16_t>(levelBit(RunLevel::IDLE) | levelBit(RunLevel::SLEEPING) | levelBit(RunLevel::SHUTDOWN)) };
 
 
 void test_runlevel_release_puts_the_lever_back_to_zero_in_the_levels_of_the_set(void)
@@ -613,7 +613,7 @@ void test_runlevel_release_puts_the_lever_back_to_zero_in_the_levels_of_the_set(
 
 	expect(call(p, 0u, static_cast<int32_t>(RunLevel::IDLE),     1), 0, false, 0);
 	expect(call(p, 0u, static_cast<int32_t>(RunLevel::SLEEPING), 1), 0, false, 0);
-	expect(call(p, 0u, static_cast<int32_t>(RunLevel::HALT),     1), 0, false, 0);        // and it never claims the chain
+	expect(call(p, 0u, static_cast<int32_t>(RunLevel::SHUTDOWN),     1), 0, false, 0);        // and it never claims the chain
 }
 
 

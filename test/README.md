@@ -26,7 +26,7 @@ One suite is one folder under `test/` and one env of the same name in `platformi
 | `test_peer_link` | a link between two nodes through the generated tables, coupling, pairing | same jumper |
 | `test_remote_link` | the link of a remote to the machine it drives | same jumper |
 | `test_one_type` | a node without any analog channel: its bus, a link, its loss | same jumper |
-| `test_runlevel` | the runlevel chain of the Volvo, `HALT` held until a reboot; the runner of the chains: centred channels, the ends of the bus, the snapshot of the previous loop, a module | none |
+| `test_runlevel` | the runlevel chain of the Volvo, `SHUTDOWN` held until a reboot; the runner of the chains: centred channels, the ends of the bus, the snapshot of the previous loop, a module | none |
 | `test_remote_source` | the source manager, with scripted fake sources: one drives, loss, two alive, return; a source module with a fake backend: tables of the type and of the instance, their checks, the reframer, the read rhythm, the scaling of the PS4 axes | none |
 | `test_processors` | the processors one by one, each with its configuration and a fixed input (value, claim, side output), with a hand-made clock that plays the wrap-around of `millis()` to zero | none |
 | `test_chains_volvo` | the real chains of the dumper truck run by the real runner of the machine, stage by stage, on a hand-made clock: the minimal level, the simulation level, the switch between them, a machine that is not running, the traction module | none |

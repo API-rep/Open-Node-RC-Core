@@ -69,7 +69,7 @@ inline constexpr NeopixelCfg kNeopixelCfg  = {
 // =============================================================================
 
 /**
- * @brief Auto-activation table: maps each RunLevel (IDLE … HALT, in the order of the enum) to the set of
+ * @brief Auto-activation table: maps each RunLevel (IDLE … SHUTDOWN, in the order of the enum) to the set of
  *   LightBit:: bits that are FORCED ON at that RunLevel, regardless of ComBus.
  *
  * @details With the wired-OR activation model, bits here independently activate channels
@@ -79,7 +79,7 @@ inline constexpr NeopixelCfg kNeopixelCfg  = {
  *   channels through the OR's second branch.
  *
  *   Null-guard: entries of 0u force ALL channels off regardless of runtimeMask
- *   (enforced by the null-guard in light_core_update).  Used for SLEEPING / HALT.
+ *   (enforced by the null-guard in light_core_update).  Used for SLEEPING / SHUTDOWN.
  *
  *   Dumper Truck:
  *   - IDLE        → PARKING_ON           (engine off: parking lights auto-on)
@@ -87,7 +87,7 @@ inline constexpr NeopixelCfg kNeopixelCfg  = {
  *   - RUNNING     → CAB_ON               (running: same auto set; all else via ComBus)
  *   - TURNING_OFF → PARKING_ON + CAB_ON  (shutdown: same auto set)
  *   - SLEEPING    → 0                    (all off — null-guard in core forces hard-off)
- *   - HALT        → 0                    (all off)
+ *   - SHUTDOWN        → 0                    (all off)
  *
  *   One row per RunLevel, in the order of the enum: the size of the table is checked against
  *   RunLevel::COUNT below, the order only by the comments.
@@ -98,7 +98,7 @@ inline constexpr LightBitmask kRunLevelMask[] = {
   /* RUNNING     */ LightBit::CAB_ON,
   /* TURNING_OFF */ LightBit::PARKING_ON | LightBit::CAB_ON,
   /* SLEEPING    */ 0u,
-  /* HALT        */ 0u,
+  /* SHUTDOWN    */ 0u,
 };
 static_assert(std::size(kRunLevelMask) == kRunLevelCount, "kRunLevelMask: one row per RunLevel (RunLevel::COUNT)");
 

@@ -3,7 +3,7 @@
 # - KEY_ACTIVE: the request to run (0 = off, 1 = on).  It is a lever: the key chain
 #   (src/core/system/runlevel/key_runlevel_config.h) computes it from the key
 #   button KEY_BTN, the idle timeout lowers it, and it consumes itself when the
-#   machine is IDLE, SLEEPING or HALT.  The run-level chain only reads it
+#   machine is IDLE, SLEEPING or SHUTDOWN.  The run-level chain only reads it
 #   (start, stop).  Also read by the dashboards.
 # - Optional like the key itself: `requires: HAS_IGNIT_KEY`.  A machine without a key
 #   has neither this channel, nor the key chain, nor the idle and sleep timeouts.

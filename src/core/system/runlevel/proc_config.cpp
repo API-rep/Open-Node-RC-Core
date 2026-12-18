@@ -7,7 +7,7 @@
  *
  *   INPUT pipelines written in C++ (the others are `.cbchain` files of the machine type):
  *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> idle_timeout -> key_release -> out(KEY_ACTIVE)
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> halt_hold -> failsafe -> start -> stop -> safe_init
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> shutdown_hold -> failsafe -> start -> stop -> safe_init
  *                          -> sleep_timeout -> failsafe_soft -> out(RUNLEVEL)
  *   Both are the run-level module: the default config of the module (the key chain only with HAS_IGNIT_KEY).
  *
@@ -34,7 +34,7 @@
 // Chain configs — included in any order (no cross-dependencies between input chains).
 // All types and function pointers are resolved by the common includes above.
 #include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off + idle_timeout + key_release
-#include "runlevel_config.h"       // kRunlevelProcs — halt_hold + failsafe + start + stop + timeouts + failsafe_soft
+#include "runlevel_config.h"       // kRunlevelProcs — shutdown_hold + failsafe + start + stop + timeouts + failsafe_soft
 
 
 // =============================================================================

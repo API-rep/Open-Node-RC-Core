@@ -51,8 +51,8 @@ def _md5(ch):
 def test_the_project_enumerations_are_read_with_their_numbers():
     run_level = project_enums()["RunLevel"]
     assert run_level["IDLE"] == 0
-    assert run_level["HALT"] == 5
-    assert "RESET" not in run_level                 # removed: only a hardware reset leaves HALT
+    assert run_level["SHUTDOWN"] == 5
+    assert "RESET" not in run_level                 # removed: only a hardware reset leaves SHUTDOWN
 
 
 def test_a_value_of_an_enumeration_becomes_an_enum_value():
@@ -89,13 +89,13 @@ def test_a_digital_channel_takes_no_enumeration():
 # =============================================================================
 
 def test_the_cpp_code_writes_the_name():
-    assert _render_value(_channel("RunLevel::HALT"), "analog") == "static_cast<uint16_t>(RunLevel::HALT)"
+    assert _render_value(_channel("RunLevel::SHUTDOWN"), "analog") == "static_cast<uint16_t>(RunLevel::SHUTDOWN)"
 
 
 def test_the_contract_hashes_the_number():
-    assert _contract_value(_channel("RunLevel::HALT"), "analog") == "5u"
+    assert _contract_value(_channel("RunLevel::SHUTDOWN"), "analog") == "5u"
 
 
 def test_a_named_value_hashes_like_its_number():
     assert _md5(_channel("RunLevel::IDLE")) == _md5(_channel(0))
-    assert _md5(_channel("RunLevel::HALT")) != _md5(_channel(0))
+    assert _md5(_channel("RunLevel::SHUTDOWN")) != _md5(_channel(0))

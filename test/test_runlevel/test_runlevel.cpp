@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file test_runlevel.cpp
- * @brief Runlevel chain of the Volvo: HALT held until a reboot.
+ * @brief Runlevel chain of the Volvo: SHUTDOWN held until a reboot.
  *
  * @details The real chains run through the real runner (proc_chain_step), one call = one
  *   cycle: the key chain (kKeyRunlevelProcs, key_runlevel_config.h) turns the button into the
@@ -10,31 +10,31 @@
  *   would; the state machine of main.cpp is played by hand (STARTING → RUNNING).
  *
  *   Rows of the table validated by the owner, seen from the pilot (the button):
- *     1  RUNNING, hard fault → HALT;
- *     2  HALT, hard fault cleared → stays HALT;
- *     3  HALT, fault cleared, key pressed → stays HALT (was STARTING);
- *     4  soft fault raised during HALT, hard fault cleared → stays HALT (was IDLE);
+ *     1  RUNNING, hard fault → SHUTDOWN;
+ *     2  SHUTDOWN, hard fault cleared → stays SHUTDOWN;
+ *     3  SHUTDOWN, fault cleared, key pressed → stays SHUTDOWN (was STARTING);
+ *     4  soft fault raised during SHUTDOWN, hard fault cleared → stays SHUTDOWN (was IDLE);
  *     5  reboot (RUNLEVEL back to its init value IDLE) → IDLE, the key starts again;
  *     7  IDLE, key pressed → STARTING;
  *     8  RUNNING, soft fault rising edge → IDLE;
  *     9  IDLE after a soft fault, the key consumed, short press of KEY_BTN → STARTING;
  *    10  RUNNING, short press of KEY_BTN → stays RUNNING;
- *    11  HALT, short press of KEY_BTN → stays HALT;
+ *    11  SHUTDOWN, short press of KEY_BTN → stays SHUTDOWN;
  *    12  soft fault still raised: neither a short press nor the key restarts.
  *   Rows of the start refused while an input is held (INPUTS_SAFE_INIT false, review 08):
  *    13  key turned with an input held → stays IDLE, and never starts by itself afterwards;
  *    14  short press after a soft fault with an input held → stays IDLE; released, pressed → STARTING;
  *    15  INPUTS_SAFE_INIT at its safe value (false, never written) → the key does not start;
  *    16  the key and the inputs at rest in the same cycle → STARTING;
- *    17  only STARTING is refused: RUNNING stays, the key off still turns off, HALT and the
+ *    17  only STARTING is refused: RUNNING stays, the key off still turns off, SHUTDOWN and the
  *        soft fault are unchanged.
  *   Rows of the key as a subsystem (doc/WIP - RunLevel manager.md, section 6):
- *    18  the request is consumed when the machine is IDLE, SLEEPING or HALT, and consuming it
+ *    18  the request is consumed when the machine is IDLE, SLEEPING or SHUTDOWN, and consuming it
  *        stops nothing;
  *    19  IDLE for the time of its config → SLEEPING; a press wakes it; a press never sleeps it.
  *    20  the idle timeout (step of the key chain): the inputs at rest for 2 min lower the key, the runlevel
- *        chain goes through TURNING_OFF; an input that moves restarts it; HALT is never left.
- *   Row 6 (unknown value → HALT) is in main.cpp: build and review only.
+ *        chain goes through TURNING_OFF; an input that moves restarts it; SHUTDOWN is never left.
+ *   Row 6 (unknown value → SHUTDOWN) is in main.cpp: build and review only.
  *
  *   Then the runner: a centred channel comes back unchanged, a value beyond the bus is held.
  *
@@ -168,25 +168,25 @@ static void startRunning(void) {
 // ROWS
 // =============================================================================
 
-void test_row1_hard_fault_gives_halt(void) {
+void test_row1_hard_fault_gives_shutdown(void) {
     startRunning();
     setHard(true);
     cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
-void test_row2_halt_stays_when_hard_fault_clears(void) {
+void test_row2_shutdown_stays_when_hard_fault_clears(void) {
     startRunning();
     setHard(true);
     cycleAll();
     setHard(false);
     for (int i = 0; i < 5; i++) cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
-void test_row3_key_does_not_leave_halt(void) {
+void test_row3_key_does_not_leave_shutdown(void) {
     startRunning();
     setHard(true);
     cycleAll();
@@ -194,11 +194,11 @@ void test_row3_key_does_not_leave_halt(void) {
     cycleAll();
     holdKeyOff();                                                 // key off ...
     pressKeyBtn();                                                // ... and on again
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
-void test_row4_soft_fault_does_not_turn_halt_into_idle(void) {
+void test_row4_soft_fault_does_not_turn_shutdown_into_idle(void) {
     startRunning();
     setHard(true);
     cycleAll();
@@ -206,11 +206,11 @@ void test_row4_soft_fault_does_not_turn_halt_into_idle(void) {
     cycleAll();
     setHard(false);  // hard fault clears, the soft one stays
     cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
-void test_row5_reboot_leaves_halt(void) {
+void test_row5_reboot_leaves_shutdown(void) {
     startRunning();
     setHard(true);
     cycleAll();
@@ -283,14 +283,14 @@ void test_row12_no_restart_while_the_soft_fault_holds(void) {
 }
 
 
-void test_row11_short_press_does_not_leave_halt(void) {
+void test_row11_short_press_does_not_leave_shutdown(void) {
     startRunning();
     setHard(true);
     cycleAll();
     setHard(false);
     cycleAll();
     pressKeyBtn();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
@@ -366,12 +366,12 @@ void test_row17_only_the_start_is_refused(void) {
     holdKeyOff();                                                 // key off while steering
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::TURNING_OFF), rl(), "the key off was refused");
 
-    setUp();                                                      // HALT
+    setUp();                                                      // SHUTDOWN
     startRunning();
     setHard(true);
     setInputsSafe(false);
     cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 
     setUp();                                                      // soft fault
     startRunning();
@@ -393,7 +393,7 @@ void test_row18_the_request_is_consumed_when_the_machine_stops_and_stops_nothing
     TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the request survived IDLE");
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "consuming the request started a shutdown");
 
-    setRunLevel(RunLevel::SLEEPING);                              // and SLEEPING, and HALT
+    setRunLevel(RunLevel::SLEEPING);                              // and SLEEPING, and SHUTDOWN
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SLEEPING), rl());
     TEST_ASSERT_FALSE(keyActive());
@@ -683,13 +683,13 @@ void test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once(void
     TEST_ASSERT_TRUE(keyActive());
 }
 
-void test_idle_timeout_does_not_leave_halt(void) {
-    setRunLevel(RunLevel::HALT);
+void test_idle_timeout_does_not_leave_shutdown(void) {
+    setRunLevel(RunLevel::SHUTDOWN);
     setInputsSafe(true);
     cycleAll();
     s_nowMs += 2u * kIdleMs;
     cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), rl());
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
 
@@ -719,16 +719,16 @@ void setup() {
     delay(2000u);
     UNITY_BEGIN();
 
-    RUN_TEST(test_row1_hard_fault_gives_halt);
-    RUN_TEST(test_row2_halt_stays_when_hard_fault_clears);
-    RUN_TEST(test_row3_key_does_not_leave_halt);
-    RUN_TEST(test_row4_soft_fault_does_not_turn_halt_into_idle);
-    RUN_TEST(test_row5_reboot_leaves_halt);
+    RUN_TEST(test_row1_hard_fault_gives_shutdown);
+    RUN_TEST(test_row2_shutdown_stays_when_hard_fault_clears);
+    RUN_TEST(test_row3_key_does_not_leave_shutdown);
+    RUN_TEST(test_row4_soft_fault_does_not_turn_shutdown_into_idle);
+    RUN_TEST(test_row5_reboot_leaves_shutdown);
     RUN_TEST(test_row7_key_starts_from_idle);
     RUN_TEST(test_row8_soft_fault_edge_gives_idle);
     RUN_TEST(test_row9_short_press_restarts_after_soft_fault);
     RUN_TEST(test_row10_short_press_while_running_changes_nothing);
-    RUN_TEST(test_row11_short_press_does_not_leave_halt);
+    RUN_TEST(test_row11_short_press_does_not_leave_shutdown);
     RUN_TEST(test_row12_no_restart_while_the_soft_fault_holds);
     RUN_TEST(test_row13_the_key_does_not_start_with_an_input_held);
     RUN_TEST(test_row14_the_restart_does_not_start_with_an_input_held);
@@ -752,7 +752,7 @@ void setup() {
     RUN_TEST(test_idle_timeout_an_input_that_moves_restarts_the_two_minutes);
     RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);
     RUN_TEST(test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once);
-    RUN_TEST(test_idle_timeout_does_not_leave_halt);
+    RUN_TEST(test_idle_timeout_does_not_leave_shutdown);
 
     UNITY_END();
 }

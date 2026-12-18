@@ -289,7 +289,7 @@ const char* dashRunLevelStr(RunLevel rl) {
 		case RunLevel::RUNNING:     return "RUNNING";
 		case RunLevel::TURNING_OFF: return "TURNING_OFF";
 		case RunLevel::SLEEPING:    return "SLEEPING";
-		case RunLevel::HALT:        return "HALT";
+		case RunLevel::SHUTDOWN:    return "SHUTDOWN";
 		default:                    return "---";
 	}
 }

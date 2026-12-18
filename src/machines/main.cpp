@@ -153,13 +153,13 @@ void loop() {
     }
 
     // ---------------------------------------------------------
-    case RunLevel::HALT : {
+    case RunLevel::SHUTDOWN : {
     // ---------------------------------------------------------
       // Hardware safety reaction: stop, sleep and disable the drivers.
       // Written by the `cb_runlevel_fn` instance of runlevelProcs[] when
       // FAILSAFE_HARD=true.  isNewRunLevel keeps the sequence from running
-      // again every cycle while FAILSAFE_HARD stays asserted.  HALT is held
-      // by the runlevel chain (halt_hold): only a reboot leaves it.
+      // again every cycle while FAILSAFE_HARD stays asserted.  SHUTDOWN is held
+      // by the runlevel chain (shutdown_hold): only a reboot leaves it.
       if (isNewRunLevel) {
         sys_log_warn("[SYSTEM][SAFE] reason=failsafe_aggregator action=force_idle_and_lock\n");
         stopAllDcDrivers(machine);
@@ -173,10 +173,10 @@ void loop() {
     default : {
     // ---------------------------------------------------------
       // A value outside RunLevel (bug, corrupted value) is
-      // a hard fault.  Write HALT: next cycle runs its reaction, and the
-      // runlevel chain (halt_hold) keeps it until a reboot.
+      // a hard fault.  Write SHUTDOWN: next cycle runs its reaction, and the
+      // runlevel chain (shutdown_hold) keeps it until a reboot.
       sys_log_warn("[SYSTEM][SAFE] reason=unknown_runlevel value=%d action=halt\n", static_cast<int>(curRunLevel));
-      combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)RunLevel::HALT);
+      combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)RunLevel::SHUTDOWN);
       break;
     }
   }

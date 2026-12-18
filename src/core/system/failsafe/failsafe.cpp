@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  failsafe.cpp
- * @brief Failsafe module: the hard chain, which leads to HALT.
+ * @brief Failsafe module: the hard chain, which leads to SHUTDOWN.
  *
  * @details No state here: the chain writes its result to FAILSAFE_HARD, and the
  *   consumers read it on the bus.

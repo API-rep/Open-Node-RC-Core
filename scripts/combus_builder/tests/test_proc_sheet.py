@@ -182,12 +182,12 @@ def test_s6_an_unknown_enumeration_value_lists_the_allowed_ones(tmp_path):
 
 
 def test_s6_an_enumeration_of_another_header_is_read_there(tmp_path):
-    enums = _write(tmp_path, "enum class RunLevel : int8_t { IDLE = 0, STARTING = 1, HALT = 6 };", "defs.h")
+    enums = _write(tmp_path, "enum class RunLevel : int8_t { IDLE = 0, STARTING = 1, SHUTDOWN = 6 };", "defs.h")
     host = _write(tmp_path, "/// @cbproc cb_r_fn cfg=RCfg\nstruct RCfg {\n\tstd::optional<RunLevel> high;\n};\n", "r.h")
     sheet = load_headers([enums, host])
     text = render_cfg(sheet, "RCfg", {"high": "RunLevel::STARTING"}, where="step")
     assert "RunLevel::STARTING" in text
-    with pytest.raises(ProcSheetError, match="HALT"):
+    with pytest.raises(ProcSheetError, match="SHUTDOWN"):
         render_cfg(sheet, "RCfg", {"high": "RunLevel::RUNNING"}, where="step")
 
 
@@ -204,13 +204,13 @@ def test_s6_the_value_of_another_enumeration_is_refused(tmp_path):
 
 
 def test_s6_an_integer_field_takes_the_number_of_an_enumeration_value(tmp_path):
-    enums = _write(tmp_path, "enum class RunLevel : int8_t { NOT_YET_SET = -1, IDLE = 0, STARTING, HALT = 6 };", "defs.h")
+    enums = _write(tmp_path, "enum class RunLevel : int8_t { NOT_YET_SET = -1, IDLE = 0, STARTING, SHUTDOWN = 6 };", "defs.h")
     host = _write(tmp_path, "/// @cbproc cb_t_fn cfg=TCfg\nstruct TCfg {\n\tint32_t to;\n\tstd::optional<int32_t> from;\n\tuint8_t small;\n};\n", "t.h")
     sheet = load_headers([enums, host])
-    assert sheet.enum_values["RunLevel"] == {"NOT_YET_SET": -1, "IDLE": 0, "STARTING": 1, "HALT": 6}
-    text = render_cfg(sheet, "TCfg", {"to": "RunLevel::HALT", "from": "RunLevel::IDLE", "small": "RunLevel::STARTING"},
+    assert sheet.enum_values["RunLevel"] == {"NOT_YET_SET": -1, "IDLE": 0, "STARTING": 1, "SHUTDOWN": 6}
+    text = render_cfg(sheet, "TCfg", {"to": "RunLevel::SHUTDOWN", "from": "RunLevel::IDLE", "small": "RunLevel::STARTING"},
                       where="step")
-    assert ".to = static_cast<int32_t>(RunLevel::HALT)," in text
+    assert ".to = static_cast<int32_t>(RunLevel::SHUTDOWN)," in text
     assert ".from = static_cast<int32_t>(RunLevel::IDLE)," in text
     with pytest.raises(ProcSheetError, match="outside"):
         render_cfg(sheet, "TCfg", {"to": 0, "from": None, "small": "RunLevel::NOT_YET_SET"}, where="step")
@@ -253,7 +253,7 @@ REAL = {
     "CbBtnCfg":          {"bound": 3, "holdMs": 500, "trigger": "CbBtnTrigger::ON_RELEASE"},
     "CbDelayCfg":        {"delayMs": 500, "whileZeroOnly": True},
     "CbRunlevelCfg":     {"high": "RunLevel::STARTING", "low": None, "claim": True},
-    "CbRunlevelHoldCfg": {"hold": "RunLevel::HALT"},
+    "CbRunlevelHoldCfg": {"hold": "RunLevel::SHUTDOWN"},
     "CbTimeoutCfg":      {"timeoutMs": 1000, "to": "RunLevel::SLEEPING", "from": "RunLevel::IDLE"},
     "CbBypassCfg":       {"forceValue": 1},
     "CbScaleCfg":        {"inMax": 32767, "outMax": 1000},

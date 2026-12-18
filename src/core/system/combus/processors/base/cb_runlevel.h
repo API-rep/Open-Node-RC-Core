@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_runlevel.h
- * @brief Processors that read or write the run level (STARTING, RUNNING, IDLE, HALT...).
+ * @brief Processors that read or write the run level (STARTING, RUNNING, IDLE, SHUTDOWN...).
  *
  * @details Four processors, all working on the pipeline `value` of a chain
  *   (read-modify-write, never a side call to `combus_set_analog()`).  They are
@@ -24,9 +24,9 @@
  *
  *   Typical usage in the run-level chain (inCh = RUNLEVEL, outCh = RUNLEVEL):
  *   @code
- *     // failsafe — continuous: forces HALT while FAILSAFE_HARD=true
+ *     // failsafe — continuous: forces SHUTDOWN while FAILSAFE_HARD=true
  *     { .inCh = FAILSAFE_HARD, .fn = cb_runlevel_fn,
- *       .cfg = { .high = RunLevel::HALT, .low = std::nullopt, .claim = true } }
+ *       .cfg = { .high = RunLevel::SHUTDOWN, .low = std::nullopt, .claim = true } }
  *     // start — once: KEY_ACTIVE 0→1 → STARTING
  *     { .inCh = KEY_ACTIVE, .fn = cb_runlevel_once_fn,
  *       .cfg = { .high = RunLevel::STARTING, .low = std::nullopt, .claim = false } }
@@ -128,7 +128,7 @@ void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 /**
- * @brief Freezes the run level once it is reached (HALT).
+ * @brief Freezes the run level once it is reached (SHUTDOWN).
  *
  * @details No lever (`inCh` unused).  When the pipeline `value` (seeded from
  *   RUNLEVEL) equals `cfg->hold`, sets `claimed = true`: the remaining procs

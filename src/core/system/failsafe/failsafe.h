@@ -1,17 +1,17 @@
 /******************************************************************************
  * @file  failsafe.h
- * @brief Failsafe module: the hard chain, which leads to HALT.
+ * @brief Failsafe module: the hard chain, which leads to SHUTDOWN.
  *
  * @details The module has two chains of the same shape: a reset, then one OR per
  *   contributor.
  *   - the hard chain (here, failsafe_chain.h) publishes FAILSAFE_HARD, which leads
- *     to HALT, held until a reboot;
+ *     to SHUTDOWN, held until a reboot;
  *   - the soft chain (failsafe_soft_chain.h) publishes FAILSAFE_SOFT, which leads
  *     to IDLE.
  *
  *   The module only publishes these two channels.  The reaction belongs to the
  *   machine: its runlevel chain turns them into a run level, and main.cpp stops the
- *   drivers in HALT.  See README.md.
+ *   drivers in SHUTDOWN.  See README.md.
  *
  *   The module needs HAS_FAILSAFE, which declares FAILSAFE_HARD.
  *****************************************************************************/
