@@ -57,7 +57,9 @@ void light_interp_update(const ComBus& bus, const LightModuleCfg& mod, LightStat
   // --- 2. Compute the permission mask (runLevelMask) according to current RunLevel
   // RL3: runLevel is now a plain analog channel — read from analogBus[RUNLEVEL].
   const RunLevel rl_raw = (RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
-  const uint8_t rl = (rl_raw >= RunLevel::IDLE) ? static_cast<uint8_t>(rl_raw) : 0u;
+  // A value outside RunLevel (bug, corrupted value) takes the row of HALT: never a read past the table.
+  const uint16_t rl_value = bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
+  const uint8_t rl = (rl_value < kRunLevelCount) ? static_cast<uint8_t>(rl_value) : static_cast<uint8_t>(RunLevel::HALT);
   state.runLevelMask = mod.runLevelMask[rl];
 
   // --- 3. Build the runtimeMask (active bits) from flags, RunLevel, and ComBus

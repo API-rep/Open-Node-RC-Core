@@ -14,9 +14,9 @@
 #   gated by `-D HAS_RUNLEVEL_MANAGER`.
 # - type: analog (uint16_t). The value is mapped to RunLevel enum
 #   (include/defs/machines_defs.h) via static_cast on the C++ side.
-#   Mapping: 0=IDLE, 1=STARTING, 2=RUNNING, 3=TURNING_OFF,
-#            4=SLEEPING, 5=RESET.
-# - value: 0 (IDLE default).
+#   The values are those of the enum.
+# - value: 0 (IDLE), written as a number until the builder can name an enum
+#   value (RunLevel::IDLE): roadmap of the run-level module.
 # - requires: [HAS_RUNLEVEL_MANAGER] — the channel is declared on the
 #   board that owns the run level (mainboard by convention); in node mode
 #   the other boards receive it by diffusion (the mirror, downlink).

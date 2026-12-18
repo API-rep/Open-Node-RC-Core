@@ -14,6 +14,7 @@
 #pragma once
 
 #include <cstdint>
+#include <iterator>   // std::size
 #include <core/system/light/light_state.h>
 
 
@@ -87,15 +88,21 @@ inline constexpr NeopixelCfg kNeopixelCfg  = {
  *   - TURNING_OFF → PARKING_ON + CAB_ON  (shutdown: same auto set)
  *   - SLEEPING    → 0                    (all off — null-guard in core forces hard-off)
  *   - RESET       → 0                    (all off)
+ *   - HALT        → 0                    (all off)
+ *
+ *   One row per RunLevel, in the order of the enum: the size of the table is checked against
+ *   RunLevel::COUNT below, the order only by the comments.
  */
-inline constexpr LightBitmask kRunLevelMask[kRunLevelCount] = {
+inline constexpr LightBitmask kRunLevelMask[] = {
   /* IDLE        */ LightBit::PARKING_ON,
   /* STARTING    */ LightBit::PARKING_ON | LightBit::CAB_ON,
   /* RUNNING     */ LightBit::CAB_ON,
   /* TURNING_OFF */ LightBit::PARKING_ON | LightBit::CAB_ON,
   /* SLEEPING    */ 0u,
   /* RESET       */ 0u,
+  /* HALT        */ 0u,
 };
+static_assert(std::size(kRunLevelMask) == kRunLevelCount, "kRunLevelMask: one row per RunLevel (RunLevel::COUNT)");
 
 
 // =============================================================================
