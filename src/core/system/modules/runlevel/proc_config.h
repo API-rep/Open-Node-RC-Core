@@ -1,24 +1,13 @@
 /*!****************************************************************************
  * @file  proc_config.h
- * @brief The key and run-level chains: declarations (run-level module, generic to every machine).
+ * @brief The run-level chain: declarations (run-level module, generic to every machine).
  *
- * @details Exposes the INPUT CbChain array consumed by the first runner
- *   in the machine main loop.  Included from the vehicle header (IS_MAINBOARD
- *   block) so that board-specific envCfg.h can reference kInputChains[] directly.
+ * @details Exposes the INPUT CbChain array, run by main() before the state machine of the run
+ *   level; included from the machine header so that its envCfg.h references kInputChains[].
  *
- *   INPUT pipelines (optInCh → procs → outCh):
- *     INPUT_SUBGEAR        : GEAR_SUB_CTRL      → [toggle(SUBGEAR_SET_BTN),
- *                                                inc(GEAR_UP_BTN),
- *                                                dec(GEAR_DOWN_BTN)] → GEAR_SUB_CTRL
- *     INPUT_DIRECT_DRIVE   : DIRECT_DRIVE_BTN → [toggle] → DIRECT_DRIVE
- *     INPUT_KEY_RUNLEVEL   : KEY_BTN          → [key_runlevel] → KEY_ACTIVE
- *     INPUT_CRUISE_NORMAL  : CRUISE_CTRL    → [gate(SUBGEAR), toggle(□)] → CRUISE_CTRL
- *
- *   Each proc reads a digital button, modifies the channel value, and passes
- *   it to the next proc.  Final runner commits to the same output channel.
- *
- *   Processed BEFORE the RunLevel FSM — key transitions are immediately
- *   visible to the state machine in the same loop cycle.
+ *   INPUT pipeline: INPUT_RUNLEVEL : RUNLEVEL → [the run-level chain, runlevel_config.h] → RUNLEVEL.
+ *   The key is a module (core/system/modules/key): it writes KEY_ACTIVE in the system step,
+ *   before this chain reads it.
  *******************************************************************************
  */
 #pragma once
@@ -37,9 +26,6 @@
  *   `INPUT_CH_COUNT` is the sentinel used as array size and loop bound.
  */
 enum InputCh {
-#if defined(HAS_IGNIT_KEY)
-    INPUT_KEY_RUNLEVEL,         ///< KEY_BTN -> KEY_ACTIVE
-#endif
     INPUT_RUNLEVEL,             ///< KEY_ACTIVE and the faults -> RUNLEVEL
     INPUT_CH_COUNT              ///< Sentinel — number of CbChain entries.
 };

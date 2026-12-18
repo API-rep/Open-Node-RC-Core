@@ -557,6 +557,9 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
         return 0
 
     headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
+    # The blocks of a module of the core live in the module (core/system/modules/<module>/).
+    modules = Path(src_root) / "core" / "system" / "modules"
+    headers += sorted(p for p in modules.rglob("*.h") if "@cbblock" in p.read_text(encoding="utf-8", errors="replace"))
     # The blocks of a machine type or of a machine live in a `blocks/` folder of theirs.
     for folder in (Path(src_root) / "core" / "config" / "machines", Path(src_root) / "machines"):
         headers += sorted(p for p in folder.rglob("*.h") if "blocks" in p.relative_to(folder).parts)

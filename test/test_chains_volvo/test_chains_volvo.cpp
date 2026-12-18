@@ -789,12 +789,12 @@ void test_the_switch_block_a_button_already_down_at_the_start_is_not_a_press(voi
 
 void test_the_blocks_of_the_simulation_run_in_the_simulation_only(void)
 {
-	TEST_ASSERT_EQUAL_UINT8(1u, chains_active_block_count());      // the switch of the level: a block of the body
+	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());      // the blocks of the body: the switch of the level, the key
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(4u, chains_active_block_count());      // + the emulated gears, the brake of a reversal, the traction
+	TEST_ASSERT_EQUAL_UINT8(5u, chains_active_block_count());      // + the emulated gears, the brake of a reversal, the traction
 
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(1u, chains_active_block_count());
+	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());
 }
 
 

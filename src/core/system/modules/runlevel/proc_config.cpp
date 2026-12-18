@@ -5,12 +5,11 @@
  * @details Defines the INPUT CbChain array of the run-level module, generic to every machine.
  *   Compiled only on the board that runs the input chains (HAS_INPUT_PROC).
  *
- *   INPUT pipelines written in C++ (the others are `.cbchain` files of the machine type):
- *     INPUT_KEY_RUNLEVEL : in(KEY_ACTIVE) -> key_on(ON_PRESS, 0ms) -> key_off(ON_PRESS, 3000ms) -> idle_timeout -> key_release -> out(KEY_ACTIVE)
- *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> shutdown_hold -> failsafe -> start -> stop -> safe_init
+ *   INPUT pipeline written in C++ (the others are `.cbchain` files of the machine type):
+ *     INPUT_RUNLEVEL     : in(RUNLEVEL) -> power_sw -> shutdown_hold -> failsafe -> start -> stop -> safe_init
  *                          -> sleep_timeout -> failsafe_soft -> out(RUNLEVEL)
- *   Both are the run-level module: the default config of the module (the key chain only with HAS_IGNIT_KEY).
- *
+ *   The key is a module (core/system/modules/key): it writes KEY_ACTIVE, which this chain reads.
+
  *   Read-modify-write pattern: each proc reads current value, modifies it,
  *   passes to next proc.  Last proc (cb_out_fn) commits to the output channel.
  *******************************************************************************
@@ -33,7 +32,6 @@
 
 // Chain configs — included in any order (no cross-dependencies between input chains).
 // All types and function pointers are resolved by the common includes above.
-#include "key_runlevel_config.h"   // kKeyRunlevelProcs — key_on + key_off + idle_timeout + key_release
 #include "runlevel_config.h"       // kRunlevelProcs — shutdown_hold + failsafe + start + stop + timeouts + failsafe_soft
 
 
@@ -43,15 +41,6 @@
 // =============================================================================
 
 CbChain kInputChains[INPUT_CH_COUNT] = {
-
-#if defined(HAS_IGNIT_KEY)
-  { .name       = "key_runlevel",
-    .inCh       = DigitalComBusID::KEY_ACTIVE,
-    .outCh      = DigitalComBusID::KEY_ACTIVE,
-    .procs      = kKeyRunlevelProcs,
-    .procCount  = static_cast<uint8_t>(std::size(kKeyRunlevelProcs)),
-  },
-#endif  // HAS_IGNIT_KEY
 
   { .name       = "runlevel",
     .inCh       = AnalogComBusID::RUNLEVEL,           // seed current RunLevel into pipeline value

@@ -14,9 +14,9 @@
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
  *
- *   The key is not in this chain.  Its own chain (key_runlevel_config.h) turns the button into
- *   a lever, KEY_ACTIVE, that consumes itself when the machine stops; this chain only reads the
- *   lever.  See doc/WIP - RunLevel manager.md, section 6.
+ *   The key is not in this chain.  The key module (core/system/modules/key) turns the pulses of
+ *   the button into a lever, KEY_ACTIVE, that it consumes when the machine stops; this chain only
+ *   reads the lever.  See doc/WIP - RunLevel manager.md, section 10.
  *
  *   -  power_sw:  outCh = POWER_SW.  FLAG (cb_runlevel_flag_fn).  Gated by `-D HAS_POWER_SWITCH`.
  *                 POWER_SW = 1 while RUNLEVEL is SHUTDOWN: the power of the node is cut.  First,
@@ -60,7 +60,7 @@
  *                 While IDLE, the time of its config (15 min) counts; over, RUNLEVEL=SLEEPING.
  *                 The key has consumed itself in IDLE, so it needs no condition on the key.
  *                 Gated by `-D HAS_IGNIT_KEY`: without a key, nothing could wake the machine.
- *                 The idle timeout (RUNNING → IDLE) is not here: it is a step of the key chain.
+ *                 The idle timeout (RUNNING → TURNING_OFF) is not here: it is in the key module.
  *
  *   6  failsafe_soft: inCh = FAILSAFE_SOFT.  CONTINUOUS (cb_runlevel_fn), LAST.
  *                 FAILSAFE_SOFT is the OR-aggregated health of the command

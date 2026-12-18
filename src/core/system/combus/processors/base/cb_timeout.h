@@ -3,8 +3,8 @@
  * @brief CbProc — writes a value once a condition has held for a given time.
  *
  * @details One processor, `cb_timeout_fn`, for every "after X minutes of this, do that":
- *   the idle timeout (the key lever falls after 2 min at rest), the sleep timeout (IDLE becomes
- *   SLEEPING after 15 min).  It works on the pipeline `value` of its chain:
+ *   the sleep timeout (IDLE becomes SLEEPING after 15 min).  It works on the pipeline `value` of
+ *   its chain:
  *
  *   - the time counts while the lever is true (`proc->inValue`; no `inCh` = always true) AND the
  *     pipeline `value` is `from` (any value when `from` is not given);
@@ -16,7 +16,7 @@
  *   `.to = static_cast<int32_t>(RunLevel::SLEEPING)`.
  *
  *   @code
- *     // idle timeout, in the chain of the key: inputs at rest for 2 min → the lever falls
+ *     // a lever that falls after 2 min of rest
  *     { .inCh = INPUTS_SAFE_INIT, .fn = cb_timeout_fn,
  *       .cfg = { .timeoutMs = 120000, .to = 0 } }
  *     // sleep timeout, in the run-level chain: IDLE for 15 min → SLEEPING

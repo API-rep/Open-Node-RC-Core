@@ -142,3 +142,15 @@ Les chaînes de la clé, du runlevel et du failsafe sont encore écrites en C++.
 
 **Ordre de travail** (un commit par étape) : (1) déplacer `failsafe/` et `runlevel/` vers `core/system/modules/`, sans changer le comportement ; (2) builder : l'origine `core/system/modules/`, `protected:`, `in: none`, avec leurs tests ; (3) la clé et le runlevel en `.cbchain` ; (4) le failsafe en `.cbchain`.
 
+## 10. La clé devient un module (décidé le 2026-12-18, propriétaire)
+
+**Pourquoi.** Passée en `.cbchain`, la chaîne de la clé lirait `RUNLEVEL` avec une boucle de retard : `key_release` consommerait la demande avant que le runlevel l'ait vue (appui en N, STARTING en N+1, consommation en N+1, TURNING_OFF en N+2). La clé est une petite machine à états avec mémoire, ce qu'une chaîne de processeurs exprime mal. Écartés : deux impulsions sur deux bus (`KEY_START`, `KEY_STOP`), et une réservation de chaîne sur deux boucles (fragile).
+
+**Le module** (`core/system/modules/key/`, sous `HAS_IGNIT_KEY`) est un **bloc** (`cb_key_update`, `cb_key.h`) dans une chaîne du corps (`key.cbchain`, `protected: chainOnly`) : sa config est en YAML ; une machine la change dans sa propre `key.cbchain` (la Volvo : `longPressMs: 3000`). Un premier jet en module C++ appelé par le tic système, avec un `-D KEY_LONG_PRESS_MS`, a été remplacé avant tout commit (le propriétaire voulait un fichier de config YAML). Le builder cherche les blocs aussi dans `core/system/modules/` (`combus_scons_hook.py`).
+- **Un seul bus de sortie**, `KEY_ACTIVE`, le levier « demande de marche » ; la chaîne du runlevel garde `start` (front montant) et `stop` (front descendant, depuis `RUNNING`).
+- **`KEY_BTN` porte des impulsions** : une **courte** (relâchée avant le seuil) demande la marche, au relâchement ; une **longue** (qui atteint le seuil) demande l'arrêt, dès qu'elle l'atteint. Seul le changement compte : rien n'est maintenu.
+- **Le seuil** est en millisecondes. Sans valeur (ou 0) : **200 ms**, pour une source logique. Un bouton actionné par un humain déclare le sien dans la config de la chaîne (3000 ms pour la PS4 de la Volvo). Une source qui émule un interrupteur à bascule (la télécommande DIY chez elle, le mappeur d'une radio RC sur la machine) produit une impulsion de **60 ms** vers le haut et de **300 ms** vers le bas. Le seuil par source viendra avec une deuxième source à clé.
+- **Machine à états** : ÉTEINTE → (impulsion courte) DEMANDÉE ; DEMANDÉE → EN MARCHE quand le runlevel passe STARTING ou RUNNING, ou ÉTEINTE si le runlevel est resté IDLE (démarrage refusé : entrée tenue, faute douce) ; EN MARCHE → ÉTEINTE sur une impulsion longue, après 2 min au repos (le pilote « coupe le contact »), ou quand la machine s'arrête (IDLE, SLEEPING, SHUTDOWN : la demande est consommée). Le retard d'une boucle est géré là, à un seul endroit.
+- **Garde** : si une boucle dure plus qu'une impulsion courte (60 ms), une impulsion peut être perdue ; le module le signale dans le journal.
+- **Disparaissent** : la chaîne de la clé (`key_on`, `key_off`, `idle_timeout`, `key_release`) et son masque de niveaux.
+

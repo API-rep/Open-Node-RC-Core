@@ -5,9 +5,7 @@ What decides, holds and applies the run level of a machine (IDLE, STARTING, RUNN
 | File | Role |
 |------|------|
 | `runlevel.cb` | Channel `RUNLEVEL` (SYSTEM, owned by the board with `HAS_RUNLEVEL_MANAGER`). |
-| `key_active.cb` | Channel `KEY_ACTIVE`, the request to run (only with `HAS_IGNIT_KEY`). |
 | `runlevel_config.h` | The run-level chain: the power switch, SHUTDOWN held, failsafe, start, stop, safe init, sleep timeout, soft failsafe. |
-| `key_runlevel_config.h` | The key chain (only with `HAS_IGNIT_KEY`): key on, key off, idle timeout, key release. |
 | `proc_config.h/.cpp` | The array of the two chains (`kInputChains`), run on the board with `HAS_INPUT_PROC`. |
 
 ## Who writes RUNLEVEL
@@ -33,4 +31,4 @@ SHUTDOWN is the end of the node, not a pause: the processor stops (when the boar
 
 The level was called HALT until 2026-12-18. The name HALT stays free: it may later mean "prepare the shutdown" (a dump for debugging…).
 
-The delays are the default config of the module (3 s key hold, 2 min idle, 15 min sleep). A machine without a key has no key chain, no idle timeout and no sleep. The button `KEY_BTN` stays an input of the machine type for now. Work in progress: `doc/WIP - RunLevel manager.md`.
+The delays are the default config of the module (15 min sleep). The key is a module of its own (`core/system/modules/key/`): it writes `KEY_ACTIVE`, the request to run, that this chain reads. A machine without a key has no key module, no idle timeout and no sleep.

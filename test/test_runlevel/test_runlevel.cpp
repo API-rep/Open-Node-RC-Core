@@ -2,10 +2,11 @@
  * @file test_runlevel.cpp
  * @brief Runlevel chain of the Volvo: SHUTDOWN held until a reboot.
  *
- * @details The real chains run through the real runner (proc_chain_step), one call = one
- *   cycle: the key chain (kKeyRunlevelProcs, key_runlevel_config.h) turns the button into the
- *   lever KEY_ACTIVE and consumes it when the machine stops, then the runlevel chain
- *   (kRunlevelProcs, runlevel_config.h) reads the lever.  The levers (FAILSAFE_HARD,
+ * @details One call of cycleAll() = one loop of 20 ms, as main() runs it: the snapshot, the body of
+ *   the chains (the key block cb_key_update, with the configuration of the Volvo: a long pulse is
+ *   3 s), then the run-level chain (kRunlevelProcs, runlevel_config.h), both through the real
+ *   runner.  The key reads KEY_BTN, RUNLEVEL and INPUTS_SAFE_INIT in the snapshot, as the builder
+ *   wires it.  A short pulse starts at its release, a long one stops once reached.  The levers (FAILSAFE_HARD,
  *   FAILSAFE_SOFT, KEY_BTN, INPUTS_SAFE_INIT) are written directly on the bus, as their sources
  *   would; the state machine of main.cpp is played by hand (STARTING → RUNNING).
  *
@@ -28,11 +29,11 @@
  *    16  the key and the inputs at rest in the same cycle → STARTING;
  *    17  only STARTING is refused: RUNNING stays, the key off still turns off, SHUTDOWN and the
  *        soft fault are unchanged.
- *   Rows of the key as a subsystem (doc/WIP - RunLevel manager.md, section 6):
+ *   Rows of the key as a module (doc/WIP - RunLevel manager.md, sections 6 and 10):
  *    18  the request is consumed when the machine is IDLE, SLEEPING or SHUTDOWN, and consuming it
  *        stops nothing;
  *    19  IDLE for the time of its config → SLEEPING; a press wakes it; a press never sleeps it.
- *    20  the idle timeout (step of the key chain): the inputs at rest for 2 min lower the key, the runlevel
+ *    20  the idle timeout (in the key module): the inputs at rest for 2 min lower the key, the runlevel
  *        chain goes through TURNING_OFF; an input that moves restarts it; SHUTDOWN is never left.
  *   Row 6 (unknown value → SHUTDOWN) is in main.cpp: build and review only.
  *
@@ -56,9 +57,9 @@
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
+#include <core/system/modules/key/cb_key.h>            // cb_key_update(), CbKeyCfg, CbKeyState, CbKeyIo
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
-#include <core/system/modules/runlevel/key_runlevel_config.h>
 #include <core/system/modules/runlevel/runlevel_config.h>
 
 
@@ -76,15 +77,6 @@ static CbChain s_chain = {
 };
 
 
-static CbChain s_keyChain = {
-    .name      = "key_runlevel",
-    .inCh      = DigitalComBusID::KEY_ACTIVE,
-    .outCh     = DigitalComBusID::KEY_ACTIVE,
-    .procs     = kKeyRunlevelProcs,
-    .procCount = static_cast<uint8_t>(std::size(kKeyRunlevelProcs)),
-};
-
-
 static void setRunLevel(RunLevel rl) { comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value = static_cast<uint16_t>(rl); }
 static RunLevel runLevel(void)       { return static_cast<RunLevel>(comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value); }
 static void setHard(bool v)          { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_HARD)].value = v; }
@@ -93,15 +85,48 @@ static void setKey(bool v)           { comBus.digitalBus[static_cast<uint8_t>(Di
 static void setKeyBtn(bool v)        { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value = v; }
 static void setInputsSafe(bool v)    { comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INPUTS_SAFE_INIT)].value = v; }
 
+  // The clock of the tests: the timers of the chain and the key module read it.
+static uint32_t s_nowMs = 1000u;
+static uint32_t fakeNow(void) { return s_nowMs; }
+
   /** One cycle of the runlevel chain alone: the lever KEY_ACTIVE is written by the test. */
 static void cycle(void) { proc_chain_step(s_chain, comBus); }
 
-  /** One cycle of the key chain, then of the runlevel chain: the order of kInputChains. */
-static void cycleAll(void) { proc_chain_step(s_keyChain, comBus); proc_chain_step(s_chain, comBus); }
+  // The key block, wired as the builder wires key.cbchain of the Volvo: its own bus now, the others in the snapshot.
+static const CbKeyCfg kKeyCfg { .longPressMs = 3000u };
+static CbKeyState     s_keyState {};
+static CbKeyIo        s_keyIo {};
+static void keyCall(const void* cfg, void* state, void* io) {
+    cb_key_update(*static_cast<const CbKeyCfg*>(cfg), *static_cast<CbKeyState*>(state), *static_cast<CbKeyIo*>(io));
+}
+static const CbBlockBinding kKeyReads[] = {
+    { offsetof(CbKeyIo, button), DigitalComBusID::KEY_BTN,          true },
+    { offsetof(CbKeyIo, level),  AnalogComBusID::RUNLEVEL,          true },
+    { offsetof(CbKeyIo, atRest), DigitalComBusID::INPUTS_SAFE_INIT, true },
+};
+static const CbBlockBinding kKeyWrites[] = {
+    { offsetof(CbKeyIo, active), DigitalComBusID::KEY_ACTIVE, false },
+};
+static CbBlock s_keyBlock = { .name = "key", .fn = keyCall, .cfg = &kKeyCfg, .state = &s_keyState, .io = &s_keyIo,
+                              .reads = kKeyReads, .readCount = 3u, .writes = kKeyWrites, .writeCount = 1u };
+static CbSnapshot s_snap = {};
 
-  // The clock of the tests: the timers of the chain read it.
-static uint32_t s_nowMs = 1000u;
-static uint32_t fakeNow(void) { return s_nowMs; }
+  /** One loop of 20 ms: the snapshot, the key (body), then the run-level chain. */
+static void cycleAll(void) {
+    s_nowMs += 20u;
+    proc_chain_snapshot(comBus, s_snap);
+    proc_block_step(s_keyBlock, comBus, &s_snap);
+    proc_chain_step(s_chain, comBus);
+}
+
+  /** The state of the key: 0 OFF, 1 REQUESTED, 2 ON. */
+static int keyState(void) { return s_keyState.state; }
+
+  /** The time a loop adds: a wait of X is written `s_nowMs += X - kLoopMs`. */
+static constexpr uint32_t kLoopMs = 20u;
+
+  /** `n` loops of 20 ms. */
+static void loops(int n) { for (int i = 0; i < n; i++) cycleAll(); }
 
 
   /** Fresh start: levers at rest, edge memories cleared, RUNLEVEL at its init value. */
@@ -114,11 +139,7 @@ void setUp(void) {
     gStartOnceState      = {};
     gStopOnceState       = {};
     gSleepTimeoutState   = {};
-    gKeyOnState          = {};
-    gKeyOffState         = {};
-#if defined(HAS_REMOTE)
-    gIdleTimeoutState    = {};
-#endif
+    s_keyState = {};
     s_nowMs = 1000u;
     cb_time_set_source(fakeNow);
     setRunLevel(RunLevel::IDLE);
@@ -127,19 +148,17 @@ void setUp(void) {
 void tearDown(void) { cb_time_set_source(nullptr); }
 
 
-  /** A short press of the key: pressed one cycle, released the next. */
+  /** A short pulse of the key: pressed for 3 loops, released (the start comes at the release). */
 static void pressKeyBtn(void) {
     setKeyBtn(true);
-    cycleAll();
+    loops(3);
     setKeyBtn(false);
     cycleAll();
 }
 
-  /** The key held for 3 s: the key off.  key_on claims the chain in the cycle of the press, so the window of
-   *  key_off starts with the next cycle. */
+  /** A long pulse of the key: held until the threshold (3 s), then released. */
 static void holdKeyOff(void) {
     setKeyBtn(true);
-    cycleAll();
     cycleAll();
     s_nowMs += 3000u;
     cycleAll();
@@ -147,16 +166,17 @@ static void holdKeyOff(void) {
     cycleAll();
 }
 
+  /** The pilot waits: the request of a refused start falls (the key module gives it 100 ms). */
+static void wait(void) { loops(10); }
+
 static int rl(void) { return static_cast<int>(runLevel()); }
 static bool keyActive(void) { return comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value; }
 
 
   /** From IDLE, a press brings the machine to RUNNING (as main.cpp would after STARTING). */
 static void startRunning(void) {
-    setKeyBtn(true);
-    cycleAll();
+    pressKeyBtn();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
-    setKeyBtn(false);
     setRunLevel(RunLevel::RUNNING);
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
@@ -230,7 +250,10 @@ void test_row7_key_starts_from_idle(void) {
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
     setKeyBtn(true);
     cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());      // the press is seen in its own cycle
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a press is not a pulse yet: the start comes at its release");
+    setKeyBtn(false);
+    cycleAll();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());      // a short pulse: the start, at the release
 }
 
 
@@ -351,7 +374,9 @@ void test_row16_key_and_rest_in_the_same_cycle_start(void) {
     setInputsSafe(false);
     cycleAll();
     setInputsSafe(true);                                          // released ...
-    setKeyBtn(true);                                              // ... and the key, in the same cycle
+    setKeyBtn(true);                                              // ... and the key pressed, in the same cycle
+    cycleAll();
+    setKeyBtn(false);                                             // the pulse ends: the start
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
@@ -410,7 +435,7 @@ void test_row18_a_running_machine_keeps_its_request(void) {
 
 void test_row19_idle_for_fifteen_minutes_goes_to_sleep_and_a_press_wakes_it(void) {
     cycleAll();                                                   // IDLE: the window opens
-    s_nowMs += 15u * 60u * 1000u - 1u;
+    s_nowMs += 15u * 60u * 1000u - kLoopMs - 1u;
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
 
@@ -619,7 +644,7 @@ void test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes(void
     setInputsSafe(true);
     cycleAll();                                                   // the window opens
 
-    s_nowMs += kIdleMs - 1u;
+    s_nowMs += kIdleMs - kLoopMs - 1u;
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
     TEST_ASSERT_TRUE(keyActive());
@@ -646,7 +671,7 @@ void test_idle_timeout_an_input_that_moves_restarts_the_two_minutes(void) {
 
     setInputsSafe(true);
     cycleAll();                                                   // at rest again: a full time from here
-    s_nowMs += kIdleMs - 1u;
+    s_nowMs += kIdleMs - kLoopMs - 1u;
     cycleAll();
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), rl());
 
@@ -725,6 +750,55 @@ void test_power_sw_stays_down_in_every_other_run_level(void) {
 }
 
 
+// =============================================================================
+// THE KEY MODULE  (core/system/modules/key: the pulses, the state)
+// =============================================================================
+
+void test_key_a_long_pulse_on_a_machine_off_never_starts_it(void) {
+    holdKeyOff();
+    loops(5);
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    TEST_ASSERT_FALSE(keyActive());
+    TEST_ASSERT_EQUAL(0, keyState());
+}
+
+
+void test_key_a_refused_start_lets_the_request_fall(void) {
+    setInputsSafe(false);                                         // a stick held: the start is refused
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE), rl());
+    wait();
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the request of a refused start stayed up");
+    TEST_ASSERT_EQUAL(0, keyState());
+
+    setInputsSafe(true);                                          // released, a new pulse: it starts
+    pressKeyBtn();
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
+}
+
+
+void test_key_the_threshold_splits_short_and_long(void) {
+    setKeyBtn(true);
+    cycleAll();
+    s_nowMs += 3000u - 2u * kLoopMs - 1u;                         // just under 3 s at the next loop
+    cycleAll();
+    setKeyBtn(false);
+    cycleAll();
+    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::STARTING), rl(), "a pulse under the threshold is a short one");
+
+    setRunLevel(RunLevel::RUNNING);
+    cycleAll();
+    setKeyBtn(true);
+    cycleAll();
+    s_nowMs += 3000u - kLoopMs;                                   // the threshold, still held
+    cycleAll();
+    TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the long pulse stops once the threshold is reached, before the release");
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::TURNING_OFF), rl());
+    setKeyBtn(false);
+    cycleAll();
+}
+
+
 void test_blocks_run_in_order(void) {
     SumIo a {}, b {};
     CbBlock ms[] = {
@@ -780,6 +854,9 @@ void setup() {
     RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
     RUN_TEST(test_a_block_is_filled_called_and_written_back);
     RUN_TEST(test_blocks_run_in_order);
+    RUN_TEST(test_key_a_long_pulse_on_a_machine_off_never_starts_it);
+    RUN_TEST(test_key_a_refused_start_lets_the_request_fall);
+    RUN_TEST(test_key_the_threshold_splits_short_and_long);
     RUN_TEST(test_power_sw_cuts_the_power_when_the_node_shuts_down);
     RUN_TEST(test_power_sw_stays_down_in_every_other_run_level);
     RUN_TEST(test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes);
