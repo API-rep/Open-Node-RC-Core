@@ -113,6 +113,30 @@ CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · sleep_
 **À coder, dans l'ordre.**
 1. **Fait (2026-12-18)** : `HALT` est renommé `SHUTDOWN` dans le code, les `.cb`, les tests et les README (`halt_hold` devient `shutdown_hold`). Les WIP gardent l'ancien nom dans leur historique.
 2. **Fait (2026-12-18)**, la coupure : le canal `POWER_SW` (`core/system/hw/power_sw.cb`, `SYSTEM` `uplink`, valeur sûre `low`, `requires: [HAS_INPUT_PROC, HAS_POWER_SWITCH]`) et l'étape `power_sw` de la chaîne du runlevel (processeur `cb_runlevel_flag_fn`, sortie latérale), **placée en tête**, avant `shutdown_hold` qui réserve la chaîne : elle lève la coupure le tour qui suit l'écriture de `SHUTDOWN` (20 ms). Tests : `test_processors` (le processeur), `test_runlevel` (la coupure en `SHUTDOWN`, rien ailleurs ; mutant de placement : 1 échec). **Reste** : sans coupure, le processeur s'arrête (`esp_deep_sleep_start()` sans source de réveil, seuls le reset et la broche EN le relancent) ; à placer hors de `main`.
+   **Le sommeil définitif est mis de côté (2026-12-18, propriétaire)** : un processeur endormi ne journalise plus et le dashboard s'éteint, alors qu'on veut chercher le fautif après une extinction ; le vidage qui survivrait au sommeil reste une idée, sans doute jamais faite. Une machine sans coupure reste donc en `SHUTDOWN`, chaînes en marche et drivers désactivés ; une machine avec coupure a `POWER_SW`.
 3. **Plus tard** : le pilote des sorties de signal. Les `sigDev` ne sont pilotés par personne aujourd'hui (`sig_dev.cpp` vérifie la config et la journalise) ; tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel. Il servira à tous les signaux (klaxon, feux…).
 4. Plus tard aussi : la garde de l'extinction volontaire, refusée tant qu'un nœud est attelé.
+
+## 9. Passer les chaînes du module en `.cbchain` : audit (2026-12-18, lecture seule)
+
+Les chaînes de la clé, du runlevel et du failsafe sont encore écrites en C++. Ce qui bloque, point par point :
+
+| Point | Statut | Constat |
+|---|---|---|
+| a. Chaîne sans `in:` (le failsafe n'a pas de graine) | **bloque** | `in` est obligatoire (`chains.py:67`, `REQUIRED_KEYS`) |
+| b. Deux auteurs (`cb_or_fn` réécrit le contributeur, que `vbat_update()` écrit aussi) | **bloque** | la règle « un auteur » (`chain_layers.py`, `_check_authors`) le refuserait, à confirmer en écrivant la chaîne |
+| c. Lecture en direct (`FAILSAFE_HARD` par le runlevel, les contributeurs par le failsafe) | **à décider** | une `.cbchain` lit les autres bus dans l'instantané : une boucle de retard (20 ms) par saut |
+| d. Nom d'enum dans un champ entier (`to: RunLevel::SLEEPING`) | **fait** (`0edfa96`) | `Enum::NOM` |
+| e. Ordre des chaînes (la clé avant le runlevel) | **pas un blocage** | par principe l'ordre n'importe pas (`chain_layers.py:14-22`) : une chaîne lit les autres dans l'instantané, avec une boucle de retard ; les chaînes d'une étape tournent triées par nom. Le piège du premier cycle (§6, `key_on` qui réserve la chaîne) est à refaire avec ce retard, tests des rangées 7 à 19 à l'appui |
+| f. `#if` par étape | **fait** (`c52a25d`) | `requires:` par étape |
+| g. `.cbchain` hors d'un type de machine | **bloque** | `.cbchain` est découvert partout sous `src/` (`parser.py:74`), mais une chaîne n'est acceptée que dans `core/config/combus/chains/`, `core/config/machines/<type>/` ou `machines/` (`chain_layers.py:34`, `_ORIGINS`, erreur « a chain lives in… ») : il faut une origine pour le système (`core/system/`), et décider son rang face aux autres (une machine peut-elle remplacer une chaîne du cœur ?) |
+
+**Décisions du propriétaire (2026-12-18).**
+- **g** : un dossier `core/system/modules/`, où passent `failsafe/` et `runlevel/` ; le builder y reconnaît une origine de chaînes. **Protection d'une chaîne** : une clé `protected:` dans le `.cbchain`, `full` / `chainOnly` / `configOnly` / `none`, `none` par défaut quand elle est absente. Les chaînes des modules qui portent la sécurité (failsafe, runlevel) seront protégées ; une machine ne change que ce qui est permis (au plus par un drapeau). Sens précis de chaque valeur à écrire avec le builder (aujourd'hui une machine remplace une chaîne en la récrivant plus près, par son rang ; remplacer seulement la config n'existe pas encore).
+- **a** : `in: none` pour une chaîne sans graine (la valeur part de 0, la première étape la fixe, comme `cb_reset_fn` du failsafe). `none` en minuscules ne peut pas être un canal (les identifiants sont en majuscules) ; oublier `in:` reste une erreur. `out: none` est refusé.
+- **b** : vu à l'écriture.
+- **c** : la lecture par l'instantané (une boucle, 20 ms) est acceptée, aussi pour `FAILSAFE_HARD`.
+- **e** : le retard d'une boucle est une règle ; la clé et le runlevel se récrivent en fonction (premier tour, réservation de `key_on`).
+
+**Ordre de travail** (un commit par étape) : (1) déplacer `failsafe/` et `runlevel/` vers `core/system/modules/`, sans changer le comportement ; (2) builder : l'origine `core/system/modules/`, `protected:`, `in: none`, avec leurs tests ; (3) la clé et le runlevel en `.cbchain` ; (4) le failsafe en `.cbchain`.
 
