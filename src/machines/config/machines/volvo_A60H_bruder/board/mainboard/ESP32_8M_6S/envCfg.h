@@ -115,10 +115,6 @@
     .srvDevCount   = SRV_COUNT,
     .sigDev          = sigDevArray,
     .sigDevCount     = SIG_COUNT,
-    .inputChain      = nullptr,          // the key and the run level are chains of the core modules (.cbchain)
-    .inputChainCount = 0u,
-    .simChain        = nullptr,
-    .simChainCount   = 0u
   };
   
   

@@ -10,7 +10,6 @@
 #include <core/system/debug/dashboard/dashboard.h>
 #include <core/system/output/output_manager.h>
 #include <core/system/combus/combus_access.h>
-#include <core/system/combus/processors/proc_chain.h>
 #include <machines/system/chain_runner.h>          // the stack of the chains
 #include <core/system/vbat/vbat_sense.h>
 
@@ -38,13 +37,12 @@ void loop() {
   sys_manager_update(comBus);
 
 // =============================================================================
-// 2. INPUT CHAIN (always — before RunLevel FSM)
+// 2. THE CHAINS (always — before the state machine of the run level)
 // =============================================================================
 
-  chains_begin(comBus);                                                    // stage 0: snapshot of the previous loop
-  chains_body_update(comBus);                                              // stage 2: the body of the chains, at every level
-  proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // input chains written in C++ (none on the Volvo: the key and the run level are .cbchain of the body)
-  chains_sim_update(comBus);                                               // stage 3: processing then simulation, at the sim level, also in IDLE
+  chains_begin(comBus);       // stage 0: snapshot of the previous loop
+  chains_body_update(comBus); // stage 2: the body of the chains, at every level (the key, the run level, the sticks)
+  chains_sim_update(comBus);  // stage 3: processing then simulation, at the sim level, also in IDLE
 
 // =============================================================================
 // 3. RUNLEVEL STATE MACHINE
