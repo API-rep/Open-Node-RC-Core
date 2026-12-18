@@ -58,8 +58,8 @@
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
-#include <core/system/runlevel/key_runlevel_config.h>
-#include <core/system/runlevel/runlevel_config.h>
+#include <core/system/modules/runlevel/key_runlevel_config.h>
+#include <core/system/modules/runlevel/runlevel_config.h>
 
 
 
