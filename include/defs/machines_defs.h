@@ -22,8 +22,7 @@ enum class RunLevel : int8_t {
     RUNNING     =  2,
     TURNING_OFF =  3,
     SLEEPING    =  4,
-    RESET       =  5,
-    HALT        =  6,    ///< Hard fault: triggers hardware safety (stop/sleep/disable drivers) via a dedicated case in main.cpp. Held until a reboot.
+    HALT        =  5,    ///< Hard fault: triggers hardware safety (stop/sleep/disable drivers) via a dedicated case in main.cpp. Held until a reboot.
     COUNT            ///< Number of indexable run levels (IDLE … HALT). NOT_YET_SET excluded.
 };
 

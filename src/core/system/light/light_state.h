@@ -32,7 +32,7 @@
 #include <defs/machines_defs.h>  ///< RunLevel — needed for kRunLevelCount
 
 
-/// @brief Number of indexable RunLevel entries (IDLE … RESET).
+/// @brief Number of indexable RunLevel entries (IDLE … HALT).
 ///   Derived from RunLevel::COUNT — update the enum, this follows automatically.
 ///   The size kRunLevelMask[] of a machine light config must have (checked by a static_assert there).
 static constexpr uint8_t kRunLevelCount = static_cast<uint8_t>(RunLevel::COUNT);

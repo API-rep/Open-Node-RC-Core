@@ -170,17 +170,6 @@ void loop() {
     }
 
     // ---------------------------------------------------------
-    case RunLevel::RESET : {
-    // ---------------------------------------------------------
-      // Nobody writes RESET yet: its behaviour is still to be defined.
-      // The case only keeps it out of `default` (which would HALT).
-      if (isNewRunLevel) {
-        sys_log_info("[SYSTEM][STATE] runlevel=RESET\n");
-      }
-      break;
-    }
-
-    // ---------------------------------------------------------
     default : {
     // ---------------------------------------------------------
       // A value outside RunLevel (bug, corrupted value) is

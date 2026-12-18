@@ -24,7 +24,7 @@ Un gestionnaire en `machines/system/` (comme `sys_manager` et `chain_runner` : i
 | `TURNING_OFF` | `case TURNING_OFF` | arrêter, réveiller, désactiver ; passe tout de suite à `IDLE` (« pas de séquence d'arrêt avant l'hiver 2026 ») |
 | `SLEEPING` | `case SLEEPING` | arrêter, endormir, désactiver ; rien d'autre |
 | `HALT` | `case HALT` | à l'entrée, une fois : arrêter, endormir, désactiver ; rien ensuite |
-| `RESET` | `case RESET` | journal seulement, personne ne l'écrit |
+| ~~`RESET`~~ | — | **retiré le 2026-12-18** de l'énumération, du `switch`, du dashboard et de la table des feux ; `HALT` vaut maintenant 5 |
 | valeur inconnue | `default` | écrit `HALT` |
 
 Ce qui est **à côté** du gestionnaire, mais lui est lié :
@@ -43,13 +43,13 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 - **Le délai de veille (`IDLE` → `SLEEPING`, 15 min)** reste dans `main.cpp` (`kSleepTimeoutMs`) : il fonctionne. Il pourra suivre le même motif (`cb_runlevel_timeout_fn`, `from: IDLE`, `to: SLEEPING`) avec un levier adapté.
 - Si quelque chose réactive les drivers pendant `HALT` après la séquence d'arrêt (qui ne se fait qu'une fois).
 - Où part exactement la transmission en fin de boucle (le lien doit continuer en `HALT`).
-- `RESET` : à retirer de l'énumération (propriétaire).
+- ~~`RESET` : à retirer de l'énumération~~ : fait (2026-12-18), `HALT` = 5.
 
 ## 5. Ordre de travail proposé
 
 1. **Fait (2026-12-14), puis retiré (2026-12-18)** : la graine `runlevel_manager.h` et son cliquet `runlevel_after_halt()`. `halt_hold`, revenu à sa place quand la chaîne est passée dans le cœur, suffit ; la règle d'accès à `RUNLEVEL` est dans `src/core/system/runlevel/README.md`.
 2. ~~Déplacer le suivi, le `switch` et le cliquet dans `runlevel_manager.cpp`~~ : abandonné (pas de raison forte, le `switch` reste dans `main.cpp`, le cliquet est retiré).
-3. `HALT` : `halt_hold` **reste** dans la chaîne du module (décidé le 2026-12-18) ; retirer `RESET` de l'énumération ; la boucle minimale et le crochet par machine.
+3. `HALT` : `halt_hold` **reste** dans la chaîne du module (décidé le 2026-12-18) ; `RESET` **retiré** (2026-12-18, `HALT` = 5 : la table des feux est vérifiée sur `RunLevel::COUNT`, le YAML nomme les niveaux par `RunLevel::X`) ; reste la boucle minimale et le crochet par machine.
 4. La clé et le refus de démarrer, les délais (revoir la règle d'inactivité du §4).
 5. L'étage système en chaîne (tête et queue, §2.11), et le failsafe en `.cbchain`.
 

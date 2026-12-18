@@ -51,7 +51,8 @@ def _md5(ch):
 def test_the_project_enumerations_are_read_with_their_numbers():
     run_level = project_enums()["RunLevel"]
     assert run_level["IDLE"] == 0
-    assert run_level["HALT"] == 6
+    assert run_level["HALT"] == 5
+    assert "RESET" not in run_level                 # removed: only a hardware reset leaves HALT
 
 
 def test_a_value_of_an_enumeration_becomes_an_enum_value():
@@ -92,7 +93,7 @@ def test_the_cpp_code_writes_the_name():
 
 
 def test_the_contract_hashes_the_number():
-    assert _contract_value(_channel("RunLevel::HALT"), "analog") == "6u"
+    assert _contract_value(_channel("RunLevel::HALT"), "analog") == "5u"
 
 
 def test_a_named_value_hashes_like_its_number():

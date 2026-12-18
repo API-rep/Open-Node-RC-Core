@@ -220,7 +220,7 @@ Reprend le §2.10 et le règle sur trois points : où l'étage système tourne, 
 **2. `HALT` est un état terminal.** Comme l'arrêt d'un PC : plus rien de la machine ne tourne. On n'en sort que par un **reset matériel** (un interrupteur, ou un module autonome) : aucune sortie logicielle, ni par la clé, ni par une chaîne. Pas de sommeil du CPU, trop lourd à tenir avec plusieurs cartes ; en revanche :
 - une **boucle minimale** : les sorties à l'état sûr à chaque tour (arrêter, endormir, désactiver les drivers), le watchdog, le journal, et le **lien gardé vivant** pour que les autres cartes reçoivent `HALT` ;
 - un **crochet par machine** pour aller plus bas : une machine qui peut couper sa puissance (un relais) le fait là, les autres s'arrêtent au niveau de base ; le comportement du cœur est le même pour tous ;
-- `RunLevel::RESET` (5, jamais écrit, `main.cpp` cas `RESET`) est **retiré** de l'énumération : il contredit « seul un reset matériel en sort » ;
+- `RunLevel::RESET` (5, jamais écrit, `main.cpp` cas `RESET`) est **retiré** de l'énumération : il contredit « seul un reset matériel en sort » ; **fait le 2026-12-18**, `HALT` vaut maintenant 5 ;
 - le `default` du `switch` applique déjà la réaction de `HALT` pour une valeur inconnue (`main.cpp:245`, ligne 6 de `test_runlevel`) : fait ;
 - une carte fille qui se met en `HALT` lève `FAILSAFE_HARD`, déjà `both_or` : la mère l'agrège et tout le nœud s'arrête, sans mécanisme de plus.
 
