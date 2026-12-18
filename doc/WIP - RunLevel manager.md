@@ -87,3 +87,15 @@ CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · sleep_
 <!-- EOF WIP - RunLevel manager.md -->
 
 **Le délai d'inactivité passe dans la chaîne de la clé (2026-12-17).** `idle_timeout` n'écrit plus `IDLE` : c'est une étape de `key_runlevel` (avant `key_release`, sous `HAS_REMOTE`) qui remet `KEY_ACTIVE` à 0 après 2 min de repos, « comme si le pilote coupait le contact ». La chaîne du runlevel y voit la chute du levier (`stop`) : `RUNNING` → `TURNING_OFF` → `IDLE`, le même chemin qu'un arrêt par la clé (feux de stationnement et de cabine compris). Sans clé, plus de délai d'inactivité : la chaîne n'existe pas. Le processeur de délai est devenu générique, `cb_timeout_fn` (`base/cb_timeout`) : `to` et `from` sont des valeurs brutes, écrites avec un `static_cast<int32_t>(RunLevel::X)` quand c'est un niveau. Le nommer par l'enum directement dans une `.cbchain` demandera un support du builder (champ entier nommé par une énumération), à voir à la migration en `.cbchain`.
+
+## 7. KEY_BTN reste une impulsion (décidé le 2026-12-17, à reprendre)
+
+**Constat.** `key_on` et `key_off` (`cb_btn_push_fn`) mêlent deux métiers : le geste (`holdMs`, `trigger` : appui, maintien 3 s) et son interprétation (`bound` : la valeur de `KEY_ACTIVE`).
+
+**Piste écartée.** Faire de `KEY_BTN` un état ON/OFF tenu par le mappeur, que la chaîne du délai réécrit quand elle arrête la machine et que le mappeur relit avant chaque écriture. Écartée parce qu'elle demande un retour de `KEY_BTN` vers la télécommande.
+
+**Décision du propriétaire.**
+- **Règle : c'est la machine qui stocke l'état.** La télécommande n'en garde aucun : elle envoie ce que fait le bouton, rien de plus. Si elle doit connaître un état, la machine le lui remonte par le lien.
+- `KEY_BTN` reste une **impulsion** (le bouton brut, appuyé ou relâché) ; chaque appui fait un front.
+- **L'appui long reste**, simulé côté machine par la chaîne de traitement de `KEY_BTN` (comme aujourd'hui `key_off`, maintien 3 s). Le geste se lit donc sur la machine, pas sur la télécommande.
+- Reste à rendre propre la séparation du §7 (constat) : où vit la config du geste (`CbBtnCfg`, durée de l'appui long) par rapport à l'interprétation du module.
