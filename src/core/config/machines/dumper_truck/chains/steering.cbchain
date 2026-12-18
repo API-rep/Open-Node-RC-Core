@@ -12,4 +12,11 @@ requires: [HAS_INPUT_PROC, HAS_REMOTE]
 simulation:
   requires: [HAS_SIM_PROC]
   steps:
-    - { name: ramp, fn: cb_sym_ramp_fn, cfg: { rampTimeMs: 20, accelSteps: 1638, brakeSteps: CbusNeutral, neutralBand: 0 } }
+
+    - name: ramp
+      fn: cb_sym_ramp_fn
+      cfg:
+        rampTimeMs: 20
+        accelSteps: 1638
+        brakeSteps: CbusNeutral
+        neutralBand: 0

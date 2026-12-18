@@ -18,6 +18,10 @@ requires: [HAS_INPUT_PROC, HAS_IGNIT_KEY, HAS_REMOTE]
 protected: chainOnly
 
 block: cb_key_update
-reads:  { button: KEY_BTN, level: RUNLEVEL, atRest: INPUTS_SAFE_INIT }
-writes: { active: KEY_ACTIVE }
+reads:
+  button: KEY_BTN
+  level: RUNLEVEL
+  atRest: INPUTS_SAFE_INIT
+writes:
+  active: KEY_ACTIVE
 cfg: {}                               # the defaults: long pulse at 200 ms, idle timeout 2 min, start refused after 100 ms

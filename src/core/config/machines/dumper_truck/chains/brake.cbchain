@@ -16,12 +16,24 @@ out: BRAKE_BUS
 requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
 steps:
-  - { name: abs,   fn: cb_abs_fn }
-  - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+
+  - name: abs                         # a movement on either side brakes as much
+    fn: cb_abs_fn
+
+  - name: scale                       # one side over the range of BRAKE_BUS
+    fn: cb_scale_fn
+    cfg:
+      inMax: CbusSide
+      outMax: CbusMaxVal
 
 processing:
   requires: [HAS_SIM_PROC]
   block: cb_rev_stick_brake_update
-  reads:  { stick: THROTTLE_STICK, direction: DIRECTION_BUS, pedal: BRAKE_BUS, gear: GEAR_BUS }
-  writes: { brake: BRAKE_BUS }
-  cfg: {}                               # the defaults: emergency at 90 % of the stick, the neutral required above the first gear
+  reads:
+    stick: THROTTLE_STICK
+    direction: DIRECTION_BUS
+    pedal: BRAKE_BUS
+    gear: GEAR_BUS
+  writes:
+    brake: BRAKE_BUS
+  cfg: {}                             # the defaults: emergency at 90 % of the stick, the neutral required above the first gear

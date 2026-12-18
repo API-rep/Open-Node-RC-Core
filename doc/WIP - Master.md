@@ -111,3 +111,8 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
 - **Relecture de l'application** (`src/machines/main.cpp`, `envCfg`, processors simulés, `volvo_A60H_bruder.cpp`, `core/system/sound/`, profils de son des types de machine). Y traiter les références restantes à l'ancien `sound_module` : le module lumière (`light_core.cpp`, `light_servo_beacon.cpp` sous `SOUND_NODE`, `neopixel/`, voir [Light rework](<WIP - Light rework.md>)), et des commentaires (`esc_dev.cpp`, `combus_types.h`, `include/struct/uart_struct.h`, `sound_struct.h`).
 
 Le reste du backlog : [deferred_features.md](deferred_features.md) et [roadmap.md](roadmap.md).
+
+## 5. Divers, quand on s'ennuiera
+
+- **Coloration des `.cbchain` par sorte de champ** (propriétaire, 2026-12-18) : une petite extension VS Code locale, une grammaire qui colore les canaux (majuscules), les processeurs et les blocs (`cb_…`), les valeurs d'enum (`Enum::NOM`) et les drapeaux (`HAS_…`). Aujourd'hui `.vscode/settings.json` associe déjà `*.cbchain` au YAML ; les chaînes sont écrites en style bloc, un paramètre par ligne.
+

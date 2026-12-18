@@ -20,6 +20,9 @@ body: none
 processing:
   requires: [HAS_SIM_PROC]
   block: cb_two_speed_update
-  reads:  { speed: TRACTION_BUS }
-  writes: { gear: GEAR_BUS }
-  cfg: { lowUpTo: 500 }        # low up to 50 % of the top speed (the block default is 20 %), a hysteresis of 2 %
+  reads:
+    speed: TRACTION_BUS
+  writes:
+    gear: GEAR_BUS
+  cfg:
+    lowUpTo: 500                      # low up to 50 % of the top speed (the block default is 20 %), a hysteresis of 2 %

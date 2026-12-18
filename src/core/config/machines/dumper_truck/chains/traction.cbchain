@@ -14,11 +14,24 @@ out: TRACTION_BUS
 requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
 steps:
-  - { name: sign, fn: cb_sign_fn, out: DIRECTION_BUS }
+
+  - name: sign                        # the way the stick asks: DIRECTION_BUS
+    fn: cb_sign_fn
+    out: DIRECTION_BUS
 
 simulation:
   requires: [HAS_SIM_PROC]
   block: traction_update
-  reads:  { demand: TRACTION_BUS, brake: BRAKE_BUS }
-  writes: { wheels: TRACTION_BUS, direction: DIRECTION_BUS }
-  cfg: { stopBand: 655, stepMs: 50, accelStep: 328, coastStep: 328, brakeStep: 3277, massPct: 100 }
+  reads:
+    demand: TRACTION_BUS
+    brake: BRAKE_BUS
+  writes:
+    wheels: TRACTION_BUS
+    direction: DIRECTION_BUS
+  cfg:
+    stopBand: 655
+    stepMs: 50
+    accelStep: 328
+    coastStep: 328
+    brakeStep: 3277
+    massPct: 100
