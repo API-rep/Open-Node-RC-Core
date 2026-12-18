@@ -154,3 +154,7 @@ Les chaînes de la clé, du runlevel et du failsafe sont encore écrites en C++.
 - **Garde** : si une boucle dure plus qu'une impulsion courte (60 ms), une impulsion peut être perdue ; le module le signale dans le journal.
 - **Disparaissent** : la chaîne de la clé (`key_on`, `key_off`, `idle_timeout`, `key_release`) et son masque de niveaux.
 
+**Fait (2026-12-18) : la chaîne du runlevel passe en `.cbchain`** (`core/system/modules/runlevel/runlevel.cbchain`, `protected: chainOnly`), dans le corps des chaînes, avec les mêmes étapes et configs que la version écrite à la main (`runlevel_config.h`, `proc_config.*` retirés ; la Volvo n'a plus de chaîne d'entrée en C++). Elle lit `KEY_ACTIVE` dans l'instantané : le démarrage vient une boucle après le relâchement (le bloc de la clé l'attend dans l'état REQUESTED). Le failsafe et les entrées sont écrits par le tic système avant l'instantané : pas de retard pour eux. `test_runlevel` fait tourner les chaînes générées pour son env (`combus_chain_key_body.h`, `combus_chain_runlevel_body.h`) ; `test_chains_volvo` pose le failsafe au repos (ses fautes partent « en faute »).
+
+**Limite trouvée** : une chaîne écrite dans `machines/config/machines/<machine>/` (la `key.cbchain` de la Volvo) est découverte pour tout env du même type de machine : le builder ne filtre que par type, pas par machine. Aujourd'hui une seule machine existe ; à régler avant la deuxième.
+

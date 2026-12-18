@@ -78,8 +78,6 @@
     /// Array definitions in `volvo_A60H_bruder.cpp`.
     extern SigDevice sigDevArray[SIG_COUNT];
 
-    #include <core/system/modules/runlevel/proc_config.h>  ///< kInputChains[], InputCh enum
-
     // --- Board dispatch ---
       #include "board/mainboard/mainboard.h"
 

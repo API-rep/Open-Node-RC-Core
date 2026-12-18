@@ -43,7 +43,7 @@ void loop() {
 
   chains_begin(comBus);                                                    // stage 0: snapshot of the previous loop
   chains_body_update(comBus);                                              // stage 2: the body of the chains, at every level
-  proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // the key and the run level
+  proc_chain_update(machine.inputChain, machine.inputChainCount, comBus);  // input chains written in C++ (none on the Volvo: the key and the run level are .cbchain of the body)
   chains_sim_update(comBus);                                               // stage 3: processing then simulation, at the sim level, also in IDLE
 
 // =============================================================================

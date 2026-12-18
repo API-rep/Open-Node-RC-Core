@@ -104,6 +104,9 @@ static void pressSimButton(void)
 void setUp(void)
 {
 	cb_time_set_source(fakeNow);
+		// The failsafe found everything healthy: the run-level chain of the body keeps the level the test sets
+	setD(DigitalComBusID::FAILSAFE_HARD, false);
+	setD(DigitalComBusID::FAILSAFE_SOFT, false);
 	setRunLevel(RunLevel::RUNNING);
 
 		// The remote at rest, the minimal level

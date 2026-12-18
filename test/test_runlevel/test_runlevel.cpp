@@ -4,7 +4,7 @@
  *
  * @details One call of cycleAll() = one loop of 20 ms, as main() runs it: the snapshot, the body of
  *   the chains (the key block cb_key_update, with the configuration of the Volvo: a long pulse is
- *   3 s), then the run-level chain (kRunlevelProcs, runlevel_config.h), both through the real
+ *   3 s), then the run-level chain (runlevel.cbchain, generated), both through the real
  *   runner.  The key reads KEY_BTN, RUNLEVEL and INPUTS_SAFE_INIT in the snapshot, as the builder
  *   wires it.  A short pulse starts at its release, a long one stops once reached.  The levers (FAILSAFE_HARD,
  *   FAILSAFE_SOFT, KEY_BTN, INPUTS_SAFE_INIT) are written directly on the bus, as their sources
@@ -59,8 +59,10 @@
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 #include <core/system/modules/key/cb_key.h>            // cb_key_update(), CbKeyCfg, CbKeyState, CbKeyIo
 
-  // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
-#include <core/system/modules/runlevel/runlevel_config.h>
+  // The chains under test, as the ComBus Builder generates them for this env (key.cbchain of the
+  // Volvo, runlevel.cbchain of the module).
+#include <combus_chain_key_body.h>
+#include <combus_chain_runlevel_body.h>
 
 
 
@@ -68,13 +70,6 @@
 // FIXTURE
 // =============================================================================
 
-static CbChain s_chain = {
-    .name      = "runlevel",
-    .inCh      = AnalogComBusID::RUNLEVEL,
-    .outCh     = AnalogComBusID::RUNLEVEL,
-    .procs     = kRunlevelProcs,
-    .procCount = static_cast<uint8_t>(std::size(kRunlevelProcs)),
-};
 
 
 static void setRunLevel(RunLevel rl) { comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value = static_cast<uint16_t>(rl); }
@@ -89,38 +84,21 @@ static void setInputsSafe(bool v)    { comBus.digitalBus[static_cast<uint8_t>(Di
 static uint32_t s_nowMs = 1000u;
 static uint32_t fakeNow(void) { return s_nowMs; }
 
-  /** One cycle of the runlevel chain alone: the lever KEY_ACTIVE is written by the test. */
-static void cycle(void) { proc_chain_step(s_chain, comBus); }
-
-  // The key block, wired as the builder wires key.cbchain of the Volvo: its own bus now, the others in the snapshot.
-static const CbKeyCfg kKeyCfg { .longPressMs = 3000u };
-static CbKeyState     s_keyState {};
-static CbKeyIo        s_keyIo {};
-static void keyCall(const void* cfg, void* state, void* io) {
-    cb_key_update(*static_cast<const CbKeyCfg*>(cfg), *static_cast<CbKeyState*>(state), *static_cast<CbKeyIo*>(io));
-}
-static const CbBlockBinding kKeyReads[] = {
-    { offsetof(CbKeyIo, button), DigitalComBusID::KEY_BTN,          true },
-    { offsetof(CbKeyIo, level),  AnalogComBusID::RUNLEVEL,          true },
-    { offsetof(CbKeyIo, atRest), DigitalComBusID::INPUTS_SAFE_INIT, true },
-};
-static const CbBlockBinding kKeyWrites[] = {
-    { offsetof(CbKeyIo, active), DigitalComBusID::KEY_ACTIVE, false },
-};
-static CbBlock s_keyBlock = { .name = "key", .fn = keyCall, .cfg = &kKeyCfg, .state = &s_keyState, .io = &s_keyIo,
-                              .reads = kKeyReads, .readCount = 3u, .writes = kKeyWrites, .writeCount = 1u };
 static CbSnapshot s_snap = {};
+
+  /** One cycle of the runlevel chain alone: the lever KEY_ACTIVE is written by the test (read in the snapshot). */
+static void cycle(void) { proc_chain_snapshot(comBus, s_snap); proc_chain_step(kRunlevelBodyChain, comBus, &s_snap); }
 
   /** One loop of 20 ms: the snapshot, the key (body), then the run-level chain. */
 static void cycleAll(void) {
     s_nowMs += 20u;
     proc_chain_snapshot(comBus, s_snap);
-    proc_block_step(s_keyBlock, comBus, &s_snap);
-    proc_chain_step(s_chain, comBus);
+    proc_block_step(kKeyBodyChain, comBus, &s_snap);              // the chains of a stage, by name: key, then runlevel
+    proc_chain_step(kRunlevelBodyChain, comBus, &s_snap);
 }
 
   /** The state of the key: 0 OFF, 1 REQUESTED, 2 ON. */
-static int keyState(void) { return s_keyState.state; }
+static int keyState(void) { return gKeyBodyState.state; }
 
   /** The time a loop adds: a wait of X is written `s_nowMs += X - kLoopMs`. */
 static constexpr uint32_t kLoopMs = 20u;
@@ -136,10 +114,8 @@ void setUp(void) {
     setKey(false);
     setKeyBtn(false);
     setInputsSafe(true);   // the source manager found the inputs at rest
-    gStartOnceState      = {};
-    gStopOnceState       = {};
-    gSleepTimeoutState   = {};
-    s_keyState = {};
+    resetKeyBodyChain();
+    resetRunlevelBodyChain();
     s_nowMs = 1000u;
     cb_time_set_source(fakeNow);
     setRunLevel(RunLevel::IDLE);
@@ -148,11 +124,13 @@ void setUp(void) {
 void tearDown(void) { cb_time_set_source(nullptr); }
 
 
-  /** A short pulse of the key: pressed for 3 loops, released (the start comes at the release). */
+  /** A short pulse of the key: pressed for 3 loops, released (the key asks to run at the release), then
+   *  the loop where the run-level chain sees the request (it reads KEY_ACTIVE in the snapshot). */
 static void pressKeyBtn(void) {
     setKeyBtn(true);
     loops(3);
     setKeyBtn(false);
+    cycleAll();
     cycleAll();
 }
 
@@ -252,8 +230,9 @@ void test_row7_key_starts_from_idle(void) {
     cycleAll();
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::IDLE), rl(), "a press is not a pulse yet: the start comes at its release");
     setKeyBtn(false);
-    cycleAll();
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());      // a short pulse: the start, at the release
+    cycleAll();                                                   // the key asks, at the release
+    cycleAll();                                                   // the run level sees it a loop later
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());      // a short pulse: the start
 }
 
 
@@ -378,6 +357,7 @@ void test_row16_key_and_rest_in_the_same_cycle_start(void) {
     cycleAll();
     setKeyBtn(false);                                             // the pulse ends: the start
     cycleAll();
+    cycleAll();                                                   // the run level sees it a loop later
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::STARTING), rl());
 }
 
@@ -652,6 +632,7 @@ void test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes(void
     s_nowMs += 1u;
     cycleAll();                                                   // the key falls: the runlevel chain stops the machine
     TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the idle timeout did not lower the key");
+    cycleAll();                                                   // the run level sees it a loop later
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::TURNING_OFF), rl(), "the idle timeout must go through TURNING_OFF");
 
     setRunLevel(RunLevel::IDLE);                                  // main.cpp: TURNING_OFF → IDLE
@@ -677,6 +658,7 @@ void test_idle_timeout_an_input_that_moves_restarts_the_two_minutes(void) {
 
     s_nowMs += 1u;
     cycleAll();
+    cycleAll();                                                   // the run level sees it a loop later
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::TURNING_OFF), rl());
 }
 
@@ -784,6 +766,7 @@ void test_key_the_threshold_splits_short_and_long(void) {
     cycleAll();
     setKeyBtn(false);
     cycleAll();
+    cycleAll();                                                   // the run level sees it a loop later
     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunLevel::STARTING), rl(), "a pulse under the threshold is a short one");
 
     setRunLevel(RunLevel::RUNNING);
@@ -793,6 +776,7 @@ void test_key_the_threshold_splits_short_and_long(void) {
     s_nowMs += 3000u - kLoopMs;                                   // the threshold, still held
     cycleAll();
     TEST_ASSERT_FALSE_MESSAGE(keyActive(), "the long pulse stops once the threshold is reached, before the release");
+    cycleAll();                                                   // the run level sees it a loop later
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::TURNING_OFF), rl());
     setKeyBtn(false);
     cycleAll();
