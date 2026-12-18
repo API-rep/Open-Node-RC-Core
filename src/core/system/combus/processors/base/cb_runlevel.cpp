@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_runlevel.cpp
- * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold and release.
+ * @brief CbProc: RunLevel setters (continuous and edge-triggered), hold, release and flag.
  *
  * @details The two setters share applyLever(); they differ only in when they call
  *   it.  The behaviour of each is in cb_runlevel.h.
@@ -111,6 +111,13 @@ void cb_runlevel_release_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
 	if (level < 16u && ((cfg->levels >> level) & 1u) != 0u) {
 		value = 0;
 	}
+}
+
+	/// The side output is 1 while the run level is `cfg->level`.
+void cb_runlevel_flag_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
+	const auto* cfg = static_cast<const CbRunlevelFlagCfg*>(proc->cfg);
+
+	proc->outValue = (value == static_cast<int32_t>(cfg->level)) ? 1 : 0;
 }
 
 // EOF cb_runlevel.cpp

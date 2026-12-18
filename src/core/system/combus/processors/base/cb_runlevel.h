@@ -14,6 +14,7 @@
  *   | cb_runlevel_once_fn     | Same, but only at the moment the lever changes.           |
  *   | cb_runlevel_hold_fn     | Freezes the run level once a given one is reached.        |
  *   | cb_runlevel_release_fn  | Puts a lever (the key) back to 0 in some run levels.      |
+ *   | cb_runlevel_flag_fn     | Raises a side flag while the run level is a given one.    |
  *
  *   Rules of the two setters (`cb_runlevel_fn`, `cb_runlevel_once_fn`):
  *     - cfg->from set AND value != cfg->from        → no write, no claim
@@ -62,6 +63,13 @@ struct CbRunlevelCfg {
  */
 struct CbRunlevelHoldCfg {
 	RunLevel hold;   ///< Run level held: once reached, the chain is claimed every cycle.
+};
+
+/**
+ * @brief Config of the flag: the run level that raises it.
+ */
+struct CbRunlevelFlagCfg {
+	RunLevel level;   ///< The side output is 1 while the run level is this one, 0 otherwise.
 };
 
 /**
@@ -158,6 +166,22 @@ void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed);
  * @cbproc cb_runlevel_release_fn  cfg=CbRunlevelReleaseCfg  stateless
  */
 void cb_runlevel_release_fn(CbProc* proc, int32_t& value, bool& claimed);
+
+
+/**
+ * @brief Raises a side flag while the run level is a given one (the power switch in SHUTDOWN).
+ *
+ * @details The pipeline `value` is the run level (the run-level chain).  `proc->outValue` is 1 while
+ *   it is `cfg->level`, 0 otherwise; the runner writes it to `outCh`.  Never writes `value`, never
+ *   claims the chain.
+ *
+ * @param proc     CbProc descriptor.  `cfg` = CbRunlevelFlagCfg*, `outCh` = the flag.  No state.
+ * @param value    Pipeline value (in) — read only.
+ * @param claimed  Not modified.
+ *
+ * @cbproc cb_runlevel_flag_fn  cfg=CbRunlevelFlagCfg  stateless
+ */
+void cb_runlevel_flag_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_runlevel.h

@@ -6,10 +6,10 @@
  *   Context provided by umbrella (do not include standalone):
  *     CbRunlevelCfg, CbRunlevelHoldCfg, CbTimeoutCfg, CbRunlevelOnceState,
  *     CbTimeoutState, CbProc, cb_runlevel_fn, cb_runlevel_once_fn,
- *     cb_runlevel_hold_fn, cb_timeout_fn,
+ *     cb_runlevel_hold_fn, cb_runlevel_flag_fn, CbRunlevelFlagCfg, cb_timeout_fn,
  *     AnalogComBusID, DigitalComBusID, RunLevel, comBus.
  *
- *   Chain function: RUNLEVEL → [shutdown_hold, failsafe, start, stop, safe_init,
+ *   Chain function: RUNLEVEL → [power_sw, shutdown_hold, failsafe, start, stop, safe_init,
  *   sleep_timeout, failsafe_soft] → RUNLEVEL.
  *   In:  RUNLEVEL (current RunLevel value, seeded into pipeline value).
  *   Out: RUNLEVEL (committed after pipeline).
@@ -17,6 +17,11 @@
  *   The key is not in this chain.  Its own chain (key_runlevel_config.h) turns the button into
  *   a lever, KEY_ACTIVE, that consumes itself when the machine stops; this chain only reads the
  *   lever.  See doc/WIP - RunLevel manager.md, section 6.
+ *
+ *   -  power_sw:  outCh = POWER_SW.  FLAG (cb_runlevel_flag_fn).  Gated by `-D HAS_POWER_SWITCH`.
+ *                 POWER_SW = 1 while RUNLEVEL is SHUTDOWN: the power of the node is cut.  First,
+ *                 before shutdown_hold claims the chain, so it runs in SHUTDOWN too; it raises the
+ *                 switch the loop after SHUTDOWN is written.
  *
  *   0  shutdown_hold: no lever.  HOLD (cb_runlevel_hold_fn).
  *                 When RUNLEVEL is already SHUTDOWN → claim the chain: nothing
@@ -81,6 +86,13 @@
 // =============================================================================
 // 1. CONFIG
 // =============================================================================
+
+#if defined(HAS_POWER_SWITCH)
+  ///  power_sw — POWER_SW = 1 while RUNLEVEL is SHUTDOWN: the power of the node is cut.
+static constexpr CbRunlevelFlagCfg kPowerSwCfg {
+    .level = RunLevel::SHUTDOWN,
+};
+#endif  // HAS_POWER_SWITCH
 
   ///  shutdown_hold — once RUNLEVEL is SHUTDOWN, claim the chain every cycle: only a reboot leaves SHUTDOWN.
 static constexpr CbRunlevelHoldCfg kShutdownHoldCfg {
@@ -161,6 +173,7 @@ static CbTimeoutState gSleepTimeoutState {};
 /**
  * @brief  Runlevel chain proc array.
  * @details Steps:
+ *   -  power_sw          : FLAG — RUNLEVEL is SHUTDOWN → POWER_SW = 1 (HAS_POWER_SWITCH only).
  *   0  shutdown_hold     : HOLD — RUNLEVEL already SHUTDOWN → claim (nothing behind runs, until a reboot).
  *   1  failsafe      : CONTINUOUS — FAILSAFE_HARD=true → RUNLEVEL=SHUTDOWN + claim (highest priority).
  *   2  start         : EDGE-TRIGGERED — KEY_ACTIVE rises → STARTING.
@@ -175,6 +188,15 @@ static CbTimeoutState gSleepTimeoutState {};
  *   operator restarts (the key) once the link is back.
  */
 static CbProc kRunlevelProcs[] = {
+#if defined(HAS_POWER_SWITCH)
+      // -. power_sw — FLAG: RUNLEVEL is SHUTDOWN → POWER_SW = 1.  First: shutdown_hold claims the chain behind it.
+    { .name  = "power_sw",
+      .outCh = DigitalComBusID::POWER_SW,
+      .fn    = cb_runlevel_flag_fn,
+      .cfg   = &kPowerSwCfg,
+      .state = nullptr,
+    },
+#endif
       // 0. shutdown_hold — HOLD: RUNLEVEL already SHUTDOWN → claim the chain (only a reboot leaves SHUTDOWN).
     { .name  = "shutdown_hold",
       .fn    = cb_runlevel_hold_fn,

@@ -439,6 +439,20 @@ void test_runlevel_once_acts_on_a_change_of_the_lever_only(void)
 }
 
 
+void test_runlevel_flag_is_raised_only_in_its_run_level(void)
+{
+	CbRunlevelFlagCfg cfg { .level = RunLevel::SHUTDOWN };
+	CbProc            p   { .fn = cb_runlevel_flag_fn, .cfg = &cfg };
+	const int32_t shutdown = static_cast<int32_t>(RunLevel::SHUTDOWN);
+	const int32_t running  = static_cast<int32_t>(RunLevel::RUNNING);
+	const int32_t idle     = static_cast<int32_t>(RunLevel::IDLE);
+
+	expect(call(p, 0u, 0, running),  running,  false, 0);
+	expect(call(p, 0u, 0, shutdown), shutdown, false, 1);         // the flag, the value untouched
+	expect(call(p, 0u, 0, idle),     idle,     false, 0);         // and down again
+}
+
+
 void test_runlevel_hold_claims_on_the_held_level(void)
 {
 	CbRunlevelHoldCfg cfg { .hold = RunLevel::SHUTDOWN };
@@ -1207,6 +1221,7 @@ void setup()
 	RUN_TEST(test_runlevel_bound_to_a_level_acts_only_there);
 	RUN_TEST(test_runlevel_once_acts_on_a_change_of_the_lever_only);
 	RUN_TEST(test_runlevel_hold_claims_on_the_held_level);
+	RUN_TEST(test_runlevel_flag_is_raised_only_in_its_run_level);
 
 	RUN_TEST(test_ramp_sym_climbs_by_its_acceleration_step_and_comes_back_by_its_brake_step);
 	RUN_TEST(test_ramp_sym_stops_on_its_target);

@@ -693,6 +693,38 @@ void test_idle_timeout_does_not_leave_shutdown(void) {
 }
 
 
+// =============================================================================
+// THE POWER SWITCH  (HAS_POWER_SWITCH: POWER_SW raised in SHUTDOWN)
+// =============================================================================
+
+static bool powerSw(void) { return comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::POWER_SW)].value; }
+
+void test_power_sw_cuts_the_power_when_the_node_shuts_down(void) {
+    startRunning();
+    TEST_ASSERT_FALSE_MESSAGE(powerSw(), "the power is cut while the machine runs");
+    setHard(true);
+    cycleAll();                                                   // the failsafe writes SHUTDOWN
+    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
+    cycleAll();                                                   // the next loop raises the switch
+    TEST_ASSERT_TRUE_MESSAGE(powerSw(), "SHUTDOWN did not cut the power");
+
+    setHard(false);
+    for (int i = 0; i < 5; i++) cycleAll();
+    TEST_ASSERT_TRUE_MESSAGE(powerSw(), "the switch fell while the node stays in SHUTDOWN");
+}
+
+
+void test_power_sw_stays_down_in_every_other_run_level(void) {
+    const RunLevel others[] = { RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF,
+                                RunLevel::SLEEPING };
+    for (const RunLevel level : others) {
+        setRunLevel(level);
+        cycle();
+        TEST_ASSERT_FALSE(powerSw());
+    }
+}
+
+
 void test_blocks_run_in_order(void) {
     SumIo a {}, b {};
     CbBlock ms[] = {
@@ -748,6 +780,8 @@ void setup() {
     RUN_TEST(test_a_step_that_replaces_the_value_leaves_the_bus_to_the_next_step);
     RUN_TEST(test_a_block_is_filled_called_and_written_back);
     RUN_TEST(test_blocks_run_in_order);
+    RUN_TEST(test_power_sw_cuts_the_power_when_the_node_shuts_down);
+    RUN_TEST(test_power_sw_stays_down_in_every_other_run_level);
     RUN_TEST(test_idle_timeout_the_inputs_at_rest_cut_the_contact_after_two_minutes);
     RUN_TEST(test_idle_timeout_an_input_that_moves_restarts_the_two_minutes);
     RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);

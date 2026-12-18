@@ -6,7 +6,7 @@ What decides, holds and applies the run level of a machine (IDLE, STARTING, RUNN
 |------|------|
 | `runlevel.cb` | Channel `RUNLEVEL` (SYSTEM, owned by the board with `HAS_RUNLEVEL_MANAGER`). |
 | `key_active.cb` | Channel `KEY_ACTIVE`, the request to run (only with `HAS_IGNIT_KEY`). |
-| `runlevel_config.h` | The run-level chain: SHUTDOWN held, failsafe, start, stop, safe init, sleep timeout, soft failsafe. |
+| `runlevel_config.h` | The run-level chain: the power switch, SHUTDOWN held, failsafe, start, stop, safe init, sleep timeout, soft failsafe. |
 | `key_runlevel_config.h` | The key chain (only with `HAS_IGNIT_KEY`): key on, key off, idle timeout, key release. |
 | `proc_config.h/.cpp` | The array of the two chains (`kInputChains`), run on the board with `HAS_INPUT_PROC`. |
 
@@ -29,6 +29,7 @@ SHUTDOWN is the end of the node, not a pause: the processor stops (when the boar
 - **Nothing is put back to rest before.** The other boards of the node and the coupled nodes see the link go silent and react with their own failsafe (the loss of a board link is a hard fault: the whole node shuts down).
 - **Only the faulty node shuts down.** A coupled node that suffers the fault too (an electrical fault…) shuts down by its own logic; otherwise the loss of the link puts it in IDLE, which points at the faulty one.
 - **Only a hardware reset leaves it**, the faulty node is found and restarted by hand.
+- **The power cut:** with `-D HAS_POWER_SWITCH`, the channel `POWER_SW` (`core/system/hw/power_sw.cb`) is raised by the first step of the run-level chain while the level is SHUTDOWN. It is a device of its own, like the drivers and the servos; a machine wires it to its relay or switch module like any signal device. The pilot of the signal outputs does not exist yet: until then `POWER_SW` is on the bus with no hardware effect.
 
 The level was called HALT until 2026-12-18. The name HALT stays free: it may later mean "prepare the shutdown" (a dump for debugging…).
 
