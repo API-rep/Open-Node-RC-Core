@@ -417,6 +417,21 @@ def test_l11_config_only_lets_the_chain_change_but_not_the_configurations():
         resolve(base, tuned)
 
 
+def test_l11_a_copy_in_between_does_not_open_the_protection():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a")], protected="chainOnly")
+    copy = chain("rl", "RL_BUS", where=TYPE, body=[step("a")])                 # the same, without `protected:`
+    rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a"), step("b")])
+    with pytest.raises(ChainError, match="protected: chainOnly"):
+        resolve(base, copy, rebuilt)
+
+
+def test_l11_a_full_protection_holds_through_a_layer_in_between():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a")], protected="full")
+    with pytest.raises(ChainError, match="protected: full"):
+        resolve(base, chain("rl", "RL_BUS", where=CORE, body=[step("a")], protected="full"),
+                chain("rl", "RL_BUS", where=MACHINE, body=[step("a")]))
+
+
 def test_l11_an_unknown_protection_is_refused():
     with pytest.raises(ChainError, match="protected: half"):
         chain("rl", "RL_BUS", where=MODULE, protected="half")

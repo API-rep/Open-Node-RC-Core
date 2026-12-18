@@ -219,7 +219,11 @@ def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
                 raise ChainError(f"{c2.path.name} replaces {c1.path.name} ('{name}') with another in/out "
                                  f"({c2.in_ch or 'none'} -> {c2.out_ch}, was {c1.in_ch or 'none'} -> {c1.out_ch}): "
                                  f"a replacement keeps the in and out of the chain")
-            _check_protection(c2, c1)
+        # The protection of a piece holds against every closer one, not only the next: a copy in between
+        # (without `protected:`) does not open what the piece below it closes.
+        for i, (_r, upper) in enumerate(candidates):
+            for _r2, lower in candidates[:i]:
+                _check_protection(upper, lower)
 
     units: dict[str, list[Unit]] = {}
     for stage in STAGES:
