@@ -55,7 +55,6 @@
 #include <core/system/combus/processors/input/cb_btn.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <core/system/runlevel/runlevel_manager.h>   // runlevel_after_halt()
 #include <core/system/combus/processors/cb_time.h>   // cb_time_set_source()
 
   // The chain under test, with the context its umbrella (proc_config.cpp) gives it.
@@ -694,32 +693,6 @@ void test_idle_timeout_does_not_leave_halt(void) {
 }
 
 
-// =============================================================================
-// HALT IS ONE-WAY  (runlevel_after_halt(), called by the state machine of main.cpp each loop)
-// =============================================================================
-
-void test_halt_once_halt_stays_whatever_a_chain_wrote(void) {
-    const RunLevel others[] = { RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF,
-                                RunLevel::SLEEPING, RunLevel::NOT_YET_SET };
-
-    for (const RunLevel rl : others) {
-        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runlevel_after_halt(RunLevel::HALT, rl)));
-    }
-    TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT), static_cast<int>(runlevel_after_halt(RunLevel::HALT, RunLevel::HALT)));
-}
-
-void test_halt_before_it_every_run_level_moves_freely(void) {
-    const RunLevel others[] = { RunLevel::NOT_YET_SET, RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING,
-                                RunLevel::TURNING_OFF, RunLevel::SLEEPING };
-
-    for (const RunLevel last : others) {
-        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::IDLE),  static_cast<int>(runlevel_after_halt(last, RunLevel::IDLE)));
-        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::HALT),  static_cast<int>(runlevel_after_halt(last, RunLevel::HALT)));
-        TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::RUNNING), static_cast<int>(runlevel_after_halt(last, RunLevel::RUNNING)));
-    }
-}
-
-
 void test_blocks_run_in_order(void) {
     SumIo a {}, b {};
     CbBlock ms[] = {
@@ -780,8 +753,6 @@ void setup() {
     RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);
     RUN_TEST(test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once);
     RUN_TEST(test_idle_timeout_does_not_leave_halt);
-    RUN_TEST(test_halt_once_halt_stays_whatever_a_chain_wrote);
-    RUN_TEST(test_halt_before_it_every_run_level_moves_freely);
 
     UNITY_END();
 }

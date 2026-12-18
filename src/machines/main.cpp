@@ -15,7 +15,6 @@
 #include <core/system/vbat/vbat_sense.h>
 
 #include <machines/system/sys_manager.h>
-#include <core/system/runlevel/runlevel_manager.h>   // runlevel_after_halt()
 #include <combus_base_ids.h>   // AnalogComBusBaseID / DigitalComBusBaseID
 
 
@@ -57,13 +56,6 @@ void loop() {
 
 	// --- 2. RunLevel change detection ---
   RunLevel curRunLevel = (RunLevel)comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
-
-  // HALT is one-way: whatever the chains wrote over it this loop, only a reboot leaves it.
-  if (runlevel_after_halt(lastRunLevel, curRunLevel) != curRunLevel) {
-    sys_log_warn("[SYSTEM][SAFE] reason=halt_is_final action=restore_halt wrote=%d\n", static_cast<int>(curRunLevel));
-    combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, static_cast<int32_t>(RunLevel::HALT));
-    curRunLevel = RunLevel::HALT;
-  }
 
   bool isNewRunLevel = (curRunLevel != lastRunLevel);
   lastRunLevel = curRunLevel;  // Capture BEFORE switch — prevents mid-loop transitions from masking isNewRunLevel

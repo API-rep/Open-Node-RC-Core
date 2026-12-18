@@ -17,7 +17,7 @@ Un gestionnaire en `machines/system/` (comme `sys_manager` et `chain_runner` : i
 | Quoi | Où (`src/machines/main.cpp`) | Ce que ça fait |
 |---|---|---|
 | Suivi du niveau | section 3, avant le `switch` | `lastRunLevel`, `isNewRunLevel` (capturé avant le `switch`), `stateTM` |
-| `HALT` est final | juste avant `isNewRunLevel` | `runlevel_after_halt()` (`runlevel_manager.h`) : si la boucle d'avant était `HALT`, on le remet sur le bus et on réagit en `HALT` |
+| `HALT` est final | la chaîne du runlevel | `halt_hold`, première étape de la chaîne du module : une fois `HALT`, la chaîne est réservée et rien derrière ne tourne. Le cliquet de `main.cpp` (`runlevel_after_halt()`) a été **retiré le 2026-12-18** : il ne se déclenchait jamais (personne n'écrit `RUNLEVEL` par-dessus `HALT`), et il aurait fallu le recoder dans chaque `main`. La règle d'accès à `RUNLEVEL` est écrite dans le README du module |
 | `IDLE` | `case IDLE` | à l'entrée : arrêter, réveiller, désactiver les drivers ; sans clé active pendant `kSleepTimeoutMs` (15 min) → `SLEEPING` |
 | `STARTING` | `case STARTING` | à l'entrée : arrêter, réveiller, activer ; passe tout de suite à `RUNNING` |
 | `RUNNING` | `case RUNNING` | à l'entrée : arrêter, réveiller, activer ; puis la boucle des drivers DC (la vitesse de chaque moteur). Le délai d'inactivité n'est plus ici : c'est l'étape `idle_timeout` de la chaîne du runlevel (voir §4) |
@@ -47,9 +47,9 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 
 ## 5. Ordre de travail proposé
 
-1. **Fait (2026-12-14)** : la graine, `src/core/system/runlevel/runlevel_manager.h` avec `runlevel_after_halt()`, appelée par `main`. Test hôte (0 échec, 7 avec un mutant) et deux tests Unity dans `test_runlevel` (à jouer sur la carte de test).
-2. Déplacer le suivi, le `switch` et le cliquet dans `runlevel_manager.cpp` (`runlevel_update(bus)`), **sans changer de comportement** ; `main.cpp` n'a plus que trois appels.
-3. `HALT` : retirer `halt_hold` de la chaîne de la Volvo et `RESET` de l'énumération ; la boucle minimale et le crochet par machine.
+1. **Fait (2026-12-14), puis retiré (2026-12-18)** : la graine `runlevel_manager.h` et son cliquet `runlevel_after_halt()`. `halt_hold`, revenu à sa place quand la chaîne est passée dans le cœur, suffit ; la règle d'accès à `RUNLEVEL` est dans `src/core/system/runlevel/README.md`.
+2. ~~Déplacer le suivi, le `switch` et le cliquet dans `runlevel_manager.cpp`~~ : abandonné (pas de raison forte, le `switch` reste dans `main.cpp`, le cliquet est retiré).
+3. `HALT` : `halt_hold` **reste** dans la chaîne du module (décidé le 2026-12-18) ; retirer `RESET` de l'énumération ; la boucle minimale et le crochet par machine.
 4. La clé et le refus de démarrer, les délais (revoir la règle d'inactivité du §4).
 5. L'étage système en chaîne (tête et queue, §2.11), et le failsafe en `.cbchain`.
 
