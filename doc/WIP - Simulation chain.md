@@ -3,7 +3,7 @@
 Remise en ordre de la chaîne de traitement d'une machine : des entrées (boutons, sticks) jusqu'aux sorties du type de machine (channels `BASE`), en passant par la simulation et le motion. Ouvert le 2026-10-29, à la suite du lot « sécurité » du ComBus link rework (S3), dont il reprend les briques 3 et 4 (rapports, `zeroAt` sur les channels réels, frein).
 
 Documents liés :
-- ce que le link rework a fait (`HALT`, contrôle du neutre, `zeroAt`) : `src/core/system/failsafe/README.md` et `doc/configuration/cb_syntax.md` (champs `value` et `zeroAt`) ;
+- ce que le link rework a fait (`HALT`, contrôle du neutre, `zeroAt`) : `src/core/system/modules/failsafe/README.md` et `doc/configuration/cb_syntax.md` (champs `value` et `zeroAt`) ;
 - `doc/WIP - ComBus processors.md` (flags de traitement par thème, paquets de traitement, redéfinition core → type de machine → machine) : le **format** des paquets et des redéfinitions y reste ; ce WIP-ci décide **quoi** chaîner et **dans quel ordre** ;
 - `doc/WIP - Light rework.md` (les feux, consommateurs des sorties).
 
@@ -70,7 +70,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 4. État des lieux (relevé du 2026-10-29, Volvo A60H)
 
-### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `core/system/runlevel/proc_config.cpp`)
+### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `core/system/modules/runlevel/proc_config.cpp`)
 
 | Chaîne | Entrée → sortie | Nature |
 |---|---|---|

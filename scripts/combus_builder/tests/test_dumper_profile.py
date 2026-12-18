@@ -14,7 +14,7 @@ Rules validated by the owner:
     computed by the chains of a machine type live under
     core/config/machines/<type>/processors/, not in the generic core;
     the exception is KEY_ACTIVE, the request of the key, which belongs to the run-level module
-    (core/system/runlevel/key_active.cb, requires HAS_IGNIT_KEY), generic to every machine.
+    (core/system/modules/runlevel/key_active.cb, requires HAS_IGNIT_KEY), generic to every machine.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def test_gear_shifting_is_removed(channels):
 
 def test_the_key_request_lives_with_the_run_level_module(channels):
     parts = channels["KEY_ACTIVE"].source_path.parts
-    assert ("core", "system", "runlevel") == tuple(parts[parts.index("core"):parts.index("core") + 3]), \
+    assert ("core", "system", "modules", "runlevel") == tuple(parts[parts.index("core"):parts.index("core") + 4]), \
         channels["KEY_ACTIVE"].source_path
 
 

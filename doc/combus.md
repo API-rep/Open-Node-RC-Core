@@ -55,4 +55,4 @@ What it brings:
 * [ComBus Builder](../scripts/combus_builder/README.md): how the channels become code.
 * [ComBus transmission](../src/core/system/combus/protocol/README.md): how the ComBus travels between boards and nodes.
 * [Processors](../src/core/system/combus/processors/~README.md): the processing blocks and their chains.
-* [Failsafe module](../src/core/system/failsafe/README.md): the safety chains.
+* [Failsafe module](../src/core/system/modules/failsafe/README.md): the safety chains.

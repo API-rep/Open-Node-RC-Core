@@ -299,14 +299,14 @@ def test_discover_config_files_with_machine_type_excludes_others(tmp_path):
     (src / "core" / "config" / "machines" / "dumper_truck" / "combus").mkdir(parents=True)
     (src / "core" / "config" / "machines" / "excavator" / "combus").mkdir(parents=True)
     (src / "core" / "config" / "machines" / "loader" / "combus").mkdir(parents=True)
-    (src / "core" / "system" / "failsafe").mkdir(parents=True)
+    (src / "core" / "system" / "modules" / "failsafe").mkdir(parents=True)
     _write_cb(src / "core" / "config" / "machines" / "dumper_truck" / "combus" / "steering.cb",
               "channels: []\n")
     _write_cb(src / "core" / "config" / "machines" / "excavator" / "combus" / "boom.cb",
               "channels: []\n")
     _write_cb(src / "core" / "config" / "machines" / "loader" / "combus" / "bucket.cb",
               "channels: []\n")
-    _write_cb(src / "core" / "system" / "failsafe" / "failsafe.cb",
+    _write_cb(src / "core" / "system" / "modules" / "failsafe" / "failsafe.cb",
               "channels: []\n")
 
     # machine_type='dumper_truck' -> only dumper_truck/ + generic.

@@ -1,7 +1,7 @@
 # power_sw.cb — ComBus channel of the power switch of a node
 #
 # - POWER_SW: 1 = cut the power of the node.  Raised by the run-level chain
-#   (src/core/system/runlevel/runlevel_config.h, step power_sw) when the node
+#   (src/core/system/modules/runlevel/runlevel_config.h, step power_sw) when the node
 #   shuts down (RunLevel::SHUTDOWN).
 # - A device of its own, like the drivers and the servos: tied to no module.
 #   A machine wires it to its relay or its switch module like any signal device.

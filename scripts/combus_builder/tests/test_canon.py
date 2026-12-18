@@ -1543,7 +1543,7 @@ def test_vocabularies_centralized_in_channels():
 
 def test_real_failsafe_cb_validates():
     """The real failsafe.cb must validate against the strict contract."""
-    real = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
+    real = REPO_ROOT / "src" / "core" / "system" / "modules" / "failsafe" / "failsafe_hard.cb"
     if not real.exists():
         # Skip if the file is not present (e.g. on a different branch).
         return
@@ -1595,7 +1595,7 @@ def test_real_vbat_failsafe_cb_validates():
 
 def test_real_both_cb_files_together():
     """Both real .cb files together must canonize without conflict."""
-    p1 = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
+    p1 = REPO_ROOT / "src" / "core" / "system" / "modules" / "failsafe" / "failsafe_hard.cb"
     p2 = REPO_ROOT / "src" / "core" / "system" / "vbat" / "vbat_fail.cb"
     if not (p1.exists() and p2.exists()):
         return

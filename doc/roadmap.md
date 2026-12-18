@@ -27,7 +27,7 @@ Une partie du travail est déjà faite ou en cours. Le chantier complet est pré
 
 ### Chaînes de processors déclaratives (`.cbchain`) ###
 
-Aujourd'hui, le câblage des chaînes de ComBus Processors (qui est branché sur qui, dans quel ordre) est écrit à la main en C++. Exemple : `src/core/system/failsafe/failsafe_chain.cpp`, avec `cb_reset_fn` en tête puis les `cb_or_fn`.
+Aujourd'hui, le câblage des chaînes de ComBus Processors (qui est branché sur qui, dans quel ordre) est écrit à la main en C++. Exemple : `src/core/system/modules/failsafe/failsafe_chain.cpp`, avec `cb_reset_fn` en tête puis les `cb_or_fn`.
 
 **Idée :** décrire ce câblage dans des fichiers `.cbchain`, lus par le ComBus Builder. Chaque fichier donnerait une liste ordonnée de processors et leurs entrées/sorties. Le builder générerait la table de câblage et refuserait le build si un processor cité n'existe pas en C++. Les processors et leur logique restent en C++.
 

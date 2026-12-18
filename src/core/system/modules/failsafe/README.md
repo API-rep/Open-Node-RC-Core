@@ -43,11 +43,11 @@ A contributor requires `HAS_FAILSAFE` and **its own flag**, never the flag of a 
 | Contributor | Fact | Written by | Flag | Chain today |
 |---|---|---|---|---|
 | `VBAT_FAIL` | the battery is below its threshold | the battery module | `HAS_FAILSAFE_VBAT` | hard |
-| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the [link supervisor](../combus/protocol/link/README.md#at-runtime-the-supervisor) | `HAS_FAILSAFE_BOARD_LINK` | hard |
-| `NODE_LINK_FAIL` | one of:<br>- no command source drives (none alive, or several)<br>- a receiving link to another node is lost | on a board with a source module: the [source manager](../input/README.md)<br>elsewhere: the link supervisor | `HAS_FAILSAFE_NODE_LINK` | soft |
+| `BOARD_LINK_FAIL` | a receiving link between boards of the node is lost | the [link supervisor](../../combus/protocol/link/README.md#at-runtime-the-supervisor) | `HAS_FAILSAFE_BOARD_LINK` | hard |
+| `NODE_LINK_FAIL` | one of:<br>- no command source drives (none alive, or several)<br>- a receiving link to another node is lost | on a board with a source module: the [source manager](../../input/README.md)<br>elsewhere: the link supervisor | `HAS_FAILSAFE_NODE_LINK` | soft |
 | Coupler:<br>`TRAILER_LINK_FAIL`<br>`..._LINK_FAIL` | hitched without a healthy link:<br>- pairing failed or in conflict<br>- link lost<br>- link refused at boot | the link supervisor | none of its own: declared by the machine | chosen by the machine |
 
-The contributor of a coupler is healthy while nothing is hitched and during pairing, and a coupled link never counts in `NODE_LINK_FAIL`. See [coupling](../combus/protocol/coupling/README.md#loss).
+The contributor of a coupler is healthy while nothing is hitched and during pairing, and a coupled link never counts in `NODE_LINK_FAIL`. See [coupling](../../combus/protocol/coupling/README.md#loss).
 
 ---
 
@@ -75,7 +75,7 @@ Both chains have the same shape: a reset first (aggregate to 0, healthy), then o
 
 ### Shared Across the Node
 
-Both aggregates belong to the whole node. When one board overheats, every board must stop; once that board is fine again, all of them may go on. So `FAILSAFE_HARD` and `FAILSAFE_SOFT` are [`both_or`](../combus/channel_directions.md) channels: any board may raise them, and they stay raised as long as at least one board raises them.
+Both aggregates belong to the whole node. When one board overheats, every board must stop; once that board is fine again, all of them may go on. So `FAILSAFE_HARD` and `FAILSAFE_SOFT` are [`both_or`](../../combus/channel_directions.md) channels: any board may raise them, and they stay raised as long as at least one board raises them.
 
 A value written by several boards cannot simply be sent like the others:
 
@@ -127,5 +127,5 @@ The module knows neither run levels nor machines. The reaction lives in the run 
 - **The module** holds no business logic (battery, links, inputs): it aggregates contributors and publishes two aggregates.
 - **A source module** owns its contributor and writes it on every cycle.
 - **A contributor** is read by a single chain.
-- **A failsafe** never touches the [contract of a link](../combus/protocol/handshake/README.md): blocking the frames would block the failsafe of the other boards.
+- **A failsafe** never touches the [contract of a link](../../combus/protocol/handshake/README.md): blocking the frames would block the failsafe of the other boards.
 - **A machine** chooses its contributors (flags) and their chain (a line in the chain), and provides its reaction (run level chain).

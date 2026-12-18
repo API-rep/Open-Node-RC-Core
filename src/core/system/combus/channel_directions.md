@@ -23,7 +23,7 @@ So a received frame can only change the channels that the other end is allowed t
 | keeps it to itself | `none` |
 | shares an alarm that every board may raise | `both_or` |
 
-`both_or` is for an alarm that belongs to the whole node, such as the [failsafe](../failsafe/README.md#shared-across-the-node): any board may raise it, and it stays raised as long as one board raises it.
+`both_or` is for an alarm that belongs to the whole node, such as the [failsafe](../modules/failsafe/README.md#shared-across-the-node): any board may raise it, and it stays raised as long as one board raises it.
 
 `uplink_or` and `downlink_or` are accepted too, but only `both_or` is merged. Every `*_or` direction is for a digital channel.
 
@@ -58,5 +58,5 @@ Only the channels of the coupler travel on the link, through its table. The mach
 - [`.cb` syntax](../../../../doc/configuration/cb_syntax.md): writing a channel
 - [ComBus](README.md): the layers and their access rules
 - [ComBus transmission](protocol/README.md): where the channels are sent and received
-- [Failsafe module](../failsafe/README.md): how a `both_or` alarm is merged across the node
+- [Failsafe module](../modules/failsafe/README.md): how a `both_or` alarm is merged across the node
 - [ComBus Builder](../../../../scripts/combus_builder/README.md#direction-inside-the-node): how the directions are computed for each board

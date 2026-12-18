@@ -47,7 +47,7 @@ La mécanique de la **clé** (démarrer, éteindre, le refus quand une entrée e
 
 ## 5. Ordre de travail proposé
 
-1. **Fait (2026-12-14), puis retiré (2026-12-18)** : la graine `runlevel_manager.h` et son cliquet `runlevel_after_halt()`. `halt_hold`, revenu à sa place quand la chaîne est passée dans le cœur, suffit ; la règle d'accès à `RUNLEVEL` est dans `src/core/system/runlevel/README.md`.
+1. **Fait (2026-12-14), puis retiré (2026-12-18)** : la graine `runlevel_manager.h` et son cliquet `runlevel_after_halt()`. `halt_hold`, revenu à sa place quand la chaîne est passée dans le cœur, suffit ; la règle d'accès à `RUNLEVEL` est dans `src/core/system/modules/runlevel/README.md`.
 2. ~~Déplacer le suivi, le `switch` et le cliquet dans `runlevel_manager.cpp`~~ : abandonné (pas de raison forte, le `switch` reste dans `main.cpp`, le cliquet est retiré).
 3. `HALT` : `halt_hold` **reste** dans la chaîne du module (décidé le 2026-12-18) ; `RESET` **retiré** (2026-12-18, `HALT` = 5 : la table des feux est vérifiée sur `RunLevel::COUNT`, le YAML nomme les niveaux par `RunLevel::X`) ; reste la boucle minimale et le crochet par machine.
 4. La clé et le refus de démarrer, les délais (revoir la règle d'inactivité du §4).
