@@ -99,3 +99,20 @@ CHAÎNE RUNLEVEL : halt_hold · failsafe · start · stop · safe_init · sleep_
 - `KEY_BTN` reste une **impulsion** (le bouton brut, appuyé ou relâché) ; chaque appui fait un front.
 - **L'appui long reste**, simulé côté machine par la chaîne de traitement de `KEY_BTN` (comme aujourd'hui `key_off`, maintien 3 s). Le geste se lit donc sur la machine, pas sur la télécommande.
 - Reste à rendre propre la séparation du §7 (constat) : où vit la config du geste (`CbBtnCfg`, durée de l'appui long) par rapport à l'interprétation du module.
+
+## 8. HALT devient l'extinction du nœud (décidé le 2026-12-18, à coder)
+
+**Décision du propriétaire.** `HALT` n'est pas un état « à moitié éteint » (un processeur qui fait encore des choses, c'est `IDLE`). C'est la fin du nœud : soit le processeur s'arrête (si la carte le permet), soit l'alimentation est coupée.
+- **Plus rien n'est piloté.** L'état sûr des sorties est l'affaire du matériel (résistances de tirage, coupure) : seul le matériel existant a un effet.
+- **Rien n'est remis au repos avant.** Les autres cartes du nœud et les nœuds attelés voient le lien se taire et réagissent avec leur propre failsafe (perte d'un lien de carte : faute dure, tout le nœud s'éteint).
+- **Seul le nœud fautif s'éteint.** Un nœud attelé qui subit la faute (défaut électrique…) s'éteint par sa propre logique ; sinon, la perte du lien le met en `IDLE`, ce qui désigne le fautif. C'est déjà le comportement actuel (perte de lien entre nœuds : faute douce).
+- **Le nom** : `HALT` deviendra `SHUTDOWN` ; `HALT` pourra plus tard vouloir dire « préparer l'extinction » (vidage pour le debug…).
+
+**Écarté (2026-12-18), essayé sans être commité** : une boucle minimale où les chaînes s'arrêtent et les canaux `BASE` reviennent à leur valeur sûre (trop intrusif pour rien : les autres nœuds réagissent d'office) ; un crochet `onHalt` (pointeur de fonction dans `EnvCfg`, il cassait le cadre « tableau d'objets + compte » et passait par `main`) ; un miroir de l'état du tracteur sur la remorque (`TOW_RUNLEVEL`, une couche de plus).
+
+**À coder, dans l'ordre.**
+1. Renommer `HALT` en `SHUTDOWN`.
+2. La coupure : un canal digital `POWER_SW` (`core/system/hw/power_sw.cb`, `SYSTEM` `uplink`, valeur sûre `low`), sous `-D HAS_POWER_SWITCH` (le drapeau conditionne la création du canal et l'étape qui l'écrit) ; dispositif à part, comme les drivers et les servos, rattaché à aucun module ; une étape de la chaîne du runlevel le lève à l'extinction. Sans coupure : le processeur s'arrête (`esp_deep_sleep_start()` sans source de réveil, seuls le reset et la broche EN le relancent).
+3. **Plus tard** : le pilote des sorties de signal. Les `sigDev` ne sont pilotés par personne aujourd'hui (`sig_dev.cpp` vérifie la config et la journalise) ; tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel. Il servira à tous les signaux (klaxon, feux…).
+4. Plus tard aussi : la garde de l'extinction volontaire, refusée tant qu'un nœud est attelé.
+
