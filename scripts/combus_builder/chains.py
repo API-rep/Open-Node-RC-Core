@@ -62,7 +62,13 @@ BODY = "body"                                   # the chain itself: every level
 SECTION_STAGES = ("processing", "simulation")   # the `sim` level only, written as a section
 STAGES = (BODY,) + SECTION_STAGES
 BODY_KEYS = ("steps", "block", "cfg", "reads", "writes")   # the body is written at the top of the file
-CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body") + BODY_KEYS + SECTION_STAGES
+CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body", "protected") + BODY_KEYS + SECTION_STAGES
+# What a replacement may change (`protected:`): `none` everything, `chainOnly` the configurations only (the
+# chain, its steps and its block, is protected), `configOnly` the chain only (the configurations are
+# protected), `full` nothing (the chain cannot be replaced).  `none` when the key is absent.
+PROTECTIONS = ("none", "chainOnly", "configOnly", "full")
+# A chain without a seed: `in: none` (the value starts from 0, its first step sets it).
+NO_INPUT = "none"
 SECTION_KEYS = ("requires", "steps", "block", "cfg", "reads", "writes")
 REQUIRED_KEYS = ("chain", "in", "out")
 STEP_KEYS = ("name", "fn", "cfg", "in", "out", "requires")
@@ -108,10 +114,11 @@ class Chain:
     """A chain as written in its file."""
     name: str
     requires: list[str]
-    in_ch: str
+    in_ch: str | None                # None: `in: none`, the chain has no seed
     out_ch: str
     sections: dict[str, Section] = field(default_factory=dict)
     path: Path = Path("?")
+    protected: str = "none"          # PROTECTIONS
 
 
 # =============================================================================
@@ -210,6 +217,13 @@ def parse_chain(doc, path: Path) -> Chain:
     for key in ("in", "out"):
         if not isinstance(doc[key], str):
             raise ChainError(f"{where}: `{key}` is the name of a channel")
+    if doc["out"] == NO_INPUT:
+        raise ChainError(f"{where}: `out: none` is refused: a chain writes its `out` (only `in` may be `none`)")
+    in_ch = None if doc["in"] == NO_INPUT else doc["in"]
+
+    protected = doc.get("protected", "none")
+    if protected not in PROTECTIONS:
+        raise ChainError(f"{where}: `protected: {protected}` is unknown (allowed: {', '.join(PROTECTIONS)})")
 
     requires = doc.get("requires") or []
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
@@ -234,7 +248,7 @@ def parse_chain(doc, path: Path) -> Chain:
     if not sections:
         raise ChainError(f"{where}: a chain has at least one stage (the body, {', '.join(SECTION_STAGES)})")
 
-    return Chain(name, list(requires), doc["in"], doc["out"], sections, Path(path))
+    return Chain(name, list(requires), in_ch, doc["out"], sections, Path(path), protected)
 
 
 def load_chains(paths: list[Path]) -> list[Chain]:
@@ -307,7 +321,7 @@ def own_buses(chain: Chain) -> set[str]:
 
     These are read now.  Any other bus is read in the snapshot of the previous loop.
     """
-    own = {chain.in_ch, chain.out_ch}
+    own = {b for b in (chain.in_ch, chain.out_ch) if b is not None}
     for section in chain.sections.values():
         own |= {step.out_ch for step in section.steps if step.out_ch}
         own |= set(section.writes.values())
@@ -435,7 +449,7 @@ def render_section(chain: Chain, stage: str, in_name: str, sheet: Sheet, kinds: 
     if section.block is not None:
         return _render_block(chain, stage, sheet, kinds, src_root)
     cname = symbol_base(chain, stage)
-    in_id = _channel(chain, "the input", in_name, kinds)
+    in_id = "std::nullopt" if in_name is None else _channel(chain, "the input", in_name, kinds)
     out_id = _channel(chain, "the output", chain.out_ch, kinds)
 
     own = own_buses(chain)

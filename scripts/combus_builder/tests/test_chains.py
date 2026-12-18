@@ -97,6 +97,11 @@ def _render(sheet, stage="processing", in_name=None, **over):
 
 # --- K1 ---------------------------------------------------------------------
 
+def test_k1_in_none_starts_the_chain_without_a_seed(sheet):
+    text = _render(sheet, **{"in": "none"})
+    assert ".inCh      = std::nullopt," in text
+
+
 def test_k1_a_minimal_chain_is_read():
     c = _chain()
     assert c.name == "brake_input"

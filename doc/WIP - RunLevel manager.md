@@ -138,5 +138,7 @@ Les chaînes de la clé, du runlevel et du failsafe sont encore écrites en C++.
 - **c** : la lecture par l'instantané (une boucle, 20 ms) est acceptée, aussi pour `FAILSAFE_HARD`.
 - **e** : le retard d'une boucle est une règle ; la clé et le runlevel se récrivent en fonction (premier tour, réservation de `key_on`).
 
+**Fait (2026-12-18)** : (1) le déplacement (`7af3742`, complété par `7f2a738`) ; (2) le builder : l'origine `core/system/modules/` (la plus générique, remplacée par toute autre sauf protection), `protected:` (`none` par défaut, `chainOnly` : seules les configs changent, `configOnly` : seule la chaîne change et les configs des étapes gardées restent, `full` : rien), `in: none` (`.inCh = std::nullopt`) et le refus de `out: none` ; tests `test_chain_layers` (L10, L11) et `test_chains` ; mutant sans contrôle de protection : 3 échecs. Lecture confirmée par le propriétaire : `chainOnly` = la chaîne seule est protégée, `configOnly` = la config seule est protégée.
+
 **Ordre de travail** (un commit par étape) : (1) déplacer `failsafe/` et `runlevel/` vers `core/system/modules/`, sans changer le comportement ; (2) builder : l'origine `core/system/modules/`, `protected:`, `in: none`, avec leurs tests ; (3) la clé et le runlevel en `.cbchain` ; (4) le failsafe en `.cbchain`.
 

@@ -31,7 +31,7 @@ from .chains import BODY, STAGES, Chain, ChainError, Section, block_bindings, he
 from .proc_sheet import BlockInfo
 
 # Where a chain is written, the closest to the machine last: it wins.
-_ORIGINS = (("core/config/combus/chains/", 0), ("core/config/machines/", 1), ("machines/", 2))
+_ORIGINS = (("core/system/modules/", 0), ("core/config/combus/chains/", 1), ("core/config/machines/", 2), ("machines/", 3))
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,8 @@ def _rank(chain: Chain, src_root: Path) -> int:
     for prefix, rank in _ORIGINS:
         if rel.startswith(prefix):
             return rank
-    raise ChainError(f"{rel}: a chain lives in core/config/combus/chains/, core/config/machines/<type>/ or machines/")
+    raise ChainError(f"{rel}: a chain lives in core/system/modules/, core/config/combus/chains/, "
+                     f"core/config/machines/<type>/ or machines/")
 
 
 def outputs(unit: Unit) -> set[str]:
@@ -83,6 +84,46 @@ def _check_replaces(new: Chain, old: Chain, stage: str, blocks: dict[str, BlockI
     if lost:
         raise ChainError(f"{new.path.name} replaces the section '{stage}' of {old.path.name} ('{old.name}') but does "
                          f"not write {', '.join(lost)}: a replacement writes at least what it replaces")
+
+
+def _structure(chain: Chain) -> dict:
+    """What a chain is made of, without its configurations: its stages, their steps and their block."""
+    return {stage: (tuple((s.name, s.fn, s.in_ch, s.out_ch, tuple(s.requires)) for s in sec.steps),
+                    sec.block, tuple(sorted(sec.reads.items())), tuple(sorted(sec.writes.items())),
+                    tuple(sec.requires))
+            for stage, sec in chain.sections.items()}
+
+
+def _configs(chain: Chain) -> dict:
+    """The configurations of a chain: of each step, and of each block, by stage."""
+    return {stage: ({s.name: s.cfg for s in sec.steps}, sec.cfg) for stage, sec in chain.sections.items()}
+
+
+def _config_changed(new: tuple, old: tuple | None) -> bool:
+    """A configuration the old stage had is changed: of a step it kept, or of its block."""
+    if old is None:
+        return False
+    new_steps, new_block = new
+    old_steps, old_block = old
+    if any(name in new_steps and new_steps[name] != cfg for name, cfg in old_steps.items()):
+        return True
+    return old_block is not None and new_block is not None and new_block != old_block
+
+
+def _check_protection(new: Chain, old: Chain) -> None:
+    """A replacement changes only what the `protected:` of the chain it replaces lets it change."""
+    if old.protected == "full":
+        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: full`: "
+                         f"it cannot be replaced")
+    # A replacement may write some stages only: each one it writes is compared with the one it replaces.
+    old_s, new_s = _structure(old), _structure(new)
+    old_c, new_c = _configs(old), _configs(new)
+    if old.protected == "chainOnly" and any(new_s[st] != old_s.get(st) for st in new_s):
+        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: chainOnly`: "
+                         f"only the configurations may change, not the steps, the block or the stages")
+    if old.protected == "configOnly" and any(_config_changed(new_c[st], old_c.get(st)) for st in new_c):
+        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: configOnly`: "
+                         f"the configurations may not change")
 
 
 def _check_authors(units: dict[str, list[Unit]]) -> None:
@@ -122,8 +163,9 @@ def referenced(unit: Unit) -> set[str]:
     """Every bus a section names: its in, its out, the buses of its steps or of its block."""
     if unit.block is not None:
         reads, writes = block_bindings(unit.chain, unit.stage, unit.block)
-        return {unit.in_name, unit.chain.out_ch} | {bus for _f, bus, _p in reads} | {bus for _f, bus in writes}
-    buses = {unit.in_name, unit.chain.out_ch}
+        return ({b for b in (unit.in_name, unit.chain.out_ch) if b is not None}
+                | {bus for _f, bus, _p in reads} | {bus for _f, bus in writes})
+    buses = {b for b in (unit.in_name, unit.chain.out_ch) if b is not None}
     for s in unit.section.steps:
         buses |= {b for b in (s.in_ch, s.out_ch) if b}
     return buses
@@ -175,8 +217,9 @@ def resolve_layers(chains: list[Chain], src_root: Path, flags: set[str],
                 raise ChainError(f"the chain '{name}' is written twice at the same place: {c1.path} and {c2.path}")
             if (c1.in_ch, c1.out_ch) != (c2.in_ch, c2.out_ch):
                 raise ChainError(f"{c2.path.name} replaces {c1.path.name} ('{name}') with another in/out "
-                                 f"({c2.in_ch} -> {c2.out_ch}, was {c1.in_ch} -> {c1.out_ch}): "
+                                 f"({c2.in_ch or 'none'} -> {c2.out_ch}, was {c1.in_ch or 'none'} -> {c1.out_ch}): "
                                  f"a replacement keeps the in and out of the chain")
+            _check_protection(c2, c1)
 
     units: dict[str, list[Unit]] = {}
     for stage in STAGES:

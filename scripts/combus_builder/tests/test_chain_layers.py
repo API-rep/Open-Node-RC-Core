@@ -16,6 +16,10 @@ Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
   L6  The `in` of a chain is an input or its own bus, not the bus another chain writes.
   L7  A chain, or a stage, whose flags are not all defined does not exist.
   L8  A stage that copies a bus onto itself is not run.
+  L10 A chain of a module of the core lives in core/system/modules/: the most generic place,
+      replaced by any closer one, unless it is protected.
+  L11 `protected:` says what a replacement may change: `none` (the default) everything,
+      `chainOnly` the configurations only, `configOnly` the chain only, `full` nothing.
   L9  A step (a contributor) may add its own flags: it is left out when they are not all
       defined.  The outer `requires` is always stronger: a chain or a section without all its
       flags has no step, whatever the flags of the steps.
@@ -36,14 +40,17 @@ from scripts.combus_builder.chains import ChainError, own_buses, parse_chain
 
 ROOT = Path("/p/src")
 CORE = ROOT / "core/config/combus/chains"
+MODULE = ROOT / "core/system/modules/m"
 TYPE = ROOT / "core/config/machines/t/chains"
 MACHINE = ROOT / "machines/config/machines/m/chains"
 
 NONE = object()          # a stage that is not written
 
 
-def step(name, out=None, in_=None, requires=None):
+def step(name, out=None, in_=None, requires=None, cfg=None):
     s = {"name": name, "fn": "cb_abs_fn"}
+    if cfg is not None:
+        s["cfg"] = cfg
     if requires:
         s["requires"] = requires
     if out:
@@ -53,10 +60,13 @@ def step(name, out=None, in_=None, requires=None):
     return s
 
 
-def chain(name, out, *, where=TYPE, in_=None, body=None, processing=NONE, simulation=NONE, requires=None, file=None):
+def chain(name, out, *, where=TYPE, in_=None, body=None, processing=NONE, simulation=NONE, requires=None, file=None,
+          protected=None):
     """A chain.  `body`: None = a copy, a list = steps, NONE = `body: none`.
     `processing` / `simulation`: None = a copy, a list = steps, NONE = not written."""
     doc = {"chain": name, "in": in_ or (name.upper() + "_STICK"), "out": out}
+    if protected is not None:
+        doc["protected"] = protected
     if requires:
         doc["requires"] = requires
     if body is NONE:
@@ -359,3 +369,67 @@ def test_the_reset_of_the_chains_touches_every_stage():
 def test_no_chain_gives_empty_arrays():
     text = render_stages({})
     assert "kBodyChainCount = 0u;" in text and "kSimulationChainCount = 0u;" in text
+
+
+# --- L10 --------------------------------------------------------------------
+
+def test_l10_a_chain_of_a_module_is_accepted():
+    module = chain("runlevel", "RUNLEVEL", where=MODULE, in_="RUNLEVEL", body=[step("hold")])
+    assert resolve(module)["body"][0].chain is module
+
+
+def test_l10_a_module_chain_is_the_most_generic_one():
+    module = chain("steering", "STEERING_BUS", where=MODULE)
+    core = chain("steering", "STEERING_BUS", where=CORE)
+    assert resolve(module, core)["body"][0].chain is core
+
+
+# --- L11 --------------------------------------------------------------------
+
+def test_l11_an_unprotected_chain_is_replaced_freely():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})])
+    other = chain("rl", "RL_BUS", where=MACHINE, body=[step("b")])
+    assert resolve(base, other)["body"][0].chain is other
+
+
+def test_l11_a_full_protection_refuses_any_replacement():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a")], protected="full")
+    same = chain("rl", "RL_BUS", where=MACHINE, body=[step("a")])
+    with pytest.raises(ChainError, match="protected: full"):
+        resolve(base, same)
+
+
+def test_l11_chain_only_lets_the_configurations_change():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="chainOnly")
+    tuned = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 2})])
+    assert resolve(base, tuned)["body"][0].chain is tuned
+    rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 1}), step("b")])
+    with pytest.raises(ChainError, match="protected: chainOnly"):
+        resolve(base, rebuilt)
+
+
+def test_l11_config_only_lets_the_chain_change_but_not_the_configurations():
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="configOnly")
+    rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 1}), step("b")])
+    assert resolve(base, rebuilt)["body"][0].chain is rebuilt
+    tuned = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 2})])
+    with pytest.raises(ChainError, match="protected: configOnly"):
+        resolve(base, tuned)
+
+
+def test_l11_an_unknown_protection_is_refused():
+    with pytest.raises(ChainError, match="protected: half"):
+        chain("rl", "RL_BUS", where=MODULE, protected="half")
+
+
+def test_l11_a_chain_without_a_seed_is_in_none():
+    c = chain("fs", "FS_BUS", where=MODULE, in_="none", body=[step("reset")])
+    assert c.in_ch is None
+    assert own_buses(c) == {"FS_BUS"}
+    assert resolve(c)["body"][0].in_name is None
+
+
+def test_l11_out_none_is_refused():
+    with pytest.raises(ChainError, match="out: none"):
+        chain("fs", "none", where=MODULE, in_="none")
+
