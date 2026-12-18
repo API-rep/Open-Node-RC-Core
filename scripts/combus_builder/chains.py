@@ -12,8 +12,13 @@ that the value it carries is the one of the point of the stack where it is read:
     requires: [HAS_REMOTE, HAS_INPUT_PROC]
 
     steps:                               # the BODY: every level, no key (a plain copy if absent)
-      - { name: abs,   fn: cb_abs_fn }
-      - { name: scale, fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+      - abs:                             # the name of the step, its fields under it
+          fn: cb_abs_fn
+      - scale:
+          fn: cb_scale_fn
+          cfg:
+            inMax: CbusSide
+            outMax: CbusMaxVal
 
     processing:                          # the `sim` level only: the commands, split and held
       requires: [HAS_SIM_PROC]
@@ -128,6 +133,16 @@ class Chain:
 def _parse_step(raw, where: str, seen: set[str]) -> Step:
     if not isinstance(raw, dict):
         raise ChainError(f"{where}: a step is a mapping")
+    # The form of the files: the name of the step is its key, its fields under it (`- abs:` then
+    # `fn: cb_abs_fn` indented).  The form with a `name:` field is read too.
+    if len(raw) == 1:
+        (key, fields), = raw.items()
+        if key not in STEP_KEYS:
+            if not isinstance(fields, dict):
+                raise ChainError(f"{where}: step '{key}': its fields are a mapping, under its name")
+            if "name" in fields:
+                raise ChainError(f"{where}: step '{key}': the name is the key of the step, not a field")
+            raw = {"name": key, **fields}
     for key in raw:
         if key not in STEP_KEYS:
             raise ChainError(f"{where}: step: unknown key '{key}' (allowed: {', '.join(STEP_KEYS)})")

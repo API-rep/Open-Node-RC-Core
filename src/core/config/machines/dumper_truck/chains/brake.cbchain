@@ -17,14 +17,14 @@ requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
 steps:
 
-  - name: abs                         # a movement on either side brakes as much
-    fn: cb_abs_fn
+  - abs:                         # a movement on either side brakes as much
+      fn: cb_abs_fn
 
-  - name: scale                       # one side over the range of BRAKE_BUS
-    fn: cb_scale_fn
-    cfg:
-      inMax: CbusSide
-      outMax: CbusMaxVal
+  - scale:                       # one side over the range of BRAKE_BUS
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusSide
+        outMax: CbusMaxVal
 
 processing:
   requires: [HAS_SIM_PROC]

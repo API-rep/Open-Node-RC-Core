@@ -7,7 +7,9 @@
  *   input the other, the result is the greater.
  *
  *   @code
- *     - { name: with_pedal, fn: cb_max_of_two_fn, in: BRAKE_BUS }
+ *     - with_pedal:
+ *         fn: cb_max_of_two_fn
+ *         in: BRAKE_BUS
  *   @endcode
  *****************************************************************************/
 #pragma once

@@ -102,6 +102,22 @@ def test_k1_in_none_starts_the_chain_without_a_seed(sheet):
     assert ".inCh      = std::nullopt," in text
 
 
+def test_k1_a_step_may_be_named_by_its_key():
+    keyed = _chain(steps=[{"abs": {"fn": "cb_abs_fn"}}, {"scale": {"fn": "cb_scale_fn", "cfg": {"inMax": 1}}}])
+    named = _chain(steps=[{"name": "abs", "fn": "cb_abs_fn"}, {"name": "scale", "fn": "cb_scale_fn", "cfg": {"inMax": 1}}])
+    assert keyed.sections["processing"].steps == named.sections["processing"].steps
+
+
+def test_k1_a_step_named_by_its_key_has_its_fields_in_a_mapping():
+    with pytest.raises(ChainError, match="its fields are a mapping"):
+        _chain(steps=[{"abs": "cb_abs_fn"}])
+
+
+def test_k1_a_step_named_by_its_key_has_no_name_field():
+    with pytest.raises(ChainError, match="the name is the key"):
+        _chain(steps=[{"abs": {"name": "other", "fn": "cb_abs_fn"}}])
+
+
 def test_k1_a_minimal_chain_is_read():
     c = _chain()
     assert c.name == "brake_input"

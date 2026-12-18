@@ -6,7 +6,9 @@
  *   direction of the pipeline value on its side output, the value passes through.
  *
  *   @code
- *     - { name: sign, fn: cb_sign_fn, out: DIRECTION_BUS }
+ *     - sign:
+ *         fn: cb_sign_fn
+ *         out: DIRECTION_BUS
  *   @endcode
  *****************************************************************************/
 #pragma once

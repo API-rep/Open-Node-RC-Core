@@ -27,69 +27,69 @@ protected: chainOnly
 
 steps:
 
-  - name: power_sw                    # POWER_SW = 1 while SHUTDOWN: the power is cut
-    fn: cb_runlevel_flag_fn
-    out: POWER_SW
-    requires: [HAS_POWER_SWITCH]
-    cfg:
-      level: RunLevel::SHUTDOWN
+  - power_sw:                    # POWER_SW = 1 while SHUTDOWN: the power is cut
+      fn: cb_runlevel_flag_fn
+      out: POWER_SW
+      requires: [HAS_POWER_SWITCH]
+      cfg:
+        level: RunLevel::SHUTDOWN
 
-  - name: shutdown_hold               # SHUTDOWN reached: the chain is claimed, nothing behind runs
-    fn: cb_runlevel_hold_fn
-    cfg:
-      hold: RunLevel::SHUTDOWN
+  - shutdown_hold:               # SHUTDOWN reached: the chain is claimed, nothing behind runs
+      fn: cb_runlevel_hold_fn
+      cfg:
+        hold: RunLevel::SHUTDOWN
 
-  - name: failsafe                    # a hard fault: SHUTDOWN, and the chain is claimed
-    fn: cb_runlevel_fn
-    in: FAILSAFE_HARD
-    requires: [HAS_FAILSAFE]
-    cfg:
-      high: RunLevel::SHUTDOWN
-      low: null
-      claim: true
+  - failsafe:                    # a hard fault: SHUTDOWN, and the chain is claimed
+      fn: cb_runlevel_fn
+      in: FAILSAFE_HARD
+      requires: [HAS_FAILSAFE]
+      cfg:
+        high: RunLevel::SHUTDOWN
+        low: null
+        claim: true
 
-  - name: start                       # KEY_ACTIVE rises: STARTING, from any level
-    fn: cb_runlevel_once_fn
-    in: KEY_ACTIVE
-    requires: [HAS_IGNIT_KEY]
-    cfg:
-      high: RunLevel::STARTING
-      low: null
-      claim: false
+  - start:                       # KEY_ACTIVE rises: STARTING, from any level
+      fn: cb_runlevel_once_fn
+      in: KEY_ACTIVE
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        high: RunLevel::STARTING
+        low: null
+        claim: false
 
-  - name: stop                        # KEY_ACTIVE falls: TURNING_OFF, from RUNNING only
-    fn: cb_runlevel_once_fn
-    in: KEY_ACTIVE
-    requires: [HAS_IGNIT_KEY]
-    cfg:
-      high: null
-      low: RunLevel::TURNING_OFF
-      claim: false
-      from: RunLevel::RUNNING
+  - stop:                        # KEY_ACTIVE falls: TURNING_OFF, from RUNNING only
+      fn: cb_runlevel_once_fn
+      in: KEY_ACTIVE
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        high: null
+        low: RunLevel::TURNING_OFF
+        claim: false
+        from: RunLevel::RUNNING
 
-  - name: safe_init                   # a start with an input held: back to IDLE
-    fn: cb_runlevel_fn
-    in: INPUTS_SAFE_INIT
-    requires: [HAS_REMOTE]
-    cfg:
-      high: null
-      low: RunLevel::IDLE
-      claim: false
-      from: RunLevel::STARTING
+  - safe_init:                   # a start with an input held: back to IDLE
+      fn: cb_runlevel_fn
+      in: INPUTS_SAFE_INIT
+      requires: [HAS_REMOTE]
+      cfg:
+        high: null
+        low: RunLevel::IDLE
+        claim: false
+        from: RunLevel::STARTING
 
-  - name: sleep_timeout               # IDLE for 15 min: SLEEPING
-    fn: cb_timeout_fn
-    requires: [HAS_IGNIT_KEY]
-    cfg:
-      timeoutMs: 900000
-      to: RunLevel::SLEEPING
-      from: RunLevel::IDLE
+  - sleep_timeout:               # IDLE for 15 min: SLEEPING
+      fn: cb_timeout_fn
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        timeoutMs: 900000
+        to: RunLevel::SLEEPING
+        from: RunLevel::IDLE
 
-  - name: failsafe_soft               # a soft fault: IDLE on every loop, last
-    fn: cb_runlevel_fn
-    in: FAILSAFE_SOFT
-    requires: [HAS_FAILSAFE]
-    cfg:
-      high: RunLevel::IDLE
-      low: null
-      claim: false
+  - failsafe_soft:               # a soft fault: IDLE on every loop, last
+      fn: cb_runlevel_fn
+      in: FAILSAFE_SOFT
+      requires: [HAS_FAILSAFE]
+      cfg:
+        high: RunLevel::IDLE
+        low: null
+        claim: false

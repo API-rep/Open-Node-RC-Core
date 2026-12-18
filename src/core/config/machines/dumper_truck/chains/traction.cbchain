@@ -15,9 +15,9 @@ requires: [HAS_INPUT_PROC, HAS_REMOTE]
 
 steps:
 
-  - name: sign                        # the way the stick asks: DIRECTION_BUS
-    fn: cb_sign_fn
-    out: DIRECTION_BUS
+  - sign:                        # the way the stick asks: DIRECTION_BUS
+      fn: cb_sign_fn
+      out: DIRECTION_BUS
 
 simulation:
   requires: [HAS_SIM_PROC]
