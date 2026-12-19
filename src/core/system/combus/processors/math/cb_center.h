@@ -9,7 +9,7 @@
  *   Positive result = FWD side, negative = REV side (two's complement).
  *   Does NOT set `claimed`.  cfg = &CbCenterCfg, state = nullptr.
  *
- *   Typical use: first proc in a THROTTLE_BUS → ESC_RPM_BUS pipeline:
+ *   Typical use: first proc in a TRACTION_BUS → ENGINE_RPM_BUS pipeline:
  *   @code
  *     { .fn = cb_center_fn, .cfg = &kCenter }   // signed deviation
  *     { .fn = cb_abs_fn,    .cfg = nullptr  }   // magnitude
@@ -19,11 +19,28 @@
 #pragma once
 
 #include <struct/combus_proc_struct.h>  // CbProc, CbProcFn
-#include <struct/combus/processors/math/cb_center_struct.h>    // CbCenterCfg
+#include <stdint.h>
+#include "core/system/combus/combus_res.h"   // CbusNeutral
 
 
 // =============================================================================
-// 1. PUBLIC API
+// 1. CONFIG STRUCT
+// =============================================================================
+
+/**
+ * @brief Configuration for `cb_center_fn` — neutral reference for signed deviation.
+ *
+ * @details `value = (uint16_t)(int16_t)(value − cfg->neutral)`.
+ *   Defaults to CbusNeutral = 32767 (standard ComBus bipolar center).
+ *   cfg = &CbCenterCfg, state = nullptr.
+ */
+struct CbCenterCfg {
+	uint16_t neutral = CbusNeutral;  ///< Center reference (default = CbusNeutral = 32767).
+};
+
+
+// =============================================================================
+// 2. PUBLIC API
 // =============================================================================
 
 /**
@@ -33,7 +50,9 @@
  * @param value   In: unsigned ComBus [0..CbusMaxVal].  Out: signed packed int16.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_center_fn  cfg=CbCenterCfg  stateless
  */
-void cb_center_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_center_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_center.h

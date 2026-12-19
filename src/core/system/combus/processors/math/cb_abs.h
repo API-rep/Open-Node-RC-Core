@@ -12,7 +12,7 @@
  *   - `proc->outCh` = digital channel; runner commits after fn
  *     (nullopt = no side effect).
  *
- *   Typical use: second proc in a THROTTLE_BUS → ESC_RPM_BUS pipeline:
+ *   Typical use: second proc in a TRACTION_BUS → ENGINE_RPM_BUS pipeline:
  *   @code
  *     { .fn = cb_center_fn, .cfg = &kCenter }
  *     { .fn = cb_abs_fn,    .cfg = nullptr,
@@ -37,7 +37,9 @@
  * @param value   In: signed-packed int16.  Out: magnitude [0..CbusNeutral].
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_abs_fn  stateless
  */
-void cb_abs_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_abs_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_abs.h

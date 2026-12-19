@@ -14,7 +14,7 @@ Pipeline (deferred SCons task):
      hook-registration time.
 
 The SCons task is invalidated when:
-  - any of the `*.cb` / `*.cbproc` source files change, AND/OR
+  - any of the `*.cb` / `*.cbchain` source files change, AND/OR
   - any of the configuration values listed in `varlist` (CPPDEFINES,
     CPPPATH, LIBDEPS, buildroot) change.
 
@@ -323,16 +323,19 @@ def _check_staging_complete(staging_dir: Path, expected: list[str]) -> None:
 # =============================================================================
 
 def _discover_cb_sources(buildroot: Path) -> list[str]:
-    """Return the list of `*.cb` / `*.cbproc` / `*.mtype` source files (strings).
+    """Return the list of `*.cb` / `*.cbchain` / `*.mtype` source files (strings).
 
     Used both:
     - as the `source` list of the SCons Command (for incremental build),
     - and as the input of the action (for invalidation awareness).
     """
     sources: list[str] = []
-    for ext in ("*.cb", "*.cbproc", "*.mtype"):
+    for ext in ("*.cb", "*.cbchain", "*.cbproc", "*.mtype"):   # *.cbproc: refused by the parser, but it must trigger the build
         for p in buildroot.rglob(ext):
             sources.append(str(p))
+    # The sheets of the processors are in their headers: a change there regenerates the chains.
+    for p in (buildroot / "core" / "system" / "combus" / "processors").rglob("*.h"):
+        sources.append(str(p))
     return sorted(sources)
 
 
@@ -525,6 +528,58 @@ def _generate_per_board(
 
 
 # =============================================================================
+# Processing chains (.cbchain)
+# =============================================================================
+
+def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | None,
+                 definitions, out_dir: Path, flags: set[str]) -> int:
+    """
+    Generate `combus_chain_<name>_<stage>.h` for every section of a `.cbchain` that runs on
+    the board, then `combus_chains.h`, the array of sections of each stage
+    (chain_layers.py), resolved with the flags of the board.
+
+    The sheets of the processors are read from their headers (the folder of the
+    processors, plus the enumerations of `include/defs/machines_defs.h`).  The type of
+    a channel (analog or digital) comes from the canonical definitions.  Returns the
+    number of sections written.
+
+    Raises ChainError, ProcSheetError or ParseError: the caller turns them into a FATAL.
+    """
+    from scripts.combus_builder.chain_layers import render_stages, resolve_layers
+    from scripts.combus_builder.chains import emit_sections, load_chains
+    from scripts.combus_builder.generator import _safe_write
+    from scripts.combus_builder.parser import discover_config_files
+    from scripts.combus_builder.proc_sheet import load_headers
+
+    chain_paths = [p for p in discover_config_files(Path(src_root), machine_type, flags) if p.suffix == ".cbchain"]
+    if not chain_paths:
+        _safe_write(Path(out_dir) / "combus_chains.h", render_stages({}))
+        return 0
+
+    headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
+    # The blocks of a module of the core live in the module (core/system/modules/<module>/).
+    modules = Path(src_root) / "core" / "system" / "modules"
+    headers += sorted(p for p in modules.rglob("*.h") if "@cbblock" in p.read_text(encoding="utf-8", errors="replace"))
+    # The blocks of a machine type or of a machine live in a `blocks/` folder of theirs.
+    for folder in (Path(src_root) / "core" / "config" / "machines", Path(src_root) / "machines"):
+        headers += sorted(p for p in folder.rglob("*.h") if "blocks" in p.relative_to(folder).parts)
+    if project_dir is not None:
+        defs = Path(project_dir) / "include" / "defs" / "machines_defs.h"
+        if defs.is_file():
+            headers.append(defs)
+    sheet = load_headers(headers)
+    kinds = {d.id: d.type for d in definitions}
+    chains = load_chains(chain_paths)
+    layers = resolve_layers(chains, Path(src_root), flags, sheet.blocks, definitions)
+
+    # One header per section that runs on the board; a section replaced by a closer one gives its place to it.
+    units = [(u.chain, u.stage, u.in_name) for stage_units in layers.values() for u in stage_units]
+    written = emit_sections(units, sheet, kinds, Path(src_root), out_dir)
+    _safe_write(Path(out_dir) / "combus_chains.h", render_stages(layers))
+    return len(written)
+
+
+# =============================================================================
 # The SCons action — runs LAZILY at build time, with the env fully built
 # =============================================================================
 
@@ -667,7 +722,7 @@ def _generate_combus_action(target, source, env):
 
     # --- 5. Discover + parse (with machine_type filter) -----------------
     try:
-        _, _, parsed = discover_and_parse(env=env, machine_type=machine_type)
+        _, _, parsed = discover_and_parse(env=env, machine_type=machine_type, machine_flags=ctx.all_names())
     except ParseError as e:
         sys.stderr.write(
             f"[combus_scons_action] FATAL: YAML parse failed: {e}\n"        )
@@ -958,6 +1013,22 @@ def _generate_combus_action(target, source, env):
                 f"-> {staging_dir}"
             )
 
+    # --- 7c. Processing chains (.cbchain) -----------------------------------
+    from scripts.combus_builder.chains import ChainError
+    from scripts.combus_builder.parser import resolve_buildroot
+    from scripts.combus_builder.proc_sheet import ProcSheetError
+    try:
+        from scripts.combus_builder.generator import _flag_names
+        n_chains = _emit_chains(resolve_buildroot(env), Path(project_dir) if project_dir else None,
+                                machine_type, canon.canonical_definitions, staging_dir, _flag_names(ctx))
+    except (ChainError, ProcSheetError, ParseError) as e:
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir)
+        sys.stderr.write(f"[combus_scons_action] FATAL: chains: {e}\n")
+        return 1
+    if n_chains:
+        print(f"[combus_scons_action] generated {n_chains} processing chain(s) -> {staging_dir}")
+
     # --- 8. Pre-publish completeness check ------------------------------
     expected = _expected_artifacts_for_node(boards, node.is_node, pio_env)
     try:
@@ -1102,7 +1173,7 @@ def _register_deferred_task(env) -> None:
         # the situation is genuinely broken.
         pass
 
-    # --- Build the source list (.cb / .cbproc) -----------------------------
+    # --- Build the source list (.cb / .cbchain) -----------------------------
     # Best-effort: if the project tree isn't yet visible (PIO rare cases),
     # fall back to an empty source list — the artefacts will simply be
     # regenerated whenever any SCons-managed dependency changes.

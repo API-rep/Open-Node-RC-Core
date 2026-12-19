@@ -17,7 +17,7 @@ channels:
     theme: failsafe                        # its functional group
     boardDirection: uplink_or              # this board produces it (see below)
     value: fault                           # its safe value
-    requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]   # it only exists with these build flags
+    requires: [HAS_FAILSAFE, HAS_FAILSAFE_VBAT]   # it only exists with these build flags
 ```
 
 A file can declare several channels, one after the other under `channels:`.
@@ -58,13 +58,13 @@ Anywhere under `src/`, next to what it describes: a core module, the profile of 
 
 ### The Catalogue of `BASE` Models
 
-A `BASE` channel is written **once**, in the catalogue `src/core/config/channels/`, as a **model**: name, type, safe value, `zeroAt`, theme and label, and nothing else (no `requires`, no `candidate`, no direction: they belong to the use). The channels a machine type uses are **picked**, not redefined:
+A `BASE` channel is written **once**, in the catalogue `src/core/config/combus/channels/`, as a **model**: name, type, safe value, `zeroAt`, theme and label, and nothing else (no `requires`, no `candidate`, no direction: they belong to the use). The channels a machine type uses are **picked**, not redefined:
 
 ```yaml
 # machines/dumper_truck/dumper_truck.mtype
 base:
   - BRAKE_BUS
-  - THROTTLE_BUS
+  - TRACTION_BUS
 ```
 
 A coupler picks its models in `<name>/<name>.coupler`, with the direction it carries, seen from the socket:
@@ -92,13 +92,13 @@ See [Channel Directions](../../src/core/system/combus/channel_directions.md) to 
 
 The value of the channel when nobody writes it, and the one it takes back when its source is lost:
 
-* analog: `CbusNeutral` (`CbusMinVal`, `CbusMaxVal` or an integer are accepted, with a warning);
+* analog: `CbusNeutral` (`CbusMinVal`, `CbusMaxVal`, an integer or a value of an enumeration such as `RunLevel::IDLE` are accepted, with a warning);
 * digital: `low`: every function and processor is written so that low (off) is its safe state;
 * an alarm of the `failsafe` theme: `fault` (true, so that a missing value means a fault).
 
 ### `requires`
 
-A list of build flags, **all required**: `requires: [HAS_FAILSAFE, HAS_VBAT_FAILSAFE]`. Without them, the channel is not generated, and the build log says so. Not allowed on a `BASE` channel: the channels of a machine type are fixed.
+A list of build flags, **all required**: `requires: [HAS_FAILSAFE, HAS_FAILSAFE_VBAT]`. Without them, the channel is not generated, and the build log says so. Not allowed on a `BASE` channel: the channels of a machine type are fixed.
 
 ### `zeroAt`
 
@@ -123,8 +123,8 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | `` `theme` must be one of ... `` | use a theme of the list, or ask for a new one in the builder |
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |
 | `channel BASE 'X' declares requires=...` | remove `requires`, or move the channel to `SYSTEM` or `BOARD` |
-| `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
-| `` model 'X' is not in the catalogue `` | write the model in `core/config/channels/`, or fix the name in the `base:` section |
+| `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/combus/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
+| `` model 'X' is not in the catalogue `` | write the model in `core/config/combus/channels/`, or fix the name in the `base:` section |
 | `` a choice redefines nothing of it `` | in `base:`, name the model only: its fields are the model's |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
 | `` `direction` is removed `` | write `boardDirection` (a `SYSTEM` channel) or `nodeDirection` (a channel of a coupler); a `BOARD` channel and the `BASE` of a machine type write none |
@@ -139,6 +139,6 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 
 * [ComBus](../combus.md): what the ComBus is.
 * [Channel Directions](../../src/core/system/combus/channel_directions.md): choosing a direction.
-* [The catalogue](../../src/core/config/channels/README.md): the `BASE` models, how they are picked, real `.cb` files to start from.
+* [The catalogue](../../src/core/config/combus/channels/README.md): the `BASE` models, how they are picked, real `.cb` files to start from.
 * [Machine families](../../src/core/config/machines/README.md): the files of a machine type, its `.mtype`.
 * [ComBus Builder in depth](../../scripts/combus_builder/README.md): how the files are found and read, the diffusion between boards, the fingerprints, the generated files.

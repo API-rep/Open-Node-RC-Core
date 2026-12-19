@@ -449,12 +449,12 @@ def remote_commands(channels, supported: dict, plugs: dict | None = None) -> lis
 
 def compute_remote_link(machine_type: str, commands, side: str) -> LinkSet:
     """The link machine (SOCKET) <-> remote (PLUG): the commands, sent by the remote."""
-    from .generator import _render_value
+    from .generator import _contract_value
 
     link = LinkSet(coupler=REMOTE_LINK_PREFIX + machine_type, role=side)
     for c in commands:
         link.channels.append(LinkChannel(id=c.id, type=c.type, candidate=c.candidate,
-                                         value=_render_value(c, c.type),
+                                         value=_contract_value(c, c.type),
                                          flow="from_peer" if side == SOCKET else "to_peer",
                                          token=_token(c), zero_at_neutral=c.zero_at_neutral))
     link.channels.sort(key=lambda c: (0 if c.type == "analog" else 1, c.candidate, c.id))
@@ -495,7 +495,7 @@ def compute_coupler_link(name: str, coupler_chs, local_chs, side: str) -> LinkSe
     local_chs: the BASE channels of the node, coupler channels injected
     (inject_coupler_channels); side: SOCKET or PLUG, the side of this node.
     """
-    from .generator import _render_value
+    from .generator import _contract_value
 
     if side not in (SOCKET, PLUG):
         raise LinkError(f"coupler {name!r}: unknown side {side!r}")
@@ -509,7 +509,7 @@ def compute_coupler_link(name: str, coupler_chs, local_chs, side: str) -> LinkSe
             raise LinkError(f"coupler {name!r}: channel {c.id!r} missing from the node (not injected)")
         if a.type != c.type:
             raise LinkError(f"channel {c.id!r}: {a.type} in the node, {c.type} in the coupler {name!r}")
-        va, vc = _render_value(a, a.type), _render_value(c, c.type)
+        va, vc = _contract_value(a, a.type), _contract_value(c, c.type)
         if va != vc:
             raise LinkError(f"channel {c.id!r}: default value {va} in the node, {vc} in the coupler {name!r}")
         if a.zero_at_neutral != c.zero_at_neutral:

@@ -21,10 +21,12 @@
 // =============================================================================
 
 /// @brief Pipeline source — copies `proc->inValue` into the pipeline `value`.
-void cb_in_fn(CbProc* proc, uint16_t& value, bool& claimed);
+/// @cbproc cb_in_fn  stateless
+void cb_in_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /// @brief Pipeline sink — copies the pipeline `value` to `proc->outValue`.
-void cb_out_fn(CbProc* proc, uint16_t& value, bool& claimed);
+/// @cbproc cb_out_fn  stateless
+void cb_out_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_io.h

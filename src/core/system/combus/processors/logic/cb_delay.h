@@ -53,8 +53,10 @@ struct CbDelayState {
  * @param proc     The processor: `cfg` is a CbDelayCfg, `state` a CbDelayState.
  * @param value    Pipeline value, read only.
  * @param claimed  Set to true to hold the rest of the chain.
+ *
+ * @cbproc cb_delay_fn  cfg=CbDelayCfg  state=CbDelayState
  */
 
-void cb_delay_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_delay_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_delay.h

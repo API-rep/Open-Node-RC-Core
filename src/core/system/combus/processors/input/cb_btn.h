@@ -23,14 +23,14 @@
  *     - toggle:  val := (val > 0) ? 0 : cfg.bound
  *
  *   Placement: Multiple button procs chain on the same output channel
- *     (e.g., SUBGEAR_BUS or KEY_ACTIVE) — each reads the current value,
+ *     (e.g., GEAR_SUB_CTRL or KEY_ACTIVE) — each reads the current value,
  *     modifies it, and passes it to the next proc.
  *
  *   Typical declaration (in combus_input_config.cpp):
  *   @code
  *     { .name  = "subgear_toggle",
  *       .inCh  = { DigitalComBusID::SUBGEAR_SET_BTN },
- *       .outCh = AnalogComBusID::SUBGEAR_BUS,
+ *       .outCh = AnalogComBusID::GEAR_SUB_CTRL,
  *       .fn    = cb_btn_toggle_fn,
  *       .cfg   = &kSubGearToggleCfg,
  *       .state = &gSubGearToggleState },
@@ -54,8 +54,8 @@
  *   - ON_RELEASE : fires on button release. Gated by holdMs if holdMs > 0.
  */
 enum class CbBtnTrigger : uint8_t {
-    ON_PRESS   = 0,  ///< Default — fires on rising edge (holdMs==0) or while held >= holdMs.
-    ON_RELEASE = 1,  ///< Fires on falling edge, only if held >= holdMs (or any release if holdMs==0).
+	ON_PRESS   = 0,  ///< Default — fires on rising edge (holdMs==0) or while held >= holdMs.
+	ON_RELEASE = 1,  ///< Fires on falling edge, only if held >= holdMs (or any release if holdMs==0).
 };
 
 /**
@@ -67,9 +67,9 @@ enum class CbBtnTrigger : uint8_t {
  *   - `trigger` : ON_PRESS or ON_RELEASE (zero-init = ON_PRESS).
  */
 struct CbBtnCfg {
-    uint16_t      bound;    ///< Target or boundary value — semantics depend on processor type.
-    uint16_t      holdMs;   ///< Hold duration threshold (ms). 0 = no hold required.
-    CbBtnTrigger  trigger;  ///< Trigger mode (zero-init = ON_PRESS).
+	uint16_t      bound;    ///< Target or boundary value — semantics depend on processor type.
+	uint16_t      holdMs;   ///< Hold duration threshold (ms). 0 = no hold required.
+	CbBtnTrigger  trigger;  ///< Trigger mode (zero-init = ON_PRESS).
 };
 
 /**
@@ -79,9 +79,9 @@ struct CbBtnCfg {
  *   Zero-initialise (`{}`) — all fields start at 0/false, which is the correct initial state.
  */
 struct CbBtnState {
-    bool      prevPressed;  ///< Previous frame button state — edge detection.
-    uint32_t  pressMs;      ///< Rising-edge timestamp — hold duration measurement.
-    bool      fired;        ///< Repeat guard — set on fire, cleared on release (ON_PRESS trigger only).
+	bool      prevPressed;  ///< Previous frame button state — edge detection.
+	uint32_t  pressMs;      ///< Rising-edge timestamp — hold duration measurement.
+	bool      fired;        ///< Repeat guard — set on fire, cleared on release (ON_PRESS trigger only).
 };
 
 
@@ -99,8 +99,10 @@ struct CbBtnState {
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_push_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_push_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — INCREMENT (value := min(value + 1, cfg.bound)).
@@ -112,8 +114,10 @@ void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_inc_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_inc_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — DECREMENT (value := max(value - 1, cfg.bound)).
@@ -125,8 +129,10 @@ void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_dec_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_dec_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 /**
  * @brief Button processor — TOGGLE (value := (value > 0) ? 0 : cfg.bound).
@@ -138,8 +144,10 @@ void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed);
  *                   `cfg` cast to `const CbBtnCfg*`, `state` cast to `CbBtnState*`.
  * @param value      [in/out] Current channel value.
  * @param claimed    [in/out] Set to true if button fired.
+ *
+ * @cbproc cb_btn_toggle_fn  cfg=CbBtnCfg  state=CbBtnState
  */
-void cb_btn_toggle_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_btn_toggle_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 
 // EOF cb_btn.h

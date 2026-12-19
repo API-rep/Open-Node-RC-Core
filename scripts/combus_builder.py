@@ -103,7 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     from scripts.combus_builder.machine_type import detect_machine_type
     try:
         _, _, parsed = discover_and_parse(project_root=project_root,
-                                          machine_type=detect_machine_type(ctx))
+                                          machine_type=detect_machine_type(ctx),
+                                          machine_flags=ctx.all_names())
     except ParseError as e:
         print(f"combus_builder: FATAL: {e}", file=sys.stderr)
         return 1

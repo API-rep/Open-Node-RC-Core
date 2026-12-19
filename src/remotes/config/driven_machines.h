@@ -32,9 +32,18 @@ inline constexpr ComDev kComDevMachine = {
 	&kComProtoMachine, LinkActivation::ALWAYS, nullptr, &combus::peer::kRemoteLink
 };
 
-	/// The port of the remote board to the machine: UART2, GPIO 17 TX / 16 RX.
+	/// The pins of the port to the machine: GPIO 17 TX / 16 RX.  The test env of the link moves them to the
+	/// TX<->RX jumper of the bench (18 / 19).
+#ifndef REMOTE_MACHINE_TX_PIN
+#define REMOTE_MACHINE_TX_PIN 17
+#endif
+#ifndef REMOTE_MACHINE_RX_PIN
+#define REMOTE_MACHINE_RX_PIN 16
+#endif
+
+	/// The port of the remote board to the machine: UART2, GPIO 17 TX / 16 RX (see above).
 	/// TODO(chantier 4): from a board configuration of the remote.
-inline const ComPortCfg kPortMachine = ComPortCfg::makeUart("machine", { 2, 17, 16, 115200u });
+inline const ComPortCfg kPortMachine = ComPortCfg::makeUart("machine", { 2, REMOTE_MACHINE_TX_PIN, REMOTE_MACHINE_RX_PIN, 115200u });
 
 
 /**

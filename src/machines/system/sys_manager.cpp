@@ -8,8 +8,8 @@
 #include <core/system/com/com_manager.h>                // com_rx_update()
 #include <machines/system/input/input_sources.h>        // input_sources_update()
 #include <core/system/vbat/vbat.h>                      // vbat_update()
-#include <core/system/failsafe/failsafe.h>              // failsafe_update()
-#include <core/system/failsafe/failsafe_soft_chain.h>   // failsafe_soft_update()
+#include <core/system/modules/failsafe/failsafe.h>              // failsafe_update()
+#include <core/system/modules/failsafe/failsafe_soft_chain.h>   // failsafe_soft_update()
 
 
 

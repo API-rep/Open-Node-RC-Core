@@ -535,8 +535,8 @@ def test_merge_two_channels_with_same_value_succeeds(tmp_path: Path):
 # =============================================================================
 
 def test_failsafe_cb_declares_value_high(tmp_path: Path):
-    """Read src/core/system/failsafe/failsafe_hard.cb and assert FAILSAFE_HARD has value=fault."""
-    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
+    """Read src/core/system/modules/failsafe/failsafe_hard.cb and assert FAILSAFE_HARD has value=fault."""
+    p = REPO_ROOT / "src" / "core" / "system" / "modules" / "failsafe" / "failsafe_hard.cb"
     assert p.exists(), f"failsafe.cb not found at {p}"
     # We re-implement the YAML read inline so the test is independent of
     # any top-level yaml loader version.
@@ -574,7 +574,7 @@ def test_vbat_failsafe_cb_declares_value_high(tmp_path: Path):
 def test_failsafe_channels_canonicalise_to_true():
     """End-to-end: failsafe_hard.cb → parse → canonise → FAILSAFE_HARD.value='fault'."""
     from scripts.combus_builder.canon import canonize
-    p = REPO_ROOT / "src" / "core" / "system" / "failsafe" / "failsafe_hard.cb"
+    p = REPO_ROOT / "src" / "core" / "system" / "modules" / "failsafe" / "failsafe_hard.cb"
     assert p.exists()
     import yaml
     with p.open("r", encoding="utf-8") as f:

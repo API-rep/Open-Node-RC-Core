@@ -7,13 +7,14 @@ Rules validated by the owner:
   - the command source writes the intent (the button), the machine computes
     the state: the inputs (*_STICK, *_BTN) are BOARD under HAS_REMOTE, on the
     board that acquires the commands only (model B, 2026-11-24);
-    KEY_ACTIVE, DIRECT_DRIVE, CRUISE_ACTIVE are SYSTEM uplink;
-  - the values computed by the processor chains are SYSTEM uplink:
-    ESC_SPEED_BUS, DRIVE_STATE_BUS, ESC_RPM_BUS;
+    KEY_ACTIVE is SYSTEM uplink;
+  - the values computed by the processor chains are BASE buses (TRACTION_BUS, DIRECTION_BUS...);
   - GEAR_SHIFTING is removed (no reader);
   - a .cb lives next to what is responsible for it: the SYSTEM channels
     computed by the chains of a machine type live under
-    core/config/machines/<type>/processors/, not in the generic core.
+    core/config/machines/<type>/processors/, not in the generic core;
+    the exception is KEY_ACTIVE, the request of the key, which belongs to the key module
+    (core/system/modules/key/key_active.cb, requires HAS_IGNIT_KEY), generic to every machine.
 """
 
 from __future__ import annotations
@@ -66,22 +67,25 @@ def test_the_inputs_are_all_the_stick_and_btn_channels(channels):
     assert left == []
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DIRECT_DRIVE", "CRUISE_ACTIVE",
-                                 "ESC_SPEED_BUS", "DRIVE_STATE_BUS", "ESC_RPM_BUS"])
+@pytest.mark.parametrize("cid", ["KEY_ACTIVE"])
 def test_computed_states_are_system_uplink(channels, cid):
     assert (channels[cid].scope, _dir(channels[cid])) == ("SYSTEM", "uplink")
+
+
+@pytest.mark.parametrize("cid", ["TRACTION_BUS", "DIRECTION_BUS", "ENGINE_RPM_BUS", "GEAR_CTRL", "GEAR_SUB_CTRL", "CRUISE_CTRL",
+                                 "HORN_BUS", "LIGHTS_BUS", "HAZARDS_BUS", "INDICATOR_LEFT_BUS", "INDICATOR_RIGHT_BUS"])
+def test_the_controls_and_movements_are_in_the_base_of_the_type(channels, cid):
+    assert channels[cid].scope == "BASE"
 
 
 def test_gear_shifting_is_removed(channels):
     assert "GEAR_SHIFTING" not in channels
 
 
-@pytest.mark.parametrize("cid", ["KEY_ACTIVE", "DIRECT_DRIVE", "CRUISE_ACTIVE",
-                                 "ESC_SPEED_BUS", "DRIVE_STATE_BUS", "ESC_RPM_BUS"])
-def test_computed_states_live_in_the_type_profile(channels, cid):
-    parts = channels[cid].source_path.parts
-    assert ("core", "config", "machines", "dumper_truck", "processors") == \
-        tuple(parts[parts.index("core"):parts.index("core") + 5]), channels[cid].source_path
+def test_the_key_request_lives_with_the_key_module(channels):
+    parts = channels["KEY_ACTIVE"].source_path.parts
+    assert ("core", "system", "modules", "key") == tuple(parts[parts.index("core"):parts.index("core") + 4]), \
+        channels["KEY_ACTIVE"].source_path
 
 
 def test_generic_core_holds_no_dumper_channel():
@@ -91,11 +95,6 @@ def test_generic_core_holds_no_dumper_channel():
 
 @pytest.mark.parametrize("cid,requires,theme", [
     ("KEY_ACTIVE", {"HAS_INPUT_PROC", "HAS_IGNIT_KEY"}, "input"),
-    ("DIRECT_DRIVE", {"HAS_INPUT_PROC"}, "input"),
-    ("CRUISE_ACTIVE", {"HAS_INPUT_PROC"}, "input"),
-    ("ESC_SPEED_BUS", {"HAS_SIM_PROC"}, "sim"),
-    ("DRIVE_STATE_BUS", {"HAS_SIM_PROC"}, "sim"),
-    ("ESC_RPM_BUS", {"HAS_SIM_PROC"}, "sim"),
 ])
 def test_computed_states_are_produced_by_their_processing_board(channels, cid, requires, theme):
     """Only the board that runs the chain declares the channel uplink: the others get it by diffusion."""

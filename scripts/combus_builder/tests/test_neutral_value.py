@@ -6,7 +6,7 @@ Rules validated by the owner (2026-10-27):
   - an analog channel declaring something else is reported by the builder,
     one warning per channel, WITHOUT breaking the build: the chains of
     several real channels are not safe at neutral yet (brake, gear, sub-gear,
-    engine rpm, runlevel: `doc/WIP - ComBus processors.md` §2.5-2.6);
+    engine rpm, runlevel: `doc/archives/2026-12 - ComBus processors.md`);
   - the build log is the living list of what remains; when it is empty, the
     warning becomes an error (`NEUTRAL_VALUE_IS_ERROR`);
   - the test channels (test_tractor, test_trailer) are already at neutral.
@@ -32,7 +32,7 @@ TYPES = sorted(p.name for p in (SRC / "core" / "config" / "machines").iterdir()
                if p.is_dir() and p.name != "common")
 
   # The living list: real analog channels whose chain is not safe at neutral yet.
-NOT_YET_NEUTRAL = {"BRAKE_BUS", "GEAR_BUS", "SUBGEAR_BUS", "ESC_RPM_BUS", "RUNLEVEL"}
+NOT_YET_NEUTRAL = {"BRAKE_BUS", "GEAR_BUS", "GEAR_CTRL", "GEAR_SUB_CTRL", "ENGINE_RPM_BUS", "RUNLEVEL"}
 
 
 @pytest.fixture(autouse=True)

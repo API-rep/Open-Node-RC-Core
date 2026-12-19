@@ -6,7 +6,7 @@
 # Names are prefixed TEST_ so that they never clash with a real profile.
 #
 # The BASE of the type is not written here: it is picked in test_tractor.mtype, from the
-# catalogue (core/config/channels/test_models.cb), and the coupler says what goes to the
+# catalogue (core/config/combus/channels/test_models.cb), and the coupler says what goes to the
 # trailer.  This file holds what a type writes itself:
 # - TEST_COUPLER_BTN: the coupling button of the TEST coupler, an input of the
 #   machine type (BOARD, requires HAS_REMOTE: on the board that acquires the

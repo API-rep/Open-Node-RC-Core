@@ -8,7 +8,7 @@
  *******************************************************************************
  */
 
-#if defined (MACHINE_VOLVO_A60_H_BRUDER)
+#if defined (MACHINE_VOLVO_A60H_BRUDER)
   
   #include "volvo_A60H_bruder.h"
   
@@ -32,13 +32,13 @@
       .ID             = HORN_SIG,
       .infoName       = "horn",
       .usage          = DevUsage::SIG_HORN,
-      .digitalChannel = DigitalComBusID::HORN_BTN
+      .digitalChannel = DigitalComBusID::HORN_BUS
     },
     {
       .ID             = LIGHTS_SIG,
       .infoName       = "lights",
       .usage          = DevUsage::SIG_LIGHT,
-      .digitalChannel = DigitalComBusID::LIGHTS
+      .digitalChannel = DigitalComBusID::LIGHTS_BUS
     },
     {
       .ID             = KEY_SIG,
@@ -50,22 +50,22 @@
       .ID             = INDIC_L_SIG,
       .infoName       = "indicator left", ///< encoded into FUNCTION_L mux by sound_core
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::INDICATOR_LEFT
+      .digitalChannel = DigitalComBusID::INDICATOR_LEFT_BUS
     },
     {
       .ID             = INDIC_R_SIG,
       .infoName       = "indicator right",
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::INDICATOR_RIGHT
+      .digitalChannel = DigitalComBusID::INDICATOR_RIGHT_BUS
     },
     {
       .ID             = HAZARDS_SIG,
       .infoName       = "hazards",
       .usage          = DevUsage::UNDEFINED,
-      .digitalChannel = DigitalComBusID::HAZARDS
+      .digitalChannel = DigitalComBusID::HAZARDS_BUS
     },
   };
   
-#endif  // MACHINE_VOLVO_A60_H_BRUDER
+#endif  // MACHINE_VOLVO_A60H_BRUDER
 
 // EOF volvo_A60H_bruder.cpp

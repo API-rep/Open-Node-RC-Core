@@ -79,10 +79,10 @@ def test_row2_the_base_of_the_type_is_not_mirrored(direction):
 
 def test_row1_the_system_and_board_channels_of_the_type_stay_in_the_machine(dumper):
     ids = {c.id for c in remote_channels(dumper, "dumper_truck")}
-    assert not ids & {"BRAKE_BUS", "THROTTLE_BUS", "LIGHTS"}                # BASE of the type: no mirror
+    assert not ids & {"BRAKE_BUS", "TRACTION_BUS", "LIGHTS_BUS"}                # BASE of the type: no mirror
     assert {"THROTTLE_STICK", "KEY_BTN"} <= ids                             # the inputs of the type
-    assert not ids & {"KEY_ACTIVE", "ESC_RPM_BUS"}                          # SYSTEM of the type
-    assert "RUNLEVEL" in ids                                                # the core stays
+    assert not ids & {"ENGINE_RPM_BUS"}                                        # SYSTEM of the type
+    assert {"RUNLEVEL", "KEY_ACTIVE"} <= ids                                # the core stays (the run-level module: it is not an input)
 
 
 @pytest.mark.parametrize("type_", ["analog", "digital"])
@@ -129,7 +129,7 @@ def test_row5b_the_board_with_has_remote_lists_its_inputs(tmp_path, dumper):
     Other BOARD channels on the board (the PS4 source, NODE_LINK_FAIL) are not inputs.
     """
     generate(dumper, _ctx("IS_MACHINE", TYPE, "HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE",
-                          "HAS_NODE_LINK_FAILSAFE"), tmp_path)
+                          "HAS_FAILSAFE_NODE_LINK"), tmp_path)
     ids = (tmp_path / "combus_ids.h").read_text(encoding="utf-8")
     assert "PS4_LX" in ids and "NODE_LINK_FAIL" in ids                     # BOARD, on the board, not inputs
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")

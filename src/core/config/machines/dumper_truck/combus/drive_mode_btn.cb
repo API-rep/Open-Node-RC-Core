@@ -2,7 +2,7 @@
 #
 # Inputs the command source writes (PS4 controller, or the remote link) on the
 # board that acquires the commands: the intent (the button), the machine
-# computes the state (DIRECT_DRIVE, CRUISE_ACTIVE: processors/input.cb).
+# computes the controls (SIM_ENABLE_CTRL, CRUISE_CTRL: chains/).
 # - DIRECT_DRIVE_BTN: direct-drive toggle (OPTIONS on the PS4 layout).
 # - CRUISE_TOGGLE_BTN: cruise toggle (SQUARE on the PS4 layout).
 

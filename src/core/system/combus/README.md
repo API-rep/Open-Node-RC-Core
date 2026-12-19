@@ -91,9 +91,9 @@ A layer adds channels; it never replaces a lower one.
 ### BASE (Machine Type)
 
 - **Purpose**: the profile of a machine type (truck, excavator, tractor...): the channels common to all its machines, and to all their boards.
-- **Example**: the commands the machine applies, computed from its inputs: `STEERING_BUS`, `THROTTLE_BUS`, `BRAKE_BUS`.
+- **Example**: the commands the machine applies, computed from its inputs: `STEERING_BUS`, `TRACTION_BUS`, `BRAKE_BUS`.
 - **Characteristics**:
-  - each channel written once, as a model of the [catalogue](../../config/channels/README.md), and picked by the machine type in its `.mtype`; identical for all its machines;
+  - each channel written once, as a model of the [catalogue](../../config/combus/channels/README.md), and picked by the machine type in its `.mtype`; identical for all its machines;
   - broadcast from the main board to the other boards of the node;
   - never conditional: a `BASE` channel cannot depend on a build flag.
 
@@ -189,5 +189,6 @@ Machine Behavior
 - [ComBus overview](../../../../doc/combus.md): the introduction, the reading path and the index of the ComBus documents
 - [Linking nodes](../../../../doc/linking_nodes.md): how nodes are linked, and what keeps those links safe
 - [ComBus transmission](protocol/README.md): how the ComBus travels between boards and nodes
+- [Processors: the rules](processors/README.md): what a processor reads, writes and keeps; adding one
 - [Accessors](combus_access.h): reading and writing channels, logical and raw values
 - [.cb syntax](../../../../doc/configuration/cb_syntax.md): declaring channels

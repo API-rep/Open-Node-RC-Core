@@ -11,6 +11,7 @@
 #include <machines/config/config.h>  // Combus definitions
 #include <core/system/debug/dashboard/dashboard.h>
 #include <machines/system/input/input_sources.h>  // input_sources_driver()
+#include <core/system/vbat/vbat_sense.h>         // vbat_is_low()
 
 #include <Arduino.h>
 #include <stdio.h>
@@ -111,7 +112,7 @@ static void render_input_view() {
 	dLine("  RunLevel: %-14s  keyOn: %-5s  battLow: %-5s  analogBusMax: %-7u  %u analog + %u digital ch  denied: %u",
 	      dashRunLevelStr((RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value),
 	      s_bus->digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value ? "YES" : "NO",
-	      s_bus->digitalBus[static_cast<uint8_t>(DigitalComBusID::VBAT_FAIL)].value ? "FAIL" : "OK",
+	      vbat_is_low(0) ? "LOW" : "OK",   // the battery itself: VBAT_FAIL is re-armed after each read
 	      (unsigned)s_bus->analogBusMaxVal, s_analogCh, s_digitalCh, (unsigned)combus_denied_writes());
 
 	dBot();

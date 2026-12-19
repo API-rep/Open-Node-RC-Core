@@ -26,11 +26,28 @@
 #pragma once
 
 #include <struct/combus_proc_struct.h>  // CbProc, CbProcFn
-#include <struct/combus/processors/motion/cb_dir_struct.h>       // CbDirCfg
+#include <stdint.h>
+#include "core/system/combus/combus_res.h"   // CbusNeutral
 
 
 // =============================================================================
-// 1. PUBLIC API
+// 1. CONFIG STRUCT
+// =============================================================================
+
+/**
+ * @brief Configuration for `cb_dir_fn` — direction detection thresholds.
+ *
+ * @details Reads a post-ramp bipolaire value, determines direction vs. cfg->neutral,
+ *   encodes via DriveStateBus::encode() and writes to proc->outValue.
+ *   cfg = &CbDirCfg, state = nullptr.
+ */
+struct CbDirCfg {
+	int32_t neutral = 0;  ///< Pipeline value of a vehicle standing still (0 for a centred channel).
+};
+
+
+// =============================================================================
+// 2. PUBLIC API
 // =============================================================================
 
 /**
@@ -41,7 +58,9 @@
  * @param value   Read-only — post-ramp bipolaire position; NOT modified.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_dir_fn  cfg=CbDirCfg  stateless
  */
-void cb_dir_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_dir_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_dir.h

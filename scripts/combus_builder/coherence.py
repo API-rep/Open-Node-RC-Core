@@ -16,7 +16,7 @@ Scope:
     hard-coded.
 
 Out of scope:
-  - discovery .cb / .cbproc (parser.py)
+  - discovery .cb / .cbchain (parser.py)
   - canonisation / merge (canon/)
   - generation C++ (generator.py)
   - MD5 (md5.py)

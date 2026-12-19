@@ -17,7 +17,7 @@ machines/
 ├── dumper_truck/              ← One machine family
 │   ├── dumper_truck.mtype     ← The couplers the family supports, and the BASE models it picks
 │   ├── combus/*.cb            ← Its other ComBus channels (inputs: BOARD)
-│   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM)
+│   ├── processors/*.cb        ← Channels its processing chains produce (SYSTEM); none for now (KEY_ACTIVE belongs to the run-level module)
 │   ├── inputs/
 │   │   ├── input.cb           ← Inputs of the type (*_STICK, *_BTN: BOARD, HAS_REMOTE)
 │   │   └── ps4_map.*          ← Mapper of the PS4 source: its channels → the inputs
@@ -39,7 +39,7 @@ A machine family is **not** a single vehicle instance. It is a reusable configur
 Selection happens in two stages:
 
 ```text
--D MACHINE_VOLVO_A60_H_BRUDER            (platformio.ini)
+-D MACHINE_VOLVO_A60H_BRUDER            (platformio.ini)
 -D MACHINE_TYPE_DUMPER_TRUCK             (platformio.ini, same block)
   └─► machines.h                          (src/machines/config/machines/)
         └─► volvo_A60H_bruder.h           vehicle instance configuration
@@ -65,7 +65,7 @@ The ComBus channels of a family are declared in `.cb` files, not in C++. The **C
 
 For core code that only needs the ID enums, include `core/config/machines/combus_types.h` (it includes `<combus_ids.h>`).
 
-The `BASE` of a family is the standard profile of the machine type, common to all its machines. It is **picked, not written**: each channel is a model of the [catalogue](../channels/README.md) (`core/config/channels/`), and the family lists the ones it uses in the `base:` section of its `.mtype`. Its own `.cb` files hold the rest: its inputs are `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only; the channels its processing chains produce (`processors/`), `SYSTEM`, shared by the boards of the node. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
+The `BASE` of a family is the standard profile of the machine type, common to all its machines. It is **picked, not written**: each channel is a model of the [catalogue](../combus/channels/README.md) (`core/config/combus/channels/`), and the family lists the ones it uses in the `base:` section of its `.mtype`. Its own `.cb` files hold the rest: its inputs are `BOARD` channels under `requires: [HAS_REMOTE]`, on the board that acquires the commands only; the channels its processing chains produce (`processors/`), `SYSTEM`, shared by the boards of the node. See `doc/configuration/cb_syntax.md` for the syntax and `scripts/combus_builder/README.md` for the generator.
 
 ---
 
@@ -79,7 +79,7 @@ src/core/config/machines/<family_name>/
 
 ### Step 2 — Declare the ComBus Contract
 
-Pick the `BASE` channels of the family in the `base:` section of `<family_name>/<family_name>.mtype`, from the [catalogue](../channels/README.md) (a channel the catalogue lacks is a new model, written once there, see `doc/configuration/cb_syntax.md`). Its other channels (inputs, computed states) are `.cb` files of the family, which the builder discovers on its own.
+Pick the `BASE` channels of the family in the `base:` section of `<family_name>/<family_name>.mtype`, from the [catalogue](../combus/channels/README.md) (a channel the catalogue lacks is a new model, written once there, see `doc/configuration/cb_syntax.md`). Its other channels (inputs, computed states) are `.cb` files of the family, which the builder discovers on its own.
 
 ### Step 3 — Create the Family Umbrella
 
@@ -134,7 +134,7 @@ Optional sound-related definitions (engine sound profile of the family). They ar
 [volvo_A60H_id]
 build_flags =
     -D IS_MACHINE
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
     -D MACHINE_TYPE_DUMPER_TRUCK
 ```
 

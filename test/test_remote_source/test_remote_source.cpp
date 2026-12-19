@@ -402,6 +402,27 @@ void test_row8_a_source_back_with_a_command_held_waits( void )
 }
 
 
+void test_the_inputs_that_hold_a_start_are_counted( void )
+{
+	restOnThrottleAndHorn();
+	s_a.alive = true;                     // throttle 50000, horn held
+	cycle();                              // waiting: the bus is back to the safe values
+
+	TEST_ASSERT_EQUAL_UINT8(0u, remote_sources_log_held(s_sources, comBus));
+
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = false;
+	cyclesFor(kRemoteRestHoldMs + 10u);
+	s_a.throttle = 50000u;                // driving: the throttle pushed, then the horn too
+	cycle();
+	TEST_ASSERT_EQUAL_UINT8(1u, remote_sources_log_held(s_sources, comBus));
+
+	s_a.horn = true;
+	cycle();
+	TEST_ASSERT_EQUAL_UINT8(2u, remote_sources_log_held(s_sources, comBus));
+}
+
+
 void test_row9_at_rest_at_the_same_time( void )
 {
 	restOnThrottleAndHorn();
@@ -636,7 +657,7 @@ static void fakeRefresh( ComBus& bus, bool alive, void* ctx )
 	/// The reframer: adds kOffset to the value, counts its passes in its state.
 static constexpr uint16_t kOffset = 1000u;
 
-static void offsetFn( CbProc* proc, uint16_t& value, bool& /*claimed*/ )
+static void offsetFn( CbProc* proc, int32_t& value, bool& /*claimed*/ )
 {
 	++*static_cast<uint16_t*>(proc->state);
 	value = static_cast<uint16_t>(value + kOffset);
@@ -921,16 +942,56 @@ void test_m9_the_scaling_of_the_ps4_axes( void )
 	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-128, kPs4Stick, maxV));   // clamped
 
 		// The noise of a stick at rest stays neutral, just beyond it moves (review 05, BUG05)
-	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(5,  kPs4Stick, maxV));
-	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(-5, kPs4Stick, maxV));
-	TEST_ASSERT_TRUE(ps4_scale_axis(6,  kPs4Stick, maxV) > CbusNeutral);
-	TEST_ASSERT_TRUE(ps4_scale_axis(-6, kPs4Stick, maxV) < CbusNeutral);
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(10,  kPs4Stick, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(-10, kPs4Stick, maxV));
+	TEST_ASSERT_TRUE(ps4_scale_axis(11,  kPs4Stick, maxV) > CbusNeutral);
+	TEST_ASSERT_TRUE(ps4_scale_axis(-11, kPs4Stick, maxV) < CbusNeutral);
 
 		// A trigger: neutral at rest and in the deadband, max fully pressed
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,   kPs4Trigger, maxV));
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(5,   kPs4Trigger, maxV));
 	TEST_ASSERT_TRUE(ps4_scale_axis(6, kPs4Trigger, maxV) > CbusNeutral);
 	TEST_ASSERT_EQUAL_UINT16(65535u,      ps4_scale_axis(255, kPs4Trigger, maxV));
+}
+
+
+void test_m9b_the_bus_does_not_depend_on_the_resolution_of_an_axis( void )
+{
+	const uint32_t maxV = comBus.analogBusMaxVal;
+
+		// The same axes with 4, 8 and 12 bits: only the range of the controller changes
+	const Ps4AxisScale trigger4  = {    0,   15, 0u, true  };
+	const Ps4AxisScale trigger8  = {    0,  255, 0u, true  };
+	const Ps4AxisScale trigger12 = {    0, 4095, 0u, true  };
+	const Ps4AxisScale stick4    = {   -7,    7, 0u, false };
+	const Ps4AxisScale stick8    = { -127,  127, 0u, false };
+	const Ps4AxisScale stick12   = {-2047, 2047, 0u, false };
+
+		// A trigger: neutral at rest, max fully pressed, whatever its resolution
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,    trigger12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(15,   trigger4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(255,  trigger8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(4095, trigger12, maxV));
+
+		// A stick: 0, neutral, max at its ends and its centre, whatever its resolution
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-7,    stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-127,  stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(0u,          ps4_scale_axis(-2047, stick12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, ps4_scale_axis(0,     stick12, maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(7,     stick4,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(127,   stick8,  maxV));
+	TEST_ASSERT_EQUAL_UINT16(CbusMaxVal,  ps4_scale_axis(2047,  stick12, maxV));
+
+		// The positive side of a stick and the whole travel of a trigger are the same
+		// distance from the neutral: a stick and a trigger can stand in for each other
+	TEST_ASSERT_EQUAL_UINT32(ps4_scale_axis(127, stick8, maxV) - CbusNeutral,
+	                         ps4_scale_axis(255, trigger8, maxV) - CbusNeutral);
+	TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(CbusMaxVal) - CbusNeutral,
+	                         ps4_scale_axis(15, trigger4, maxV) - CbusNeutral);
 }
 
 
@@ -1216,6 +1277,7 @@ void setup()
 	RUN_TEST(test_row6b_too_many_sources_is_a_loss);
 	RUN_TEST(test_row7_a_lost_link_to_another_node_counts);
 	RUN_TEST(test_row8_a_source_back_with_a_command_held_waits);
+	RUN_TEST(test_the_inputs_that_hold_a_start_are_counted);
 	RUN_TEST(test_row9_at_rest_at_the_same_time);
 	RUN_TEST(test_row10_a_break_in_the_rest_starts_the_hold_again);
 	RUN_TEST(test_row11_an_exempt_input_may_be_held);
@@ -1233,6 +1295,7 @@ void setup()
 	RUN_TEST(test_m7_one_read_per_period);
 	RUN_TEST(test_m8_the_table_of_the_type_for_the_ps4_passes_the_checks);
 	RUN_TEST(test_m9_the_scaling_of_the_ps4_axes);
+	RUN_TEST(test_m9b_the_bus_does_not_depend_on_the_resolution_of_an_axis);
 	RUN_TEST(test_m10_the_cost_of_a_read_with_a_reframer);
 	RUN_TEST(test_m11_a_silent_source_is_not_alive);
 	RUN_TEST(test_m12_a_module_without_an_age_is_refused);

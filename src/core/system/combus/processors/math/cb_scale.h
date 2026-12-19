@@ -7,7 +7,7 @@
  *   No clamping.  cfg = &CbScaleCfg, state = nullptr.
  *   Does NOT set `claimed`.
  *
- *   Typical use: last proc in a THROTTLE_BUS → ESC_RPM_BUS pipeline:
+ *   Typical use: last proc in a TRACTION_BUS → ENGINE_RPM_BUS pipeline:
  *   @code
  *     { .fn = cb_center_fn, .cfg = &kCenter }
  *     { .fn = cb_abs_fn,    .cfg = nullptr  }
@@ -17,11 +17,30 @@
 #pragma once
 
 #include <struct/combus_proc_struct.h>  // CbProc, CbProcFn
-#include <struct/combus/processors/math/cb_scale_struct.h>    // CbScaleCfg
+#include <stdint.h>
 
 
 // =============================================================================
-// 1. PUBLIC API
+// 1. CONFIG STRUCT
+// =============================================================================
+
+/**
+ * @brief Configuration for `cb_scale_fn` — linear domain rescale.
+ *
+ * @details `value = outMin + value × (outMax − outMin) / inMax`.
+ *   When `outMin == 0` the formula reduces to the original `value × outMax / inMax`.
+ *   cfg = &CbScaleCfg, state = nullptr.
+ */
+struct CbScaleCfg {
+	uint16_t inMax;          ///< Input range ceiling (e.g. CbusNeutral after cb_abs_fn).
+	uint16_t outMax;         ///< Output range ceiling (e.g. gear[n-1].upShift — init from profile).
+	uint16_t outMin = 0u;   ///< Output floor when input == 0 (e.g. idle RPM). 0 = original behaviour.
+							 ///<   For traction: set to gear[0].downShift (idle RPM stored in profile).
+};
+
+
+// =============================================================================
+// 2. PUBLIC API
 // =============================================================================
 
 /**
@@ -31,7 +50,9 @@
  * @param value   In/Out: value to rescale.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
+ *
+ * @cbproc cb_scale_fn  cfg=CbScaleCfg  stateless
  */
-void cb_scale_fn(CbProc* proc, uint16_t& value, bool& claimed);
+void cb_scale_fn(CbProc* proc, int32_t& value, bool& claimed);
 
 // EOF cb_scale.h

@@ -230,16 +230,16 @@ def test_acquire_with_env_cppdefines(tmp_path):
     src = _tmp_src_dir(tmp_path)
     env = FakeEnv(
         project_src_dir=str(src),
-        cppdefines={"IS_MACHINE": 1, "MACHINE_VOLVO_A60_H_BRUDER": 1, "FOO": None},
+        cppdefines={"IS_MACHINE": 1, "MACHINE_VOLVO_A60H_BRUDER": 1, "FOO": None},
     )
     ctx = acquire_build_context(env=env)
     assert ctx.buildroot == src
     assert ctx.cppdefines_source == "env"
     assert "FOO" in ctx.defines
     assert ctx.has("IS_MACHINE")
-    assert ctx.has("MACHINE_VOLVO_A60_H_BRUDER")
+    assert ctx.has("MACHINE_VOLVO_A60H_BRUDER")
     assert ctx.value_of("IS_MACHINE") == "1"
-    assert ctx.value_of("MACHINE_VOLVO_A60_H_BRUDER") == "1"
+    assert ctx.value_of("MACHINE_VOLVO_A60H_BRUDER") == "1"
 
 
 def test_acquire_fallback_to_build_flags(tmp_path):

@@ -3,8 +3,8 @@
 Remise en ordre de la chaîne de traitement d'une machine : des entrées (boutons, sticks) jusqu'aux sorties du type de machine (channels `BASE`), en passant par la simulation et le motion. Ouvert le 2026-10-29, à la suite du lot « sécurité » du ComBus link rework (S3), dont il reprend les briques 3 et 4 (rapports, `zeroAt` sur les channels réels, frein).
 
 Documents liés :
-- ce que le link rework a fait (`HALT`, contrôle du neutre, `zeroAt`) : `src/core/system/failsafe/README.md` et `doc/configuration/cb_syntax.md` (champs `value` et `zeroAt`) ;
-- `doc/WIP - ComBus processors.md` (flags de traitement par thème, paquets de traitement, redéfinition core → type de machine → machine) : le **format** des paquets et des redéfinitions y reste ; ce WIP-ci décide **quoi** chaîner et **dans quel ordre** ;
+- ce que le link rework a fait (`HALT`, contrôle du neutre, `zeroAt`) : `src/core/system/modules/failsafe/README.md` et `doc/configuration/cb_syntax.md` (champs `value` et `zeroAt`) ;
+- la norme des processors, close le 2026-12-19 ([archive](<archives/2026-12 - ComBus processors.md>), [chaînes de traitement](processing_chains.md)) : le **format** des chaînes et des redéfinitions y est ; ce WIP-ci décide **quoi** chaîner et **dans quel ordre** ;
 - `doc/WIP - Light rework.md` (les feux, consommateurs des sorties).
 
 ---
@@ -36,11 +36,11 @@ Exemple, `GEAR_BUS` (un même contrat, trois variantes) :
 | Liste vivante des analogiques pas encore au neutre (avertissement du builder) : `BRAKE_BUS`, `GEAR_BUS`, `SUBGEAR_BUS`, `ESC_RPM_BUS`, `RUNLEVEL` ; quand elle est vide, `NEUTRAL_VALUE_IS_ERROR = True` | 2026-10-27 | S3-3, `test_neutral_value.py` |
 | `zeroAt: neutral` existe (champ `.cb`, MD5, drapeau `zeroAtNeutral`, accesseurs) ; aucun channel réel ne l'utilise encore | 2026-10-29 | S3-4 |
 | Deux familles d'accesseurs : brut (`combus_*_raw_analog` : transport, sticks, moteur des chaînes) et logique (`combus_*_analog`, `int32_t`) ; les sticks restent en brut | 2026-10-29 | S3-4 |
-| **Les processors ne voient que des valeurs logiques** (acté dans `doc/WIP - ComBus processors.md` §2.7) : le moteur des chaînes convertit à l'entrée et à la sortie, le pipeline passe en `int32_t` ; pas de brut dans une chaîne (gain d'optimisation négligeable, risque de mélange silencieux) ; une exception seulement après une mesure, déclarée par processor | 2026-10-29 | ce WIP |
+| **Les processors ne voient que des valeurs logiques** (acté par la norme des processors, [archive](<archives/2026-12 - ComBus processors.md>)) : le moteur des chaînes convertit à l'entrée et à la sortie, le pipeline passe en `int32_t` ; pas de brut dans une chaîne (gain d'optimisation négligeable, risque de mélange silencieux) ; une exception seulement après une mesure, déclarée par processor | 2026-10-29 | ce WIP |
 | Une seule chaîne écrit chaque sortie `BASE` sur un nœud (le défaut **ou** son remplacement) | 2026-10-27 | ce WIP (le builder pourra le vérifier, comme `check_single_source()`) |
 | `GEAR_BUS` reste `BASE` (sortie du contrat du type), en `zeroAt: neutral` (point mort = 0 logique, marche arrière = −1) | 2026-10-27 | ce WIP |
 | Le builder des chaînes vérifiera que chaque channel utilisé par une chaîne (entrée, sortie, entrée d'un processor) existe sur le nœud, avec un message explicite (ex. la chaîne d'un coupleur qui lit `<COUPLEUR>_BTN` sur une machine qui ne le déclare pas) ; d'ici là, une chaîne C++ échoue à la compilation (ID inconnu) | 2026-11-01 | link rework 3.4e |
-| Les chaînes déclarées (`.cbproc`) auront un champ `requires`, identique à celui des `.cb` ; d'ici là, une chaîne C++ se garde par un `#if` (forme temporaire, ex. la chaîne d'un coupleur gardée par `HAS_COUPLER_SOCKET_<NOM>`, link rework 3.4e) | 2026-10-31 | link rework 3.4e |
+| Les chaînes déclarées (`.cbchain`) auront un champ `requires`, identique à celui des `.cb` ; d'ici là, une chaîne C++ se garde par un `#if` (forme temporaire, ex. la chaîne d'un coupleur gardée par `HAS_COUPLER_SOCKET_<NOM>`, link rework 3.4e) | 2026-10-31 | link rework 3.4e |
 
 ---
 
@@ -70,7 +70,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 4. État des lieux (relevé du 2026-10-29, Volvo A60H)
 
-### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `volvo_A60H_bruder/combus/processors/input/proc_config.cpp`)
+### 4.1 Chaînes d'entrée (`HAS_INPUT_PROC`, `core/system/modules/runlevel/proc_config.cpp`)
 
 | Chaîne | Entrée → sortie | Nature |
 |---|---|---|
@@ -100,7 +100,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 ### 4.4 Ce qui fait « foutoir »
 
 1. **Tout est écrit dans la machine** (`volvo_A60H_bruder/`) : aucun défaut au niveau du type ou du core ; une seconde machine du même type recopierait tout.
-2. **Des chaînes réécrivent leur propre entrée** (`STEERING_BUS`, `DUMP_BUS`, et `BRAKE_BUS` dans la chaîne `throttle`). C'était une **convention voulue** (précision du propriétaire, 2026-10-29) : le channel d'entrée fait office de valeur brute et il est réécrit de traitement en traitement jusqu'à la sortie. L'idée tient pour une chaîne seule, mais devient bancale dès qu'une autre chaîne lit la même valeur (laquelle lit-elle : brute ou traitée ?), et quand la source n'écrit pas à chaque cycle (la sortie traitée est relue comme brute au cycle suivant : audit S0, `doc/WIP - ComBus processors.md` §2.6, frein à environ 25 % au neutre). Avec le principe du §1, l'entrée (stick, gâchette) et la sortie `BASE` deviennent deux channels distincts.
+2. **Des chaînes réécrivent leur propre entrée** (`STEERING_BUS`, `DUMP_BUS`, et `BRAKE_BUS` dans la chaîne `throttle`). C'était une **convention voulue** (précision du propriétaire, 2026-10-29) : le channel d'entrée fait office de valeur brute et il est réécrit de traitement en traitement jusqu'à la sortie. L'idée tient pour une chaîne seule, mais devient bancale dès qu'une autre chaîne lit la même valeur (laquelle lit-elle : brute ou traitée ?), et quand la source n'écrit pas à chaque cycle (la sortie traitée est relue comme brute au cycle suivant : audit S0 du chantier processors, frein à environ 25 % au neutre). Avec le principe du §1, l'entrée (stick, gâchette) et la sortie `BASE` deviennent deux channels distincts.
 3. **Entrée et simulation mêlées** : les passages directs stick → `*_BUS` sont dans les chaînes d'entrée, la simulation des mêmes sorties dans les chaînes `sim`, sans notion de « défaut remplacé ».
 4. **Les états calculés** (`SUBGEAR_BUS`, `GEAR_BUS`) déclarés `BASE`, comme des commandes reçues (ils n'ont plus de direction : le `BASE` est diffusé de la carte mère).
 5. **Boutons de deux natures** : `KEY_BTN`, `DIRECT_DRIVE_BTN`, `CRUISE_TOGGLE_BTN` en `BASE downlink`, les autres (`SUBGEAR_SET_BTN`, `GEAR_UP_BTN`, `GEAR_DOWN_BTN`, `CRUISE_UPDATE_BTN`, `HORN_BTN`) en `SYSTEM none` (question ouverte, processors §4).
@@ -113,7 +113,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 5. Questions ouvertes
 
-1. **Où vit le branchement par défaut** : un `.cbproc` (ou équivalent) du type de machine dans `core/config/machines/<type>/`, généré par le builder ? Format : `doc/WIP - ComBus processors.md` §4.
+1. **Où vit le branchement par défaut** : un `.cbchain` (ou équivalent) du type de machine dans `core/config/machines/<type>/`, généré par le builder ? Format : [syntaxe `.cbchain`](configuration/cbchain_syntax.md).
 2. **Comment la machine déclare un remplacement** (par nom de sortie ?) et comment le builder vérifie « une seule chaîne par sortie ».
 3. **La télécommande n'envoie que les entrées** (§3) : confirmé le 2026-11-24 (§3.1) ; les entrées sont des channels `BOARD` de la carte d'acquisition, écrits par le module de chaque source.
 4. **Pipeline signé** (`int32_t`) : relire les processors qui supposent 0..65535 (bornes, `CbusMaxVal`, `CbAnalog` signe/grandeur sur 16 bits) ; chiffrer la RAM (estimé ~120 octets pour la Volvo).
@@ -130,13 +130,13 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ## 6. Feuille de route (proposée, à valider)
 
-**Ordre décidé (2026-10-29)** : ce qui relève des processors (pipeline signé, conversion dans le moteur des chaînes) est acté dans `doc/WIP - ComBus processors.md` ; on finit d'abord le ComBus link rework, en ne convertissant que le nécessaire et en gardant toutes les chaînes fonctionnelles ; ce WIP-ci vient ensuite.
+**Ordre décidé (2026-10-29)** : ce qui relève des processors (pipeline signé, conversion dans le moteur des chaînes) est acté par la norme des processors ([archive](<archives/2026-12 - ComBus processors.md>)) ; on finit d'abord le ComBus link rework, en ne convertissant que le nécessaire et en gardant toutes les chaînes fonctionnelles ; ce WIP-ci vient ensuite.
 
 | Étape | Contenu |
 |---|---|
 | SC0 | Audit en lecture seule : chaque chaîne et chaque processor, ses entrées et sorties, ce qu'il suppose de la plage (brut 0..65535, neutre), ses lectures directes du bus |
-| SC1 | Pipeline signé : moteur des chaînes en logique (`int32_t`), processors adaptés, sans changer aucun comportement (aucun channel centré encore). Décision et détail : `doc/WIP - ComBus processors.md` §2.7 |
+| SC1 | Pipeline signé : moteur des chaînes en logique (`int32_t`), processors adaptés, sans changer aucun comportement (aucun channel centré encore). Fait par la norme des processors ([archive](<archives/2026-12 - ComBus processors.md>)) |
 | SC2 | Séparer entrées et sorties : chaque `*_BUS` réécrit sur lui-même reçoit son entrée propre (stick, gâchette) ; frein ≤ neutre → frein nul ; `BRAKE_BUS` repasse à `CbusNeutral` |
 | SC3 | `GEAR_BUS` et `SUBGEAR_BUS` en `zeroAt: neutral`, chaînes de boîte et de sous-rapport adaptées ; sortie de la liste vivante |
-| SC4 | Défauts au niveau du type de machine et remplacement par la machine (format avec le WIP processors) ; vérification « une seule chaîne par sortie » |
+| SC4 | Défauts au niveau du type de machine et remplacement par la machine (format : la norme des processors, close) ; vérification « une seule chaîne par sortie » |
 | SC5 | `ESC_RPM_BUS`, `RUNLEVEL` : codage décidé, liste vivante vide, `NEUTRAL_VALUE_IS_ERROR = True` |

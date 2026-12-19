@@ -115,10 +115,6 @@
     .srvDevCount   = SRV_COUNT,
     .sigDev          = sigDevArray,
     .sigDevCount     = SIG_COUNT,
-    .inputChain      = kInputChains,
-    .inputChainCount = INPUT_CH_COUNT,
-    .simChain        = kSimChannels,
-    .simChainCount   = SIM_CH_COUNT
   };
   
   

@@ -249,14 +249,14 @@ def test_read_all_env_names_missing_file(hook, tmp_path):
     assert hook._read_all_env_names(tmp_path) == []
 
 
-def test_discover_cb_sources_finds_cb_and_cbproc_sorted(hook, tmp_path):
+def test_discover_cb_sources_finds_cb_and_cbchain_sorted(hook, tmp_path):
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "z.cb").write_text("channels: []", encoding="utf-8")
-    (tmp_path / "a.cbproc").write_text("channels: []", encoding="utf-8")
+    (tmp_path / "a.cbchain").write_text("channels: []", encoding="utf-8")
     (tmp_path / "ignored.yaml").write_text("x: 1", encoding="utf-8")
     got = hook._discover_cb_sources(tmp_path)
     assert got == sorted(got)
-    assert [Path(p).name for p in got] == ["a.cbproc", "z.cb"]
+    assert [Path(p).name for p in got] == ["a.cbchain", "z.cb"]
 
 
 def test_discover_builder_sources_lists_the_builder_code(hook, tmp_path):
@@ -302,10 +302,10 @@ def test_skip_action_succeeds_with_all_artefacts(hook, tmp_path):
 # Node mode: every expected artefact must actually be produced
 # =============================================================================
 
-ROOT_FLAGS = {"IS_MACHINE", "HAS_FAILSAFE", "MACHINE_VOLVO_A60_H_BRUDER"}
+ROOT_FLAGS = {"IS_MACHINE", "HAS_FAILSAFE", "MACHINE_VOLVO_A60H_BRUDER"}
 MAIN_FLAGS = ROOT_FLAGS | {
-    "IS_MAINBOARD", "BOARD_ESP32_8M_6S", "HAS_VBAT_FAILSAFE", "VBAT_LIPO",
-    "HAS_BOARD_LINK_FAILSAFE", "HAS_NODE_LINK_FAILSAFE", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY",
+    "IS_MAINBOARD", "BOARD_ESP32_8M_6S", "HAS_FAILSAFE_VBAT", "VBAT_LIPO",
+    "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_NODE_LINK", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY",
 }
 EXT_FLAGS = ROOT_FLAGS | {"IS_EXT_BOARD", "BOARD_ESP32_8M_6S"}
 

@@ -9,7 +9,7 @@ A machine can be driven by the remote of the project, by a controller plugged in
 * **The inputs of the machine type** (`*_STICK`, `*_BTN`) are where the commands enter: the commands as the machine receives them, before its processing chains. They are `BOARD` channels, declared by the machine type under `requires: [HAS_REMOTE]`: they only exist on the board that acquires the commands, and never travel between boards.
 * **One source is one module**: the controller, the remote, a receiver. Each module says whether its source is alive, and its **mapper** writes the inputs from what the source gives.
 * **One source alive drives.** When none is alive, or when several are, no source drives: the inputs go back to their safe value (stick at neutral, button released) and the loss is raised (`NODE_LINK_FAIL`). Two sources alive at once never drive the machine: nobody can know which one the driver holds.
-* **The commands are processed where they are acquired.** The chains of the same board turn the inputs into the commands of the machine type (`STEERING_BUS`, `THROTTLE_BUS`...), which the other boards of the node receive.
+* **The commands are processed where they are acquired.** The chains of the same board turn the inputs into the commands of the machine type (`STEERING_BUS`, `TRACTION_BUS`...), which the other boards of the node receive.
 
 ```text
   PS4 controller ─► backend ─► reframer ─► mapper ─┐
@@ -40,7 +40,7 @@ A source that is not alive keeps its hands off the inputs: the source manager wr
 
 **The loss.** On a board that compiles a source module, the source manager writes `NODE_LINK_FAIL`: no source, or several. It also folds in the loss of the other links to another node (`combus_links_lost()`). On any other board, the link supervisor writes it, as before.
 
-**In the loop**, the source manager runs right after the reception of the links, before the failsafe and input chains: they always read the inputs of this cycle.
+**In the loop**, the source manager runs right after the reception of the links, before the failsafe and the processing chains: they always read the inputs of this cycle.
 
 ---
 
@@ -108,6 +108,20 @@ The ComBus Builder generates the list of the inputs of the board, so that the so
 
 ---
 
+## The Norm of the Analog Inputs
+
+Every analog input lives in the **same domain of the bus**, whatever the device that gives it:
+
+- it is centred on `CbusNeutral`, which is its safe value;
+- one side of the neutral is `CbusSide`, half of the resolution of the bus (32768 for 16 bits);
+- a **stick** fills both sides of the neutral, a **trigger** the positive side: at rest both are at the neutral, at full travel both are `CbusSide` away from it.
+
+**The source brings its device to that domain**, never the chain: the backend scales the range of the device (`min` to `max`, and whether its rest is at the centre or at the minimum) to the domain of the bus. The resolution of the device does not count: a trigger of 4, 8 or 12 bits gives the same values on the bus (`test_m9b_...` in `test_remote_source`). A stick and a trigger are therefore interchangeable on an input: the processors of the machine type only decide what to do with it (for the brake, `abs` brakes on either side, `scale` stretches one side over the range of `BRAKE_BUS`).
+
+The backend writes the raw value of the bus. Reading it as a **logical** value (zero at the neutral, negative below) is the job of the accessors, with the `zeroAt` of the channel: it moves the origin of the zero, never the span. The constants of the norm (`CbusMinVal`, `CbusNeutral`, `CbusSide`, `CbusMaxVal`, in `combus_res.h`) can be written by name in the configuration of a processor (`inMax: CbusSide`) and keep their derivation from the width of the bus.
+
+---
+
 ## Decisions
 
 * **The remote of the project is a source like the others.** Its link keeps everything a link between nodes has, but it no longer writes the bus by itself: its module does, like any other source. There is a single path for the commands, whatever brings them.
@@ -132,7 +146,7 @@ Paths set aside, and why:
 
 ## Open Points
 
-* **The identity of the writes** (`layerOk()`): kept as it is, since it refuses nothing in a valid configuration (the code of the board writes as `BOARD`, the links only write their view or their table). Its removal goes to the [ComBus processors](<../../../../doc/WIP - ComBus processors.md>) work site, after two steps: a check of the builder (the table of a link that is not a source never aims at a `BOARD` channel), and the scope of the link, instead of the identity, to tell a link to another node (`combus_frame.cpp`).
+* **The identity of the writes** (`layerOk()`): kept as it is, since it refuses nothing in a valid configuration (the code of the board writes as `BOARD`, the links only write their view or their table). Its removal waits in the [master of the work sites](<../../../../doc/WIP - Master.md>) (§4), after two steps: a check of the builder (the table of a link that is not a source never aims at a `BOARD` channel), and the scope of the link, instead of the identity, to tell a link to another node (`combus_frame.cpp`).
 * **What the remote receives back**: today the link only carries what the remote sends. The feedback of a controller (rumble, light bar) would be output channels of its source, with their own mapper. To be seen with the firmware of the remote.
 * **Changing a mapper while running**: when a change is allowed, who calls the door, and where the table is kept across reboots.
 

@@ -302,7 +302,7 @@ Example:
 	.DevType     = DcDevType::DC_MOTOR,
 	.usage       = DevUsage::TRACT_WHEEL,
 	.signal      = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-	.comChannel  = AnalogComBusID::ESC_SPEED_BUS,
+	.comChannel  = AnalogComBusID::TRACTION_BUS,
 	.pwmFreq     = M_DEF_PWM_FREQ,
 	.polInv      = true
 },

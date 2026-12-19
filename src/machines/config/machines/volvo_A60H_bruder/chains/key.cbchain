@@ -1,0 +1,19 @@
+# key.cbchain — the key of the Volvo: the configuration of the key module (core/system/modules/key)
+#
+#   The key is TRIANGLE of the PS4, a button pressed by a human: a long pulse is 3 s.
+#   The chain is `protected: chain` in the module: only the configuration changes here.
+
+chain: key
+in:  KEY_ACTIVE
+out: KEY_ACTIVE
+requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_IGNIT_KEY, HAS_REMOTE]
+
+block: cb_key_update
+reads:
+  button: KEY_BTN
+  level: RUNLEVEL
+  atRest: INPUTS_SAFE_INIT
+writes:
+  active: KEY_ACTIVE
+cfg:
+  longPressMs: 3000                   # a human button: 3 s for a long pulse

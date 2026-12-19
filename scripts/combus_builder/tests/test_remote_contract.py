@@ -135,7 +135,7 @@ def test_a_coupler_needs_a_machine_type(tmp_path, tractor):
 
 def test_the_remote_link_carries_only_the_inputs_of_the_type():
     """A coupler adds nothing to it: what it sends to the plug, the machine computes."""
-    type_chs = _canon(_in("KEY", "digital"), _in("STICK"), _ch("BRAKE"), _ch("THROTTLE_BUS"), _ch("OWN"))
+    type_chs = _canon(_in("KEY", "digital"), _in("STICK"), _ch("BRAKE"), _ch("TRACTION_BUS"), _ch("OWN"))
     coupler = _canon(_ch("BRAKE", "uplink"), _ch("RAMP", "uplink", "digital"), _ch("TILT", "downlink"),
                      _ch("MINE", "uplink"))
     ids = [c.id for c in remote_commands(type_chs, {"c": coupler})]
@@ -144,7 +144,7 @@ def test_the_remote_link_carries_only_the_inputs_of_the_type():
 
 def test_the_base_of_the_type_is_not_on_the_remote_link():
     """Model B: the remote sends the inputs; the BASE buses are computed by the machine."""
-    type_chs = _canon(_in("THROTTLE_STICK"), _ch("THROTTLE_BUS"), _ch("GEAR_BUS"))
+    type_chs = _canon(_in("THROTTLE_STICK"), _ch("TRACTION_BUS"), _ch("GEAR_BUS"))
     assert [c.id for c in remote_commands(type_chs, {})] == ["THROTTLE_STICK"]
 
 

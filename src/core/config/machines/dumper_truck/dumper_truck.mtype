@@ -9,15 +9,23 @@ couplers:
   socket: []
   plug: []
 
-# The BASE of the type: the models it picks in core/config/channels/ (one definition, written once).
+# The BASE of the type: the models it picks in core/config/combus/channels/ (one definition, written once).
 base:
+  # the requests between subsystems
+  - CRUISE_CTRL
+  - GEAR_CTRL
+  - SIM_ENABLE_CTRL
+  - GEAR_SUB_CTRL
+  # the movements: the final bus of each subsystem
   - BRAKE_BUS
+  - DIRECTION_BUS
   - DUMP_BUS
+  - ENGINE_RPM_BUS
   - GEAR_BUS
-  - HAZARDS
-  - INDICATOR_LEFT
-  - INDICATOR_RIGHT
-  - LIGHTS
+  - HAZARDS_BUS
+  - HORN_BUS
+  - INDICATOR_LEFT_BUS
+  - INDICATOR_RIGHT_BUS
+  - LIGHTS_BUS
   - STEERING_BUS
-  - SUBGEAR_BUS
-  - THROTTLE_BUS
+  - TRACTION_BUS

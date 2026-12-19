@@ -1,0 +1,27 @@
+# key.cbchain — the ignition key: from the pulses of its button to the request to run
+#
+#   KEY_BTN        a short pulse          a long pulse (reaches longPressMs)
+#   KEY_ACTIVE     1 (asks to run)        0 (asks to stop)
+#
+#   body  the block cb_key_update (cb_key.h): the pulses, the state (OFF, REQUESTED, ON), the idle
+#         timeout, the request consumed when the machine stops.  The run-level chain reads
+#         KEY_ACTIVE (start, stop).
+#
+#   protected: chain — a machine may change the configuration (its own key.cbchain, closer to
+#   it), not the chain.  longPressMs: 200 ms by default, for a source that makes its pulses by
+#   logic; a button pressed by a human declares its own.
+
+chain: key
+in:  KEY_ACTIVE
+out: KEY_ACTIVE
+requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_IGNIT_KEY, HAS_REMOTE]
+protected: chain
+
+block: cb_key_update
+reads:
+  button: KEY_BTN
+  level: RUNLEVEL
+  atRest: INPUTS_SAFE_INIT
+writes:
+  active: KEY_ACTIVE
+cfg: {}                               # the defaults: long pulse at 200 ms, idle timeout 2 min, start refused after 100 ms

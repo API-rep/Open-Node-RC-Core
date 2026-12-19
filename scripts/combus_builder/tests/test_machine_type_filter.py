@@ -90,7 +90,7 @@ def _write_cb(path: Path, body: str) -> Path:
 
 def test_detect_returns_none_when_no_machine_type_flag():
     """A context with zero MACHINE_TYPE_* flags resolves to None."""
-    ctx = _ctx_with({"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER"})
+    ctx = _ctx_with({"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER"})
     assert detect_machine_type(ctx) is None
 
 
@@ -145,7 +145,7 @@ def test_detect_with_other_unrelated_flags():
     """Unrelated defines do NOT confuse the detector."""
     ctx = _ctx_with({
         "IS_MACHINE",
-        "MACHINE_VOLVO_A60_H_BRUDER",
+        "MACHINE_VOLVO_A60H_BRUDER",
         "HAS_FAILSAFE",
         "MACHINE_TYPE_DUMPER_TRUCK",
         "DEBUG_DASHBOARD",
@@ -299,14 +299,14 @@ def test_discover_config_files_with_machine_type_excludes_others(tmp_path):
     (src / "core" / "config" / "machines" / "dumper_truck" / "combus").mkdir(parents=True)
     (src / "core" / "config" / "machines" / "excavator" / "combus").mkdir(parents=True)
     (src / "core" / "config" / "machines" / "loader" / "combus").mkdir(parents=True)
-    (src / "core" / "system" / "failsafe").mkdir(parents=True)
+    (src / "core" / "system" / "modules" / "failsafe").mkdir(parents=True)
     _write_cb(src / "core" / "config" / "machines" / "dumper_truck" / "combus" / "steering.cb",
               "channels: []\n")
     _write_cb(src / "core" / "config" / "machines" / "excavator" / "combus" / "boom.cb",
               "channels: []\n")
     _write_cb(src / "core" / "config" / "machines" / "loader" / "combus" / "bucket.cb",
               "channels: []\n")
-    _write_cb(src / "core" / "system" / "failsafe" / "failsafe.cb",
+    _write_cb(src / "core" / "system" / "modules" / "failsafe" / "failsafe.cb",
               "channels: []\n")
 
     # machine_type='dumper_truck' -> only dumper_truck/ + generic.

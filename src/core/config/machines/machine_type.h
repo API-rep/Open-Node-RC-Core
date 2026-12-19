@@ -7,7 +7,7 @@
  *   already in place at the vehicle level (see
  *   src/machines/config/machines/machines.h):
  *
- *     -D MACHINE_VOLVO_A60_H_BRUDER    (CPP -D from platformio.ini [env])
+ *     -D MACHINE_VOLVO_A60H_BRUDER    (CPP -D from platformio.ini [env])
  *     -D MACHINE_TYPE_DUMPER_TRUCK     (CPP -D from platformio.ini, same block)
  *       │
  *       └─►  THIS FILE dispatches by MACHINE_TYPE_*

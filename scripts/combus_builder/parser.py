@@ -19,7 +19,7 @@ Out of scope (the next modules):
   - MD5 computation.
   - Full field validation.
   - Processor lookup.
-  - .cbproc wiring.
+  - .cbchain wiring.
 
 Buildroot strategy:
   Prefer the value already resolved by PlatformIO / SCons when available
@@ -73,7 +73,7 @@ except ImportError:  # pragma: no cover
 
 CONFIG_EXTENSIONS: set[str] = {
     ".cb",
-    ".cbproc",
+    ".cbchain",
 }
 
 # Recognized extension -> type label (used only for diagnostic/routing).
@@ -81,7 +81,14 @@ CONFIG_EXTENSIONS: set[str] = {
 # YAML schema beyond routing to the right parser entry point.
 EXTENSION_TYPE: dict[str, str] = {
     ".cb": "channel_def",
-    ".cbproc": "chain_def",
+    ".cbchain": "chain_def",
+}
+
+# The old name of a chain package.  The extension will mean a named step (a
+# processor and its configuration) later: an old file is refused, never read
+# under the new meaning (WIP ComBus processors, section 5.2).
+RENAMED_EXTENSIONS: dict[str, str] = {
+    ".cbproc": ".cbchain",
 }
 
 # Explicitly excluded top-level directories (in addition to .pio/).
@@ -137,6 +144,7 @@ def resolve_buildroot(env: Any | None, project_root: Path | None = None) -> Path
 def discover_config_files(
     buildroot: Path,
     machine_type: str | None = None,
+    machine_flags=None,
 ) -> list[Path]:
     """
     Recursively walk `buildroot` and return every file whose extension
@@ -153,6 +161,10 @@ def discover_config_files(
                     core/config/machines/<other_type>/ are excluded from
                     the result. When None (default), every machine type
                     profile is excluded (see filter_files_by_machine_type).
+      machine_flags: the flags of the build. A file under
+                    machines/config/machines/<x>/ is kept only if they hold
+                    MACHINE_<X> (see filter_files_by_machine). None: no
+                    machine, every file of a machine is excluded.
 
     The machine-type filter is applied HERE — after the file walk, before
     the returned list is consumed by the rest of the pipeline.  The filter
@@ -171,6 +183,12 @@ def discover_config_files(
 
         for name in filenames:
             ext = os.path.splitext(name)[1].lower()
+            if ext in RENAMED_EXTENSIONS:
+                raise ParseError(
+                    Path(dirpath) / name,
+                    f"the extension `{ext}` is renamed `{RENAMED_EXTENSIONS[ext]}` "
+                    f"(the package of a processing chain): rename the file",
+                )
             if ext in CONFIG_EXTENSIONS:
                 found.append(Path(dirpath) / name)
 
@@ -181,15 +199,19 @@ def discover_config_files(
     # kept either (see filter_files_by_machine_type).
     # Local import to keep parser.py importable even if the machine_type
     # module is in flux.
-    from .machine_type import filter_files_by_machine_type
+    from .machine_type import MachineDirError, filter_files_by_machine, filter_files_by_machine_type
     found = filter_files_by_machine_type(found, machine_type)
+    try:
+        found = filter_files_by_machine(found, machine_flags)
+    except MachineDirError as e:
+        raise ParseError(buildroot, str(e)) from e
 
     # A coupler (core/config/couplers/<name>/) is read apart,
     # only for the couplers declared by the node (links.load_coupler_channels),
     # never by discovery.
     found = [p for p in found if not _is_coupler_path(p)]
 
-    # The catalogue of BASE channel models (core/config/channels/) is read apart too:
+    # The catalogue of BASE channel models (core/config/combus/channels/) is read apart too:
     # only the models picked by the machine type enter the node (catalogue.py).
     found = [p for p in found if not is_catalogue_path(p)]
 
@@ -197,9 +219,9 @@ def discover_config_files(
 
 
 def is_catalogue_path(path: Path) -> bool:
-    """True iff `path` is under core/config/channels/ (the catalogue of BASE channel models)."""
+    """True iff `path` is under core/config/combus/channels/ (the catalogue of BASE channel models)."""
     parts = path.parts
-    return any(parts[i:i + 3] == ("core", "config", "channels") for i in range(len(parts) - 2))
+    return any(parts[i:i + 4] == ("core", "config", "combus", "channels") for i in range(len(parts) - 3))
 
 
 def _is_coupler_path(path: Path) -> bool:
@@ -352,6 +374,7 @@ def discover_and_parse(
     env: Any | None = None,
     project_root: Path | None = None,
     machine_type: str | None = None,
+    machine_flags=None,
 ) -> tuple[Path, list[Path], list[tuple[Path, str, Any]]]:
     """
     Discovery pipeline: resolve buildroot, discover config files, parse them.
@@ -362,14 +385,15 @@ def discover_and_parse(
 
     The optional `machine_type` parameter is forwarded to
     discover_config_files(): files under core/config/machines/<other_type>/
-    are excluded before parsing.
+    are excluded before parsing; `machine_flags` likewise keeps the files of
+    the machine of the build only (machines/config/machines/<x>/).
 
     This filter is applied ONCE for the whole node (the orchestrator
     calls discover_and_parse() exactly once, before the diffusion). See
     combus_scons_hook._generate_combus_action for the call site.
     """
     buildroot = resolve_buildroot(env, project_root)
-    files = discover_config_files(buildroot, machine_type=machine_type)
+    files = discover_config_files(buildroot, machine_type=machine_type, machine_flags=machine_flags)
     parsed = parse_all(files)
     from .catalogue import check_no_local_base
     check_no_local_base(parsed)

@@ -1,0 +1,10 @@
+# horn_bus.cb — the horn
+
+channels:
+
+- id: HORN_BUS
+  infoName: "Horn"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low

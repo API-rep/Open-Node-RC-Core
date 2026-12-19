@@ -48,7 +48,7 @@ A **tool**, such as a bucket, has no node: there is nobody to talk to. Detecting
 
 The machine type declares the couplers it supports, at build time. A machine can only fit a coupler its type supports.
 
-The channels of a coupler are not written in it: it **picks** them from the [catalogue of `BASE` channels](../src/core/config/channels/README.md), with the direction each one travels. The machine type picks from the same catalogue, so a channel shared by a truck and its trailer has one definition.
+The channels of a coupler are not written in it: it **picks** them from the [catalogue of `BASE` channels](../src/core/config/combus/channels/README.md), with the direction each one travels. The machine type picks from the same catalogue, so a channel shared by a truck and its trailer has one definition.
 
 ### The Star
 
@@ -97,7 +97,7 @@ Each side declares what it sends and what it receives. A channel has one sender 
 
 Every channel also has a **safe value**. When a link stops being alive, what the node received through it returns to that value: a machine never keeps obeying a command that no longer arrives. The loss itself is reported as a fact; the failsafe chains decide what it means.
 
-See [ComBus](../src/core/system/combus/README.md), [Link manager](../src/core/system/combus/protocol/link/README.md) and [Failsafe module](../src/core/system/failsafe/README.md).
+See [ComBus](../src/core/system/combus/README.md), [Link manager](../src/core/system/combus/protocol/link/README.md) and [Failsafe module](../src/core/system/modules/failsafe/README.md).
 
 ---
 
@@ -108,5 +108,5 @@ See [ComBus](../src/core/system/combus/README.md), [Link manager](../src/core/sy
 * [Link manager](../src/core/system/combus/protocol/link/README.md): declaring, setting up and supervising a link.
 * [Handshake](../src/core/system/combus/protocol/handshake/README.md): the contract of a link, its states and its modes.
 * [Coupling and pairing](../src/core/system/combus/protocol/coupling/README.md): the frame, the state machine, the timings.
-* [Failsafe module](../src/core/system/failsafe/README.md): the two chains and their contributors.
+* [Failsafe module](../src/core/system/modules/failsafe/README.md): the two chains and their contributors.
 * [Remote](../src/remotes/README.md): the firmware of the remote.

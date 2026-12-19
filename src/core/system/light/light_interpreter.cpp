@@ -41,14 +41,14 @@ void light_interp_update(const ComBus& bus, const LightModuleCfg& mod, LightStat
     // --- 1. Capture ComBus inputs into local bools (readability, no repeated indexing)
   const bool highBeam       = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HIGH_BEAM)].value;
   const bool flasher        = false;  // TBD: no dedicated FLASHER channel yet
-  const bool indicatorLeft  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT)].value;
-  const bool indicatorRight = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT)].value;
-  const bool hazard         = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HAZARDS)].value;
+  const bool indicatorLeft  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT_BUS)].value;
+  const bool indicatorRight = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT_BUS)].value;
+  const bool hazard         = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::HAZARDS_BUS)].value;
   const bool roofLight      = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::ROOF_LIGHT)].value;
   // RL3: runLevel is now a plain analog channel — read from analogBus[RUNLEVEL].
   const bool engineRunning  = ((RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value == RunLevel::RUNNING || (RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value == RunLevel::TURNING_OFF);
   const uint16_t centre     = static_cast<uint16_t>(bus.analogBusMaxVal / 2u);
-  const bool escInReverse   = (bus.analogBus[static_cast<uint8_t>(AnalogComBusID::ESC_SPEED_BUS)].value < centre);
+  const bool escInReverse   = (bus.analogBus[static_cast<uint8_t>(AnalogComBusID::TRACTION_BUS)].value < centre);
   const bool escIsBraking   = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::BRAKING)].value;
   // VBAT_FAIL is the Failsafe-contributor for VBAT (combus_v2 vbat_fail.cb).
   // When the contributor reports fault (true), lights force the hazard blink.
@@ -57,7 +57,9 @@ void light_interp_update(const ComBus& bus, const LightModuleCfg& mod, LightStat
   // --- 2. Compute the permission mask (runLevelMask) according to current RunLevel
   // RL3: runLevel is now a plain analog channel — read from analogBus[RUNLEVEL].
   const RunLevel rl_raw = (RunLevel)bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
-  const uint8_t rl = (rl_raw >= RunLevel::IDLE) ? static_cast<uint8_t>(rl_raw) : 0u;
+  // A value outside RunLevel (bug, corrupted value) takes the row of SHUTDOWN: never a read past the table.
+  const uint16_t rl_value = bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
+  const uint8_t rl = (rl_value < kRunLevelCount) ? static_cast<uint8_t>(rl_value) : static_cast<uint8_t>(RunLevel::SHUTDOWN);
   state.runLevelMask = mod.runLevelMask[rl];
 
   // --- 3. Build the runtimeMask (active bits) from flags, RunLevel, and ComBus

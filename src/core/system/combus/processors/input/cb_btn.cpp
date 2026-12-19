@@ -6,7 +6,7 @@
 
 #include "cb_btn.h"
 
-#include <Arduino.h>  // millis()
+#include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
 
 // =============================================================================
@@ -29,40 +29,40 @@
  */
 static inline bool btn_check_fire(bool pressed, CbBtnState* state, const CbBtnCfg* cfg)
 {
-    const uint32_t now = millis();
+	const uint32_t now = cb_now_ms();
 
-    // --- Rising edge: start hold timer, reset repeat guard ---
-    if (pressed && !state->prevPressed) {
-        state->pressMs = now;
-        state->fired   = false;
-    }
+	// --- Rising edge: start hold timer, reset repeat guard ---
+	if (pressed && !state->prevPressed) {
+		state->pressMs = now;
+		state->fired   = false;
+	}
 
-    bool fire = false;
+	bool fire = false;
 
-    if (cfg->trigger == CbBtnTrigger::ON_PRESS) {
-        // Fire once per press: immediately (holdMs==0) or while held >= holdMs.
-        if (pressed && !state->fired
-                    && (now - state->pressMs) >= (uint32_t)cfg->holdMs) {
-            fire = true;
-        }
-        // Release: clear repeat guard so the next press can fire.
-        if (!pressed) {
-            state->fired = false;
-        }
-    } else {
-        // ON_RELEASE: fire on falling edge if press duration >= holdMs.
-        if (!pressed && state->prevPressed
-                     && (now - state->pressMs) >= (uint32_t)cfg->holdMs) {
-            fire = true;
-        }
-    }
+	if (cfg->trigger == CbBtnTrigger::ON_PRESS) {
+		// Fire once per press: immediately (holdMs==0) or while held >= holdMs.
+		if (pressed && !state->fired
+		            && (now - state->pressMs) >= (uint32_t)cfg->holdMs) {
+			fire = true;
+		}
+		// Release: clear repeat guard so the next press can fire.
+		if (!pressed) {
+			state->fired = false;
+		}
+	} else {
+		// ON_RELEASE: fire on falling edge if press duration >= holdMs.
+		if (!pressed && state->prevPressed
+		             && (now - state->pressMs) >= (uint32_t)cfg->holdMs) {
+			fire = true;
+		}
+	}
 
-    if (fire) {
-        state->fired = true;
-    }
+	if (fire) {
+		state->fired = true;
+	}
 
-    state->prevPressed = pressed;
-    return fire;
+	state->prevPressed = pressed;
+	return fire;
 }
 
 
@@ -70,44 +70,44 @@ static inline bool btn_check_fire(bool pressed, CbBtnState* state, const CbBtnCf
 // PUBLIC API — 4 FUNCTIONS
 // =============================================================================
 
-void cb_btn_push_fn(CbProc* proc, uint16_t& value, bool& claimed) {
-    const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
-    auto*       state = static_cast<CbBtnState*>(proc->state);
-    if (btn_check_fire((bool)proc->inValue, state, cfg)) {
-        value   = cfg->bound;
-        claimed = true;
-    }
+void cb_btn_push_fn(CbProc* proc, int32_t& value, bool& claimed) {
+	const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
+	auto*       state = static_cast<CbBtnState*>(proc->state);
+	if (btn_check_fire((bool)proc->inValue, state, cfg)) {
+		value   = cfg->bound;
+		claimed = true;
+	}
 }
 
-void cb_btn_inc_fn(CbProc* proc, uint16_t& value, bool& claimed) {
-    const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
-    auto*       state = static_cast<CbBtnState*>(proc->state);
-    if (btn_check_fire((bool)proc->inValue, state, cfg)) {
-        if (value < cfg->bound) {
-            value++;
-        }
-        claimed = true;
-    }
+void cb_btn_inc_fn(CbProc* proc, int32_t& value, bool& claimed) {
+	const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
+	auto*       state = static_cast<CbBtnState*>(proc->state);
+	if (btn_check_fire((bool)proc->inValue, state, cfg)) {
+		if (value < cfg->bound) {
+			value++;
+		}
+		claimed = true;
+	}
 }
 
-void cb_btn_dec_fn(CbProc* proc, uint16_t& value, bool& claimed) {
-    const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
-    auto*       state = static_cast<CbBtnState*>(proc->state);
-    if (btn_check_fire((bool)proc->inValue, state, cfg)) {
-        if (value > cfg->bound) {
-            value--;
-        }
-        claimed = true;
-    }
+void cb_btn_dec_fn(CbProc* proc, int32_t& value, bool& claimed) {
+	const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
+	auto*       state = static_cast<CbBtnState*>(proc->state);
+	if (btn_check_fire((bool)proc->inValue, state, cfg)) {
+		if (value > cfg->bound) {
+			value--;
+		}
+		claimed = true;
+	}
 }
 
-void cb_btn_toggle_fn(CbProc* proc, uint16_t& value, bool& claimed) {
-    const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
-    auto*       state = static_cast<CbBtnState*>(proc->state);
-    if (btn_check_fire((bool)proc->inValue, state, cfg)) {
-        value   = (value > 0u) ? 0u : cfg->bound;
-        claimed = true;
-    }
+void cb_btn_toggle_fn(CbProc* proc, int32_t& value, bool& claimed) {
+	const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
+	auto*       state = static_cast<CbBtnState*>(proc->state);
+	if (btn_check_fire((bool)proc->inValue, state, cfg)) {
+		value   = (value > 0u) ? 0u : cfg->bound;
+		claimed = true;
+	}
 }
 
 

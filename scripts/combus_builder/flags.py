@@ -11,7 +11,7 @@ Scope:
     (`pio run -t idedata`).
 
 This module does NOT:
-  - discover .cb / .cbproc files                 (parser.py)
+  - discover .cb / .cbchain files                 (parser.py)
   - merge / canonise definitions                (canon/)
   - generate C++ headers                        (generator.py)
   - compute MD5                                 (md5.py)

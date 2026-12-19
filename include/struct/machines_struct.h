@@ -200,10 +200,6 @@ typedef struct {
   uint8_t    srvDevCount;                                 // number of servo device configured
   SigDevice* sigDev       = nullptr;                      // signal device config structure (optional)
   uint8_t    sigDevCount  = 0;                            // number of signal devices configured
-  CbChain*   inputChain   = nullptr;                      // input chain array (btn/counters, optional)
-  uint8_t    inputChainCount = 0;                         // number of input chains configured
-  CbChain*   simChain     = nullptr;                      // simulation channel array (optional)
-  uint8_t    simChainCount = 0;                           // number of channels configured
 } EnvCfg;
 
 

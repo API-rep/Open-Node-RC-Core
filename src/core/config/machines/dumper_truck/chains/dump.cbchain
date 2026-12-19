@@ -1,0 +1,23 @@
+# dump.cbchain — the bed follows the lever
+#
+#   body        the stick is the lever: DUMP_BUS follows it at once
+#   simulation  (sim) the dump ram takes its time, longer to lift than to lower
+#                 ramp  every 20 ms: 2 % of one side lifting, 4 % lowering; back to the held position at once
+
+chain: dump
+in:  DUMP_STICK
+out: DUMP_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  steps:
+
+    - ramp:
+        fn: cb_sym_ramp_fn
+        cfg:
+          rampTimeMs: 20
+          accelSteps: 655
+          accelDownSteps: 1310
+          brakeSteps: CbusNeutral
+          neutralBand: 0

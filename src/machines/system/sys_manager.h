@@ -14,7 +14,7 @@
  *     4. Soft chain: failsafe_soft_update() publishes FAILSAFE_SOFT.
  *
  *   The two failsafe channels are only published here.  The runlevel chain of the
- *   machine turns them into HALT or IDLE, and main.cpp reacts to the run level.
+ *   machine turns them into SHUTDOWN or IDLE, and main.cpp reacts to the run level.
  *
  *   This file lives under machines/, not core/: step 1 calls the sources of the
  *   machine board (input_sources.h).  Each machine therefore owns this orchestrator.

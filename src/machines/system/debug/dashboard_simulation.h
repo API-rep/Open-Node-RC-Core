@@ -1,11 +1,11 @@
 /******************************************************************************
  * @file dashboard_simulation.h
- * @brief ANSI terminal dashboard — Layer 3 simulation module view.
+ * @brief ANSI terminal dashboard â the chains that run (view 6).
  *
- * @details Main view: live table of all SimChannels — name, inCh→outCh
- *   mapping, live I/O values, bypass state, and active proc list.
- *   Detail sub-view: per-channel drill-down with live I/O and per-proc
- *   config snapshot (bypass condCh, ramp parameters, etc.).
+ * @details Main view: the level (minimal or simulation) and the chains that run, input
+ *   stage then machine stage â channels of their ends with live values, and steps.
+ *   Detail sub-view: one chain, live ends and its steps (bypass condition, ramp
+ *   parameters...).
  *   Compiled only when -D DEBUG_DASHBOARD is set.
  *****************************************************************************/
 #pragma once

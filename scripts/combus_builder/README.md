@@ -18,7 +18,7 @@ Two entry points, outside the package:
 ## 2. Pipeline
 
 ```text
-platformio.ini (flags)            .cb / .cbproc files
+platformio.ini (flags)            .cb / .cbchain files
         │                                  │
    flags.py (BuildContext)            parser.py (discovery + YAML)
         │                                  │
@@ -37,7 +37,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 
 ### Design Principles
 
-- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: the `channels:` key follows the same rules in every file, checks, diffusion and couplers included. A package of processors (`.cbproc`) may hold the channels it produces.
+- **Discovery and validation are separate.** The parser finds the files and only checks that the YAML is a non-empty mapping (`parse_yaml_file`). The semantic validation of the channels is done further on, in `canon/channels.py`. The extension does not decide the content: the `channels:` key follows the same rules in every file, checks, diffusion and couplers included. A package of processors (`.cbchain`) may hold the channels it produces.
 - **What a `.cb` describes.** A `.cb` says what exists and how it is exposed (identifier, type, scope, direction, activation, safe value). The business logic (thresholds, computations, processors) stays in C++.
 - **The flags come from the real build.** The builder does not reimplement PlatformIO: it reads `env["CPPDEFINES"]`, with `build_flags` as a fallback and an `override_cppdefines` parameter for the tests (`acquire_build_context`). The source used is traced in `BuildContext.cppdefines_source`. For the boards of a node that are not compiled, `node_context.py` reads the configuration through the PlatformIO API (`ProjectConfig`).
 - **No silent resolution.** Duplicate `id`, unknown key, `channels: null`, direction conflict: explicit error, never "the last one wins".
@@ -45,6 +45,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 - **The sort is global**, after reading all the files: the order of the files has no meaning.
 - **A type may have no channel.** A node, or a view, may have only digital or only analog channels: the enum exists with `CH_COUNT = 0`, and the array keeps one mute slot that no ID reaches, so that no pointer is null and no array empty.
 - **The default value is the safe value.** A `.cb` must write `value:` for each channel (`parse_yaml_file`); a failsafe alarm declares `value: fault`; an analog channel that is not at `CbusNeutral` is reported in the build log.
+- **A value of an enumeration is written by its C++ name, `Enum::NAME`**, never by its number. In a `.cb`, an analog `value:` can name an enumeration of `include/defs/*.h` (`value: RunLevel::IDLE`). In the configuration of a step or a block, an integer field takes `Enum::NAME` of any enumeration of the headers read, and a field of an enumeration type takes only that form (`hold: RunLevel::HALT`; the bare `HALT` is refused). The generated C++ writes the name (`static_cast<uint16_t>(RunLevel::IDLE)`); the contracts (MD5) hash the number, so `RunLevel::IDLE` hashes like `0`, and a renumbered enumeration changes them.
 
 ### `requires`: the Channel Only Exists If Its Flags Are Defined
 
@@ -56,7 +57,7 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 
 | Module | Role |
 |---|---|
-| `parser.py` | Searches recursively for `.cb` and `.cbproc` under `PROJECT_SRC_DIR` (default `src/`), skips `.pio`, `.git`, `__pycache__`, `node_modules` (`discover_config_files`). Loads the YAML (`safe_load`), requires a mapping at the root. Never enters `core/config/couplers/`. |
+| `parser.py` | Searches recursively for `.cb` and `.cbchain` under `PROJECT_SRC_DIR` (default `src/`), skips `.pio`, `.git`, `__pycache__`, `node_modules` (`discover_config_files`). Loads the YAML (`safe_load`), requires a mapping at the root. Never enters `core/config/couplers/`. |
 | `machine_type.py` | Detects the machine type through a single `MACHINE_TYPE_*` flag of `MACHINE_TYPE_FLAGS`. Two flags: `AmbiguousMachineTypeError`. Filters the `.cb` files under `core/config/machines/<other_type>/`. |
 | `flags.py` | `BuildContext`: the `-D` flags seen by the compiler (`defines`, `defines_with_value`). Used to resolve `requires`. |
 | `node_context.py` | Node detection from the env names `<root>_<board_id>` (`parse_env_hierarchy`). Static resolution of the context of each board, without compiling. |
@@ -66,6 +67,9 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 | `generator.py` | View of the remote, injection of the couplers, resolution of `requires`, selection of the three views, ID assignment, C++ rendering. |
 | `md5.py` | MD5 fingerprint of each view and the related headers. |
 | `links.py` | Links between nodes: couplers, link with the remote, `combus_peer_links.h` (§6). |
+| `proc_sheet.py` | The sheet of a processor: its configuration structure, read from its C++ header (`@cbproc`, `@range`), and the writing of a configuration from YAML values. |
+| `chains.py` | A `.cbchain` file: one processing chain (input, output, its body and its `processing` and `simulation` sections, made of steps or of a block), checked against the sheets and the channels, generated as one `combus_chain_<name>_<stage>.h` per section: the configuration and the state of each step, the array of processors, the descriptor of the chain. The flags of `requires` guard the header. |
+| `chain_layers.py` | The stack of the chains: which section runs at each stage (body, `processing`, `simulation`) after the replacements (module of the core, core, type, machine: the closest wins, stage by stage, within what `protected:` locks, checked against every more generic file), one author per bus, the `in` of a chain an input or its own bus, the channels named by a section existing with its flags. Generated as `combus_chains.h`: the chains and the blocks of each stage. The rules: [Processing Chains in Depth](../../src/core/system/combus/processors/chains.md). |
 | `coherence.py` | Checks that the `BuildContext` matches `pio run -t idedata` (integration test). |
 
 Outside the package: `scripts/combus_scons_hook.py`, `scripts/combus_builder.py`, `scripts/combus_builder_dump_ctx.py`, `scripts/combus_test_add_generated_source.py`.
@@ -162,7 +166,7 @@ On reception, a channel of a link between boards is only written if its `between
 
 ### The Catalogue of BASE Models
 
-`catalogue.py`. A `BASE` channel is a **model**: its complete definition (name, type, safe value, `zeroAt`, theme, label) is written once in `src/core/config/channels/`, read apart like the couplers (`parser.is_catalogue_path()`: discovery never enters it). A machine type picks its models in the `base:` section of its `.mtype` (`load_machine_type_config()`, `MachineTypeConfig.base`), a coupler in the `base:` section of its `<name>.coupler`, with `nodeDirection` required; `parse_picks()` reads both (a name, or `{ id: NAME, ... }`).
+`catalogue.py`. A `BASE` channel is a **model**: its complete definition (name, type, safe value, `zeroAt`, theme, label) is written once in `src/core/config/combus/channels/`, read apart like the couplers (`parser.is_catalogue_path()`: discovery never enters it). A machine type picks its models in the `base:` section of its `.mtype` (`load_machine_type_config()`, `MachineTypeConfig.base`), a coupler in the `base:` section of its `<name>.coupler`, with `nodeDirection` required; `parse_picks()` reads both (a name, or `{ id: NAME, ... }`).
 
 - **The pipeline**: `discover_and_parse()` adds the models the type picks to the parsed documents (`picked_documents()`), with the catalogue file as their source; the rest of the pipeline reads them like any `.cb`. Without a machine type, no model enters.
 - **Refused** (`CatalogueError`, a `ChannelError`): a model with a field of the use (`candidate`, `requires`, a direction, `safeAtInit`), a model that is not `BASE`, an unknown model, the same id in two files; and (`LinkError`) a model picked twice, a parameter a type does not have, a missing `nodeDirection`, a choice that redefines a field of the model. `check_no_local_base()` refuses a `BASE` channel written in a `.cb` outside the catalogue, in discovery and in the folder of a type or a coupler, unless it is a candidate.
@@ -218,7 +222,7 @@ The CLI writes by default into `<root>/out/combus_generated`.
 
 ## 9. SCons Hook
 
-- A single deferred `env.Command`: the generation happens at build time, when `CPPDEFINES` is complete. `varlist=["CPPDEFINES", "CPPPATH", "LIBDEPS"]`. Sources of the command: the `.cb` and `.cbproc` files found by `rglob` under the source folder, the code of the builder and `project_version.h`.
+- A single deferred `env.Command`: the generation happens at build time, when `CPPDEFINES` is complete. `varlist=["CPPDEFINES", "CPPPATH", "LIBDEPS"]`. Sources of the command: the `.cb` and `.cbchain` files found by `rglob` under the source folder, the code of the builder and `project_version.h`.
 - Why `pre:` and a deferred command: in `pre:`, `CPPDEFINES` is not populated yet; in `post:`, the list of sources is already frozen. By only registering a SCons command when the hook loads, the generation runs later with the full environment, before the compilation of the files that include the generated headers. The variables of the `varlist` enter the SCons signature: a change of flags runs the generation again, an identical build does not. An `AddPostAction` would be too late to generate headers (`scripts/combus_builder_dump_ctx.py` uses it legitimately, see §11).
 - The parser resolves its source folder in this order (`resolve_buildroot`): `env["PROJECT_SRC_DIR"]`, then `env["PROJECT_DIR"]/src`, then `project_root/src` (CLI mode), then `cwd/src`. The hook passes `env`, the CLI passes `project_root`.
 - Anti-stale: writing into `<folder>.new`, completeness check (`_check_staging_complete`), then publication (`_publish`). Any error returns a non-zero code to SCons.
@@ -229,7 +233,7 @@ The CLI writes by default into `<root>/out/combus_generated`.
 
 ## 10. Limits and Not Implemented
 
-- **OR merge in C++**: done for `both_or` (`src/core/system/failsafe/README.md#shared-across-the-node`), state in `DigitalComBus.bothOr` (`BothOrMerge`); `uplink_or` and `downlink_or` stay declarative.
+- **OR merge in C++**: done for `both_or` (`src/core/system/modules/failsafe/README.md#shared-across-the-node`), state in `DigitalComBus.bothOr` (`BothOrMerge`); `uplink_or` and `downlink_or` stay declarative.
 - **Real build with two physical boards**: not tested yet.
 - **YAML to `platformio.ini` script**: planned, not written. It must produce a root env (common configuration) and one sub-env per board, single board included, with `HAS_RUNLEVEL_MANAGER` on a single board per machine.
 - **`chains:`**: no canoniser yet (`TODO(ComBus processors)` in `canon/__init__.py`).
@@ -251,9 +255,11 @@ Files of `scripts/combus_builder/tests/`:
 |---|---|
 | `test_canon.py` | channel validation, merge, canonical sort |
 | `test_value.py`, `test_safe_values.py`, `test_fault_value.py`, `test_neutral_value.py` | `value` field: validation, C++ rendering, safe value, `fault`, `CbusNeutral` |
+| `test_enum_value.py` | `value: Enum::NAME`: reading, refusals, C++ name, number in the MD5 |
 | `test_zero_at.py` | `zeroAt` field of an analog channel |
 | `test_flags.py`, `test_coherence.py` | `BuildContext`, coherence with `idedata` |
 | `test_machine_type_filter.py` | machine type filter |
+| `test_machine_filter.py` | the files of a machine, read by its builds only |
 | `test_signature_consistency.py` | `env=` / `project_root=` signatures of `discover_and_parse` |
 | `test_nd1_integration.py`, `test_nd1_multiboard.py` | node, boards, per-board generation |
 | `test_nd2_diffusion.py`, `test_nd6_both_or.py` | `SYSTEM` diffusion, `both_or` |
@@ -261,7 +267,11 @@ Files of `scripts/combus_builder/tests/`:
 | `test_node_category.py` | node category (`IS_MACHINE`, `IS_REMOTE`) and sides of the couplers |
 | `test_directions.py` | `nodeDirection`, `boardDirection`, the main board, the flow of a link from its coupler |
 | `test_catalogue.py` | the catalogue of `BASE` models, the picks of a type and of a coupler |
+| `test_chain_layers.py` | the stack: who replaces whom, stage by stage, the protection, one author per bus |
+| `test_chains.py` | the `.cbchain` format: keys, channels, processors, configurations, states, the generated header, the flags |
+| `test_proc_sheet.py` | the sheet of a processor: fields read from the header, values checked, the initialiser written; tried on the real processors |
 | `test_monkey_generation.py` | random nodes, couplers and catalogues: the rules hold or the builder refuses (`COMBUS_MONKEY_SEEDS`, `COMBUS_MONKEY_SEED0`) |
+| `test_monkey_chains.py` | random stacks of chains against an oracle, and the real chains with a random replacement, generated and compiled (same variables) |
 | `test_generator.py` | views, IDs, C++ rendering, compilation |
 | `test_md5.py` | fingerprints, `ONE_WAY` canonisation |
 | `test_candidates.py` | candidate channels, stable and next MD5, `DEV` field |

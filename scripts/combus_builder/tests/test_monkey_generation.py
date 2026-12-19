@@ -281,8 +281,8 @@ def _run_synthetic(seed: int, tmp: Path):
 
 REAL_TYPES = {
     "dumper_truck": ("MACHINE_TYPE_DUMPER_TRUCK", ["HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE", "HAS_RUNLEVEL_MANAGER",
-                                                    "HAS_INPUT_PROC", "HAS_SIM_PROC", "HAS_IGNIT_KEY", "HAS_VBAT_FAILSAFE",
-                                                    "HAS_BOARD_LINK_FAILSAFE", "HAS_NODE_LINK_FAILSAFE"]),
+                                                    "HAS_INPUT_PROC", "HAS_SIM_PROC", "HAS_IGNIT_KEY", "HAS_FAILSAFE_VBAT",
+                                                    "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_NODE_LINK"]),
     "test_tractor": ("MACHINE_TYPE_TEST_TRACTOR", ["HAS_REMOTE", "HAS_COUPLER_SOCKET_TEST_COUPLER", "HAS_COUPLER_SOCKET_TEST_TOOL",
                                                     "HAS_TEST_COUPLER_ENGAGED_SW", "HAS_FAILSAFE"]),
     "test_trailer": ("MACHINE_TYPE_TEST_TRAILER", ["HAS_COUPLER_PLUG_TEST_COUPLER", "HAS_FAILSAFE"]),
@@ -312,7 +312,7 @@ def _run_real(seed: int, tmp: Path):
                 flags.add("IS_MAINBOARD")
             flags |= {f for f in pool if rng.random() < 0.4}
         else:
-            flags |= {f for f in pool if f in ("HAS_FAILSAFE", "HAS_BOARD_LINK_FAILSAFE", "HAS_VBAT_FAILSAFE") and rng.random() < 0.4}
+            flags |= {f for f in pool if f in ("HAS_FAILSAFE", "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_VBAT") and rng.random() < 0.4}
         boards[b] = flags
     if n > 1 and rng.random() < 0.15:                          # a mistake
         boards[rng.choice(names)] ^= {"IS_MAINBOARD"}
@@ -465,7 +465,7 @@ def _write_tree(root: Path, rng: random.Random):
     """A random catalogue, a type `t` that picks from it, couplers that pick from it; the mistakes written down."""
     mistakes = []
     src = root / "src"
-    (src / "core/config/channels").mkdir(parents=True)
+    (src / "core/config/combus/channels").mkdir(parents=True)
     models = {}
     for i in range(rng.randint(2, 8)):
         type_ = rng.choice(["analog", "digital"])
@@ -484,9 +484,9 @@ def _write_tree(root: Path, rng: random.Random):
         if rng.random() < 0.04:                               # a model that is not a BASE channel
             text = text.replace("scope: BASE", rng.choice(["scope: SYSTEM", "scope: BOARD"]))
             mistakes.append("model not BASE")
-        (src / "core/config/channels" / f"m{i}.cb").write_text(text, encoding="utf-8")
+        (src / "core/config/combus/channels" / f"m{i}.cb").write_text(text, encoding="utf-8")
     if rng.random() < 0.05:                                   # the same id in two files
-        (src / "core/config/channels" / "dup.cb").write_text(
+        (src / "core/config/combus/channels" / "dup.cb").write_text(
             "channels:\n  - id: M0\n    infoName: x\n    type: " + models["M0"]["type"] + "\n    scope: BASE\n    theme: core\n    value: 0\n", encoding="utf-8")
         mistakes.append("duplicate model")
 

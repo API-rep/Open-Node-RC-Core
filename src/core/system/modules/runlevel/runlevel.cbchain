@@ -1,0 +1,95 @@
+# runlevel.cbchain — the run level of the machine: what decides it, step by step
+#
+#   in / out   RUNLEVEL (the value of the loop before, then what the steps write)
+#
+#   power_sw       (HAS_POWER_SWITCH) POWER_SW = 1 while SHUTDOWN: the power is cut.  First, before
+#                  shutdown_hold claims the chain.
+#   shutdown_hold  SHUTDOWN reached → the chain is claimed: nothing behind runs, only a hardware
+#                  reset leaves it.
+#   failsafe       (HAS_FAILSAFE) FAILSAFE_HARD → SHUTDOWN, and the chain is claimed.
+#   start          (HAS_IGNIT_KEY) KEY_ACTIVE rises → STARTING, from any level (it wakes SLEEPING).
+#   stop           (HAS_IGNIT_KEY) KEY_ACTIVE falls → TURNING_OFF, from RUNNING only.
+#   safe_init      (HAS_REMOTE) a start with an input held (INPUTS_SAFE_INIT false) goes back to IDLE.
+#   sleep_timeout  (HAS_IGNIT_KEY) IDLE for 15 min → SLEEPING; without a key nothing could wake it.
+#   failsafe_soft  (HAS_FAILSAFE) FAILSAFE_SOFT → IDLE on every loop, last: over what the key wrote.
+#
+#   KEY_ACTIVE comes from the key module (core/system/modules/key), FAILSAFE_* from the failsafe
+#   (system step), INPUTS_SAFE_INIT from the source manager: they are read in the snapshot.  Who may
+#   write RUNLEVEL: README.md.
+#
+#   protected: chain — a machine may change the configurations (the sleep timeout), not the steps.
+
+chain: runlevel
+in:  RUNLEVEL
+out: RUNLEVEL
+requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER]
+protected: chain
+
+steps:
+
+  - power_sw:                    # POWER_SW = 1 while SHUTDOWN: the power is cut
+      fn: cb_runlevel_flag_fn
+      out: POWER_SW
+      requires: [HAS_POWER_SWITCH]
+      cfg:
+        level: RunLevel::SHUTDOWN
+
+  - shutdown_hold:               # SHUTDOWN reached: the chain is claimed, nothing behind runs
+      fn: cb_runlevel_hold_fn
+      cfg:
+        hold: RunLevel::SHUTDOWN
+
+  - failsafe:                    # a hard fault: SHUTDOWN, and the chain is claimed
+      fn: cb_runlevel_fn
+      in: FAILSAFE_HARD
+      requires: [HAS_FAILSAFE]
+      cfg:
+        high: RunLevel::SHUTDOWN
+        low: null
+        claim: true
+
+  - start:                       # KEY_ACTIVE rises: STARTING, from any level
+      fn: cb_runlevel_once_fn
+      in: KEY_ACTIVE
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        high: RunLevel::STARTING
+        low: null
+        claim: false
+
+  - stop:                        # KEY_ACTIVE falls: TURNING_OFF, from RUNNING only
+      fn: cb_runlevel_once_fn
+      in: KEY_ACTIVE
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        high: null
+        low: RunLevel::TURNING_OFF
+        claim: false
+        from: RunLevel::RUNNING
+
+  - safe_init:                   # a start with an input held: back to IDLE
+      fn: cb_runlevel_fn
+      in: INPUTS_SAFE_INIT
+      requires: [HAS_REMOTE]
+      cfg:
+        high: null
+        low: RunLevel::IDLE
+        claim: false
+        from: RunLevel::STARTING
+
+  - sleep_timeout:               # IDLE for 15 min: SLEEPING
+      fn: cb_timeout_fn
+      requires: [HAS_IGNIT_KEY]
+      cfg:
+        timeoutMs: 900000
+        to: RunLevel::SLEEPING
+        from: RunLevel::IDLE
+
+  - failsafe_soft:               # a soft fault: IDLE on every loop, last
+      fn: cb_runlevel_fn
+      in: FAILSAFE_SOFT
+      requires: [HAS_FAILSAFE]
+      cfg:
+        high: RunLevel::IDLE
+        low: null
+        claim: false

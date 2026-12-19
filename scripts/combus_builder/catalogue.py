@@ -3,7 +3,7 @@
 combus_builder/catalogue.py — the catalogue of BASE channel models.
 
 A model is the COMPLETE definition of a BASE channel (name, type, safe value, zeroAt,
-theme, label), written once in `core/config/channels/`.  A machine type picks its
+theme, label), written once in `core/config/combus/channels/`.  A machine type picks its
 models in the `base` section of its `.mtype`, a coupler in the `base` section of
 `<name>/<name>.coupler`: a choice redefines nothing, it names a model (and, for a
 coupler, gives the `nodeDirection`).
@@ -21,7 +21,7 @@ from typing import Any
 from .canon.channels import ChannelConflictError, ChannelError, validate_channel
 from .parser import CONFIG_EXTENSIONS, is_catalogue_path, parse_yaml_file
 
-CATALOGUE_PARTS = ("core", "config", "channels")
+CATALOGUE_PARTS = ("core", "config", "combus", "channels")
 
 # What belongs to the USE of a channel, never to a model: a model is a validated, stable BASE.
 USE_FIELDS = ("candidate", "requires", "nodeDirection", "boardDirection", "direction", "safeAtInit")
@@ -43,7 +43,7 @@ class Model:
 
 
 def catalogue_folder(buildroot: Path) -> Path:
-    """core/config/channels/ under the build root."""
+    """core/config/combus/channels/ under the build root."""
     return Path(buildroot).joinpath(*CATALOGUE_PARTS)
 
 
@@ -97,7 +97,7 @@ def check_no_local_base(documents) -> None:
             if isinstance(raw, dict) and raw.get("scope") == "BASE" and not raw.get("candidate"):
                 raise CatalogueError(
                     f"{path}: channel {raw.get('id')!r} is BASE: a BASE channel is a model of the catalogue "
-                    f"(core/config/channels/), picked in the .mtype of the type or the .coupler of the coupler; "
+                    f"(core/config/combus/channels/), picked in the .mtype of the type or the .coupler of the coupler; "
                     f"a channel on trial is `candidate: true`")
 
 

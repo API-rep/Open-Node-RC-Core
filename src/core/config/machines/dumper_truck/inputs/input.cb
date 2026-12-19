@@ -5,7 +5,7 @@
 #     any INPUT/SIM processor conditions them.  The three other inputs are in
 #     combus/ (KEY_BTN, DIRECT_DRIVE_BTN, CRUISE_TOGGLE_BTN).
 #   - They are the target side of the mapper of a source (ps4_map.cpp)
-#     and the INPUT side of subsequent processors (THROTTLE_BUS, etc.).
+#     and the INPUT side of subsequent processors (TRACTION_BUS, etc.).
 #   - The remote link carries them (kRemoteLink): the remote sends them.
 #
 # Scope: BOARD, requires: [HAS_REMOTE]
@@ -26,7 +26,7 @@
 # Runtime source chain:
 #   command source (remote_source.h: PS4 module, remote of the project...)
 #                → its mapper → these inputs (uint16_t)
-#                → INPUT chains (THROTTLE_BUS, BRAKE_BUS, etc.) or direct consumers
+#                → INPUT chains (TRACTION_BUS, BRAKE_BUS, etc.) or direct consumers
 #                → consumer (sim_brake, INPUT_SUBGEAR, etc.)
 
 channels:
@@ -42,6 +42,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
   
 - id: STEERING_STICK
   infoName: "Steering stick (raw, LX)"
@@ -50,6 +51,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: DUMP_STICK
   infoName: "Dump stick (raw, RY)"
@@ -58,9 +60,10 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 
-# Brake: released at neutral, full at max (an analog trigger, L2 on a PS4);
-# the INPUT_BRAKE chain rescales it to BRAKE_BUS (0 = released).
+# Brake: a centred input (zeroAt: neutral): 0 when released, +/- CbusSide at full travel.
+# The brake_input chain turns it into BRAKE_BUS (0 = released).
 - id: BRAKE_STICK
   infoName: "Brake stick (raw, L2)"
   type: analog
@@ -68,6 +71,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: CbusNeutral
+  zeroAt: neutral
 # -----------------------------------------------------------------------------
 # DIGITAL — buttons
 # -----------------------------------------------------------------------------

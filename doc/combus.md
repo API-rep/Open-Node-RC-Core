@@ -24,7 +24,7 @@ Each module reads what it needs and writes what it produces. The input module wr
 This is where the ComBus is used the most:
 
 * by the **modules**: inputs, motors, lights, battery, debug dashboard;
-* by the **processor chains**: small processing blocks that read channels, transform them and write others (ramps, inertia, gearbox, cruise control). Chained together, they build the behaviour of a machine without changing the firmware;
+* by the **processing chains**: one for each subsystem of the machine (the steering, the brake, the traction)
 * by the **safety**: the failsafe faults and the run level are channels like the others, so every board of a machine sees them;
 * by the **links**: between the boards and sub-boards of a machine, and between a remote, a machine and its trailer, the channels they share travel.
 
@@ -36,12 +36,12 @@ You do not program a channel: you **declare** it. A few lines in a small text fi
 
 The file lives **next to what it describes**: a machine type, a module, a coupler. At build time, the project is scanned and every `.cb` it finds is taken in, as long as its module is part of the build. Nothing to register, no central list to edit.
 
-The same approach is being extended to the rest of the configuration: the processor chains, then the configuration of the machines and their boards.
+The processing chains are declared the same way, in `.cbchain` files. The configuration of the machines and their boards comes next.
 
 What it brings:
 
 * **Adding a module is simple.** A new function (lights, a winch, a sensor) comes with its own folder: its code, its `.cb`, and later its chains. Drop it into the project, and its channels appear where they are needed. A user can write an extra module without touching the core.
-* **A machine is assembled, not rewritten.** Enable a module, and its channels come with it; leave it out, and they disappear. The channels common to a machine type are written once, in a [catalogue](../src/core/config/channels/README.md), and picked by the types and couplers that use them.
+* **A machine is assembled, not rewritten.** Enable a module, and its channels come with it; leave it out, and they disappear. The channels common to a machine type are written once, in a [catalogue](../src/core/config/combus/channels/README.md), and picked by the types and couplers that use them.
 * **Mistakes show up early.** A name used twice, a channel with no safe value, two boards claiming the same channel: the build refuses it and says why. And before two firmwares exchange anything, they check that they share the same channels.
 
 ---
@@ -54,5 +54,5 @@ What it brings:
 * [`.cb` syntax](configuration/cb_syntax.md): declaring channels.
 * [ComBus Builder](../scripts/combus_builder/README.md): how the channels become code.
 * [ComBus transmission](../src/core/system/combus/protocol/README.md): how the ComBus travels between boards and nodes.
-* [Processors](../src/core/system/combus/processors/~README.md): the processing blocks and their chains.
-* [Failsafe module](../src/core/system/failsafe/README.md): the safety chains.
+* [Processing Chains](processing_chains.md): the behaviour of a machine, subsystem by subsystem.
+* [Failsafe module](../src/core/system/modules/failsafe/README.md): the safety chains.

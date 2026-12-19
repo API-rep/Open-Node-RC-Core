@@ -5,7 +5,7 @@
 
 #include "cb_delay.h"
 
-#include <Arduino.h>  // millis()
+#include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
 
 
@@ -19,11 +19,11 @@
  *   3. The chain is claimed until the input has been on for delayMs.
  */
 
-void cb_delay_fn(CbProc* proc, uint16_t& value, bool& claimed)
+void cb_delay_fn(CbProc* proc, int32_t& value, bool& claimed)
 {
 	const auto* cfg   = static_cast<const CbDelayCfg*>(proc->cfg);
 	auto*       state = static_cast<CbDelayState*>(proc->state);
-	const uint32_t now = millis();
+	const uint32_t now = cb_now_ms();
 	const bool     on  = (proc->inValue != 0u);
 
 		// 1. Rising edge

@@ -1,0 +1,40 @@
+# cockpit.cb — the requests between the subsystems of a machine, and the level switch
+#
+# A request is written by one subsystem and read by another one of the same stage
+# (the cruise control tells the traction what speed to hold).  The movements themselves
+# are the final buses (*_BUS) of the subsystems.
+
+channels:
+
+# The level that drives: false = minimal (the processing alone), true = simulation.
+- id: SIM_ENABLE_CTRL
+  infoName: "Simulation switch"
+  type: digital
+  scope: BASE
+  theme: core
+  value: low
+
+# Gear chosen, by the driver or the automatic selection: 1..N.
+- id: GEAR_CTRL
+  infoName: "Gear chosen"
+  type: analog
+  scope: BASE
+  theme: core
+  value: 0
+
+# Sub-gear: 0 = none, 1..N = the index of the sub-gear.
+- id: GEAR_SUB_CTRL
+  infoName: "Sub-gear"
+  type: analog
+  scope: BASE
+  theme: core
+  value: 0
+
+# Speed the cruise control holds: 0 = off, up to +CbusSide.
+- id: CRUISE_CTRL
+  infoName: "Cruise control speed"
+  type: analog
+  scope: BASE
+  theme: core
+  value: CbusNeutral
+  zeroAt: neutral

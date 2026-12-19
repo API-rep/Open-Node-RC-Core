@@ -9,7 +9,7 @@
  *   analog slot, out of reach of the IDs: the real core runs on it, contract,
  *   frames, loss and safe values.
  *
- *   TX<->RX jumper of the link (GPIO 17 <-> 16), or the echo board.
+ *   TX<->RX jumper of the link (GPIO 18 <-> 19).
  *   Run: pio test -e test_one_type
  *****************************************************************************/
 
@@ -46,7 +46,7 @@ static constexpr ComProtocolCfg kProto = { 115200u, 50u, 100u, 200u };
 static constexpr ComDev kDev = {
     "test_lights", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL, &kProto, LinkActivation::ALWAYS, nullptr
 };
-static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", { 2, 17, 16, 115200u });
+static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", { 2, 18, 19, 115200u });
 
 static UartCtx        s_uartPool[1];
 static CombusTxState  s_txStates[1];
@@ -89,7 +89,7 @@ static void test_row1_the_bus_has_a_mute_slot(void) {
 /** Contract, then frames: a digital channel crosses, only the received one is written, the mute slot is not. */
 static void test_row2_a_frame_crosses_the_link(void) {
     uart_port_register_pool(s_uartPool, 1u);
-    s_port = uart_port_init(&Serial2, 115200u, 17, 16, "test_one_type");
+    s_port = uart_port_init(&Serial2, 115200u, 18, 19, "test_one_type");
     TEST_ASSERT_NOT_NULL(s_port);
     combus_tx_register_pool(s_txStates, 1u);
     combus_rx_register_pool(s_rxStates, 1u);

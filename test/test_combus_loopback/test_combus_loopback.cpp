@@ -113,7 +113,7 @@
  *   their aggregation into FAILSAFE_SOFT belongs to the failsafe chains.
  *
  * @note Runs on the ESP32 board. Group B requires a physical TX↔RX jumper
- *   on the Serial2 pins (GPIO 17 ↔ 16). Run via: pio test -e test_combus_loopback
+ *   on the Serial2 pins (GPIO 18 ↔ 19). Run via: pio test -e test_combus_loopback
  *****************************************************************************/
 
 #include <Arduino.h>
@@ -150,8 +150,8 @@
 
 static constexpr uint32_t kLoopbackBaud = 115200u;
 
-static constexpr int      kTxPin        = 17;     ///< Serial2 TX — connect to kRxPin
-static constexpr int      kRxPin        = 16;     ///< Serial2 RX — connect to kTxPin
+static constexpr int      kTxPin        = 18;     ///< Serial2 TX — connect to kRxPin
+static constexpr int      kRxPin        = 19;     ///< Serial2 RX — connect to kTxPin
 static constexpr uint32_t kRxPollMs     = 50u;    ///< poll budget per frame (ms)
 static constexpr uint8_t  kMonkeyPasses = 8u;     ///< number of random frames to send
 
@@ -426,7 +426,7 @@ static void test_loopback_monkey(void) {
 //
 // The target is a copy of the generated channel layout (layers, directions)
 // with every value cleared. The TX side always sends the SYSTEM prefix, so the
-// frame carries both a BASE channel (THROTTLE_BUS) and a SYSTEM channel
+// frame carries both a BASE channel (TRACTION_BUS) and a SYSTEM channel
 // (RUNLEVEL). Requires the TX↔RX jumper, like Group B.
 // =============================================================================
 
@@ -437,7 +437,7 @@ static ComBus        rxTargetBus = {
     .digitalBus = rxTargetDigital
 };
 
-static constexpr uint8_t  kThrottleIdx  = static_cast<uint8_t>(AnalogComBusID::THROTTLE_BUS);   ///< BASE channel
+static constexpr uint8_t  kThrottleIdx  = static_cast<uint8_t>(AnalogComBusID::TRACTION_BUS);   ///< BASE channel
 static constexpr uint8_t  kRunLevelIdx  = static_cast<uint8_t>(AnalogComBusID::RUNLEVEL);       ///< SYSTEM channel
 static constexpr uint16_t kThrottleVal  = 321u;
 
@@ -525,7 +525,7 @@ static void test_rx_base_link_refuses_system_channels(void) {
 //   - BRAKE_BUS (BASE analog, id=0): present in all 3 views.
 //   - RUNLEVEL (SYSTEM analog): present in combus + combus_system, absent
 //     from combus_base (BASE-only view).
-//   - LIGHTS (BASE digital): present in all 3 views.
+//   - LIGHTS_BUS (BASE digital): present in all 3 views.
 //   - BRAKING (SYSTEM digital): present in combus + combus_system, absent
 //     from combus_base.
 //   The inputs of the type (*_STICK, *_BTN) are BOARD under HAS_REMOTE: not
@@ -575,9 +575,9 @@ static void test_same_memory_object_analog_system_only(void) {
 
 /** Digital: a BASE channel must be the same object in all 3 views. */
 static void test_same_memory_object_digital_base(void) {
-    DigitalComBus& via_full   = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::LIGHTS)];
-    DigitalComBus& via_base = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS)];
-    DigitalComBus& via_system  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS)];
+    DigitalComBus& via_full   = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::LIGHTS_BUS)];
+    DigitalComBus& via_base = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS_BUS)];
+    DigitalComBus& via_system  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS_BUS)];
 
     TEST_ASSERT_EQUAL_PTR(&via_full, &via_base);
     TEST_ASSERT_EQUAL_PTR(&via_full, &via_system);
@@ -610,10 +610,10 @@ static void test_id_prefix_alignment_analog(void) {
                             static_cast<uint8_t>(AnalogComBusBaseID::BRAKE_BUS));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::BRAKE_BUS),
                             static_cast<uint8_t>(AnalogComBusSystemID::BRAKE_BUS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::THROTTLE_BUS),
-                            static_cast<uint8_t>(AnalogComBusBaseID::THROTTLE_BUS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::THROTTLE_BUS),
-                            static_cast<uint8_t>(AnalogComBusSystemID::THROTTLE_BUS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::TRACTION_BUS),
+                            static_cast<uint8_t>(AnalogComBusBaseID::TRACTION_BUS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::TRACTION_BUS),
+                            static_cast<uint8_t>(AnalogComBusSystemID::TRACTION_BUS));
 
     // SYSTEM-only channels: present in combus + combus_system, must agree.
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(AnalogComBusID::RUNLEVEL),
@@ -623,14 +623,14 @@ static void test_id_prefix_alignment_analog(void) {
 /** Prefix alignment: digital counterpart. */
 static void test_id_prefix_alignment_digital(void) {
     // BASE channels.
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS),
-                            static_cast<uint8_t>(DigitalComBusBaseID::HAZARDS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS),
-                            static_cast<uint8_t>(DigitalComBusSystemID::HAZARDS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS),
-                            static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS),
-                            static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS_BUS),
+                            static_cast<uint8_t>(DigitalComBusBaseID::HAZARDS_BUS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::HAZARDS_BUS),
+                            static_cast<uint8_t>(DigitalComBusSystemID::HAZARDS_BUS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS_BUS),
+                            static_cast<uint8_t>(DigitalComBusBaseID::LIGHTS_BUS));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::LIGHTS_BUS),
+                            static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS_BUS));
 
     // SYSTEM-only channels.
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::BRAKING),
@@ -1268,7 +1268,7 @@ static void test_denied_write_is_counted(void) {
 // rxTargetBus) receives frames built from peerBus, as a remote board would send
 // them. FAILSAFE is a both_or channel: value = this board's value OR the live
 // links, a frame never overwrites it, and what is sent on a link never echoes
-// what that link sent (see src/core/system/failsafe/README.md#shared-across-the-node).
+// what that link sent (see src/core/system/modules/failsafe/README.md#shared-across-the-node).
 // =============================================================================
 
 static AnalogComBus  peerAnalog[kNAnalog];
@@ -1952,9 +1952,9 @@ static void test_access_logical_value_bounded_without_overflow(void) {
     const bool zeroAt = slot.zeroAtNeutral;
     slot.zeroAtNeutral = true;                                      // no channel of this env has its zero at neutral
 
-    combus_set_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, INT32_MAX);
+    combus_set_analog(rxTargetBus, AnalogComBusID::TRACTION_BUS, INT32_MAX);
     const uint16_t high = slot.value;
-    combus_set_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, INT32_MIN);
+    combus_set_analog(rxTargetBus, AnalogComBusID::TRACTION_BUS, INT32_MIN);
     const uint16_t low = slot.value;
     slot.zeroAtNeutral = zeroAt;
 
@@ -1966,9 +1966,9 @@ static void test_access_logical_value_bounded_without_overflow(void) {
 static void test_access_undefined_writer_refused(void) {
     resetRxTarget();
     const uint16_t before = rxTargetBus.analogBus[kThrottleIdx].value;
-    TEST_ASSERT_FALSE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, (uint16_t)(before ^ 0x0F0Fu), ChanLayer::UNDEFINED));
+    TEST_ASSERT_FALSE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::TRACTION_BUS, (uint16_t)(before ^ 0x0F0Fu), ChanLayer::UNDEFINED));
     TEST_ASSERT_EQUAL_UINT16(before, rxTargetBus.analogBus[kThrottleIdx].value);
-    TEST_ASSERT_TRUE_MESSAGE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::THROTTLE_BUS, 1234u, ChanLayer::BASE),
+    TEST_ASSERT_TRUE_MESSAGE(combus_link_set_raw_analog(rxTargetBus, AnalogComBusID::TRACTION_BUS, 1234u, ChanLayer::BASE),
                              "a BASE writer refused: the test cannot bite");
 }
 
@@ -2357,7 +2357,7 @@ static void test_inter_node_link_refuses_more_digitals_than_base(void) {
 // by each test, as the builder would have generated them for the board.
 // =============================================================================
 
-/** Encode txComBus with THROTTLE_BUS = value, decode it and apply it with the identity `caller`. */
+/** Encode txComBus with TRACTION_BUS = value, decode it and apply it with the identity `caller`. */
 static void applyThrottleFrame(uint16_t value, ChanLayer caller) {
     fillRandom(0x0D1EC7ul);
     txComBus.analogBus[kThrottleIdx].value = value;
@@ -2366,7 +2366,7 @@ static void applyThrottleFrame(uint16_t value, ChanLayer caller) {
     combus_frame_apply(kCfg, &rxTargetBus, &rxFrame, caller);
 }
 
-/** Set the direction between boards of THROTTLE_BUS on the receiving board, its value at 0. */
+/** Set the direction between boards of TRACTION_BUS on the receiving board, its value at 0. */
 static void throttleOnTarget(Direction direction) {
     resetRxTarget();
     rxTargetAnalog[kThrottleIdx].flow.betweenBoards = direction;
@@ -2394,7 +2394,7 @@ static void test_filter_intra_node_none_is_not_applied(void) {
     TEST_ASSERT_EQUAL_UINT16(0u, rxTargetBus.analogBus[kThrottleIdx].value);
 }
 
-/** The generated arrays: the board is the main board, it produces the BASE (THROTTLE_BUS) and RUNLEVEL. */
+/** The generated arrays: the board is the main board, it produces the BASE (TRACTION_BUS) and RUNLEVEL. */
 static void test_filter_generated_directions(void) {
     TEST_ASSERT_TRUE(AnalogComBusArray[kThrottleIdx].flow.betweenBoards == Direction::Uplink);
     TEST_ASSERT_TRUE(AnalogComBusArray[kRunLevelIdx].flow.betweenBoards == Direction::Uplink);

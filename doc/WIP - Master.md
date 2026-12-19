@@ -11,7 +11,9 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Aucun chantier ouvert.** Le chantier Common channels est clos et archivé : [archive du chantier](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE` dans `src/core/config/channels/`, choisis par les `.mtype` et les couplers). Mergé dans `main` le 2026-12-07, tag `test/common-channels-2026-12-07`. Le chantier suivant est la norme des processors (§2, ordre 2).
+**La norme des processors et le niveau d'exécution sont clos et archivés** : [archive du chantier](<archives/2026-12 - ComBus processors.md>) (les chaînes `.cbchain`, la pile et l'instantané, les blocs, la protection, `SHUTDOWN`, la clé). Branche `processors-rework`, validation interne verte le 2026-12-19 ; reste le tag de test et le merge dans `main` (feu vert du propriétaire). **Le chantier suivant est la traction simulée** ([WIP Traction](<WIP - Traction.md>) : la boîte, le régime, les sous-vitesses, le régulateur), à ouvrir depuis `main`.
+
+**Le chantier Common channels est clos et archivé** : [archive du chantier](<archives/2026-12 - Common channels.md>) (catalogue de modèles `BASE` dans `src/core/config/combus/channels/`, choisis par les `.mtype` et les couplers). Mergé dans `main` le 2026-12-07, tag `test/common-channels-2026-12-07`.
 
 **Le chantier ComBus directions est clos et archivé** : [archive du chantier](<archives/2026-12 - ComBus directions.md>) (`nodeDirection` dans les couplers, `boardDirection` sur les `SYSTEM`, le `BASE` diffusé de la carte mère vers les extensions). Branche `combus-directions-rework`, validation complète verte le 2026-12-06 ; reste le merge dans `main` (feu vert du propriétaire). Le chantier suivant, la norme des channels communs (§2, ordre 1), s'écrira directement dans ce format.
 
@@ -33,7 +35,8 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 | ComBus link rework | effectué | interne + externe | branche supprimée (2026-12-06) | mergé dans `main` (`26f5940`, 2026-12-05) | interne : pytest 1146, 6 suites Unity, banc 53/53. Externe : revues Kimi 02 à 09, essais Volvo aux derniers flashs, tests externes effectués (propriétaire, 2026-12-06). Reste : un essai long à la prochaine démo RC, la Volvo à deux cartes (banc moteurs), le monkey long sur cartes (facultatif) |
 | ComBus directions | effectué | interne | tag `test/combus-directions-2026-12-06` (branche supprimée après merge) | mergé dans `main` (2026-12-06, `--no-ff`) | interne : pytest 1445, 26 mutants, monkey (3000 puis 6000 graines, vert), 10 compilations, 6 suites Unity, banc 53/53. **Reste** : revue indépendante en batterie, sur le tag ([ia-guidelines](ia-guidelines.md) §3.7), essai sur la Volvo (les MD5 changent : reflasher la machine et la télécommande ensemble) |
 | Norme des channels communs | effectué | interne | tag `test/common-channels-2026-12-07` (branche supprimée après merge) | mergé dans `main` (2026-12-07, `--no-ff`) | interne : pytest 1608, mutants, monkey, 10 compilations, 6 suites Unity, banc 53/53 ([archive](<archives/2026-12 - Common channels.md>)). **Reste** : revue indépendante en batterie, sur le tag |
-| Norme des processors | à faire | non | — | — | §2, ordre 2 ; étage système, verrou `HALT` |
+| Norme des processors et niveau d'exécution | effectué | interne + externe (le camion) | `processors-rework` (tag `test/processors-rework-2026-12-19` à poser au merge) | en attente du feu vert | interne : pytest 1949, monkey de la génération et des chaînes (6000 graines chacun), mutants, 10 compilations, 8 suites Unity (410 cas), banc 53/53 ; externe : essais du propriétaire sur le camion (clé, refus, faute douce, `SHUTDOWN` par coupure) ([archive](<archives/2026-12 - ComBus processors.md>)). **Reste** : revue indépendante en batterie, sur le tag ; le passage automatique en `IDLE` après 2 min, pas essayé |
+| Traction simulée | en cours | interne + externe (le camion) | — (à ouvrir depuis `main` après le merge) | — | [WIP Traction](<WIP - Traction.md>) : faits l'inertie, le frein d'inversion, les deux vitesses et le frein hybride ; **reste** la boîte mécanique simulée, le régime, les sous-vitesses, le régulateur |
 | Chaîne de simulation | à faire | non | — | — | §2, ordre 3 |
 | Feux | à faire | non | — | — | §2, ordre 4 |
 | Télécommande | à faire | non | — | — | §2, ordre 5 ; l'embryon 4.0 existe (`3b284d9`) |
@@ -56,8 +59,8 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 
 | Ordre | Chantier | Sous-WIP | Pourquoi à cette place |
 |---|---|---|---|
-| 1 | Norme des channels communs, bibliothèques de processors et de coupleurs types | [ComBus processors](<WIP - ComBus processors.md>) §2.8 | les chantiers suivants reposent sur ces noms |
-| 2 | Norme des processors (flags par thème, paquets, redéfinition) | [ComBus processors](<WIP - ComBus processors.md>) | préalable à la chaîne de simulation |
+| 1 | Norme des channels communs, bibliothèques de processors et de coupleurs types | fait ([archive Common channels](<archives/2026-12 - Common channels.md>)) | les chantiers suivants reposent sur ces noms |
+| 2 | Norme des processors (chaînes, pile, redéfinition par couche) | fait ([archive](<archives/2026-12 - ComBus processors.md>)) | préalable à la chaîne de simulation |
 | 3 | Chaîne de simulation (entrées → simulation → sorties `BASE`) | [Simulation chain](<WIP - Simulation chain.md>) | s'appuie sur la norme des processors |
 | 4 | Feux | [Light rework](<WIP - Light rework.md>) | consommateur des sorties de la simulation |
 | 5 | Télécommande | [Remote firmware](<WIP - Remote firmware.md>) | grande utilisatrice des channels communs |
@@ -86,13 +89,28 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
   - **Ce qui ne change pas** : `DEBUG_SYSTEM` reste le flag de compilation qui fait exister les logs dans le firmware ; la session ne décide que de leur affichage, à l'exécution.
   - **Quand** : après le merge du link rework, ou avec le chantier des transports (ESP-NOW change le chemin chaud des liens). Le module touché : `src/core/system/debug/logging/` (et le tableau de bord, qui partage le port série). Ensuite, mesurer `DEBUG_DASHBOARD` sur la Volvo et rejouer le levier 0.
 
+- **Norme de nommage des bus et des drapeaux** (décidée le 2026-12-13, à appliquer en un commit à part, avant la boîte) :
+  - **Bus** : `FAMILLE_[PARTIE_]RÔLE`, la famille étant le sous-système (la chaîne) qui obéit au bus. Le rôle est le suffixe : `_STICK` / `_BTN` l'entrée brute du pilote, `_CTRL` une demande entre sous-systèmes, `_BUS` le mouvement final d'un sous-système, `_PREF` une préférence du pilote (canal BOARD, voir plus bas). Pas de `_` devant le nom : un identifiant `_` + majuscule est réservé en C++ (macros de la chaîne d'outils), et il ne se range pas avec sa famille. Un nom court : trois mots au plus ; les noms sont générés, un renommage se fait par remplacement dans les `.cb`, les chaînes et les tests, vérifié par les suites.
+  - **Renommage fait** (2026-12-13) : `SUBGEAR_CTRL` → `GEAR_SUB_CTRL` ; les autres noms du catalogue sont conformes (les `TEST_*` sont des modèles de test, hors règle).
+  - **Drapeaux** : `HAS_<DOMAINE>` active le domaine, `HAS_<DOMAINE>_<PARTIE>` précise, toujours avec le domaine en préfixe (`HAS_REMOTE` → `HAS_REMOTE_PS4`, `HAS_COUPLER_*`, `HAS_FAILSAFE_*` : conformes). **Fait** (2026-12-13) : `HAS_BOARD_LINK_FAILSAFE`, `HAS_NODE_LINK_FAILSAFE`, `HAS_VBAT_FAILSAFE` → `HAS_FAILSAFE_BOARD_LINK`, `HAS_FAILSAFE_NODE_LINK`, `HAS_FAILSAFE_VBAT`. **Reste** : `HAS_SIM_PROC` → `HAS_PROC_SIM` et `HAS_INPUT_PROC` retiré, avec les drapeaux de traitement (ci-dessous, « Processors et niveau d'exécution ») ; l'hybride du frein, `HAS_BRAKE_NEUTRAL_HYBRID` (avec la boîte, [WIP Traction](<WIP - Traction.md>)).
+  - **Vérifié par le builder** : un `HAS_X_Y` défini sans son `HAS_X` est une erreur, avec un message clair (aujourd'hui rien ne l'impose).
+  - **Réglage de pilote** : pas de bus BASE (BASE est le contrat du type de machine). Aujourd'hui un champ de `cfg` constexpr (`maneuver` du frein) ; plus tard un canal BOARD de rôle `_PREF` (`BRAKE_MANEUVER_PREF`), écrit par la source, valeur sûre quand personne ne l'écrit. Le canal : la « live config » ([WIP Remote firmware](<WIP - Remote firmware.md>) §6).
+- **Processors et niveau d'exécution : ce qui reste** (fait le 2026-12-19, voir l'[archive](<archives/2026-12 - ComBus processors.md>)) :
+  - **le failsafe en `.cbchain`** : `in: none` et les `requires` par étape existent ; reste le cas des deux écrivains d'un contributeur (la source en C++ et `cb_or_fn`, qui le réarme), à voir à l'écriture ;
+  - **le pilote des sorties de signal** : les `sigDev` ne sont pilotés par personne ; tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel. Il servira au klaxon, aux feux… ;
+  - **la garde de l'extinction volontaire**, refusée tant qu'un nœud est attelé ;
+  - **les drapeaux de traitement** : `HAS_INPUT_PROC` ne change rien (il est partout avec `HAS_REMOTE`) et disparaît ; `HAS_SIM_PROC` devient un interrupteur du builder (défini : il génère les sections `simulation` ; absent : le traitement seul), renommé `HAS_PROC_SIM` ;
+  - **la vue 6 du tableau de bord** : l'organiser par étage, niveau et thème, et y montrer les blocs (seul leur nombre l'est) ;
+  - **le retrait de `layerOk()`** (identité des écritures, `combus_access.cpp`) et **les restes du chemin sans table entre nœuds** (la taille de trame de la vue `BASE`, le comptage `INTER_NODE`, l'attente du MD5 `BASE`, `combus_base_md5.h`) : à retirer avec les protocoles, preuve à part ;
+  - **une fréquence par chaîne** (`every: 50ms`), si le besoin se fait sentir ; auditer d'abord les processors qui avancent d'un pas par appel (`cb_sym_ramp`) ;
+  - **la passe sur le Doxygen des processors** (des briefs courts et lisibles, fichier par fichier), et le sort des vieilles docs de vision (`processors/~README.md`, `COMBUS_PROCESSORS_ROADMAP.md`, en partie périmées).
 - **Common channels : ce qui reste** (fait le 2026-12-07, voir l'[archive](<archives/2026-12 - Common channels.md>)) :
   - thème `sound` à ajouter au catalogue quand les modules son reviendront.
   - un modèle qui change casse tous ses usages (MD5) : à écrire comme changement cassant dans le journal du build et la doc (règle C10).
 - **ComBus directions : ce qui reste** (fait le 2026-12-06, voir l'[archive](<archives/2026-12 - ComBus directions.md>)) :
   - un `boardDirection: downlink` sur un `BASE` (un producteur autre que la carte mère, désigné par `requires` : par exemple `DUMP_ANGLE` sous `HAS_DUMP_SENSOR`, sur la seule extension qui porte le capteur) n'existe pas : un `BASE` est refusé de `requires`. À reprendre au premier cas réel ;
   - **plus tard, à vérifier** : relier deux cartes mères par un coupler pour cumuler deux entrées télécommande (double commande), selon le type (remorque).
-- **Première carte fille : son `HALT`** (revue libre 08, constat 1 ; décidé par le propriétaire, 2026-12-03). Aujourd'hui une fille ne réagit pas à son `FAILSAFE_HARD` : la chaîne du runlevel ne tourne que sur la carte mère (`HAS_INPUT_PROC`).
+- **Première carte fille : son `SHUTDOWN`** (revue libre 08, constat 1 ; décidé par le propriétaire le 2026-12-03, **à revoir** : `HALT` est devenu `SHUTDOWN`, l'extinction du nœud, le 2026-12-18, et la perte d'un lien de carte est une faute dure qui éteint le nœud). Aujourd'hui une fille ne réagit pas à son `FAILSAFE_HARD` : la chaîne du runlevel ne tourne que sur la carte mère (`HAS_RUNLEVEL_MANAGER`). La décision ci-dessous parle encore de `HALT`.
   - **Décidé** : un processeur sur la fille écrit `RUNLEVEL` = `HALT` à chaque cycle où `FAILSAFE_HARD` est vrai (la perte du lien y entre déjà). Il tourne après la réception et le failsafe, avant le `switch` de `main.cpp`. Le canal étant en réception chez elle, ce `HALT` ne part pas sur le lien : la carte mère reste le seul écrivain du nœud.
   - **Sans mémoire** : la fille reprend ce que dit la mère dès que son défaut cesse, même après un faux contact. Le `HALT` tenu jusqu'au reboot est celui de la mère.
   - **Avec ce chantier** : les écritures de `RUNLEVEL` de `main.cpp` (`STARTING` → `RUNNING`, veille, retour à `IDLE`) réservées à son propriétaire (`HAS_RUNLEVEL_MANAGER`).
@@ -104,3 +122,8 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
 - **Relecture de l'application** (`src/machines/main.cpp`, `envCfg`, processors simulés, `volvo_A60H_bruder.cpp`, `core/system/sound/`, profils de son des types de machine). Y traiter les références restantes à l'ancien `sound_module` : le module lumière (`light_core.cpp`, `light_servo_beacon.cpp` sous `SOUND_NODE`, `neopixel/`, voir [Light rework](<WIP - Light rework.md>)), et des commentaires (`esc_dev.cpp`, `combus_types.h`, `include/struct/uart_struct.h`, `sound_struct.h`).
 
 Le reste du backlog : [deferred_features.md](deferred_features.md) et [roadmap.md](roadmap.md).
+
+## 5. Divers, quand on s'ennuiera
+
+- **Coloration des `.cbchain` par sorte de champ** (propriétaire, 2026-12-18) : une petite extension VS Code locale, une grammaire qui colore les canaux (majuscules), les processeurs et les blocs (`cb_…`), les valeurs d'enum (`Enum::NOM`) et les drapeaux (`HAS_…`). Aujourd'hui `.vscode/settings.json` associe déjà `*.cbchain` au YAML ; les chaînes sont écrites en style bloc, un paramètre par ligne.
+

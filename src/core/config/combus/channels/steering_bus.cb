@@ -1,0 +1,14 @@
+# steering_bus.cb — Main steering bus
+#
+# - Written by inputs modules.
+#
+
+channels:
+
+- id: STEERING_BUS
+  infoName: "Steering"
+  type: analog
+  value: CbusNeutral
+  zeroAt: neutral
+  scope: BASE
+  theme: core

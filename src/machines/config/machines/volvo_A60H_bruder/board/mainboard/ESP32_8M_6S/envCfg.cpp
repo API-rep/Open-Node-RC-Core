@@ -59,7 +59,7 @@
       .DevType    = DcDevType::DC_MOTOR,
       .usage      = DevUsage::TRACT_WHEEL,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .comChannel = AnalogComBusID::ESC_SPEED_BUS,     ///< reads inertia-smoothed speed from sim_ramp (SIM_TRACTION output)
+      .comChannel = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
       .pwmFreq    = M_DEF_PWM_FREQ,
       .polInv     = true
     },

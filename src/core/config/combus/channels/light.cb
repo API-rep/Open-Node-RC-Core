@@ -1,0 +1,37 @@
+# light.cb — the light buses of the machines (BASE models)
+#
+# - LIGHTS_BUS: main lights toggle (head + tail).
+# - INDICATOR_LEFT_BUS / INDICATOR_RIGHT_BUS: turn signals.
+# - HAZARDS_BUS: hazard flashers (both indicators at once).
+#
+# Written by the input chain of the machine, read by the light module.
+
+channels:
+
+- id: LIGHTS_BUS
+  infoName: "Main lights toggle"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: INDICATOR_LEFT_BUS
+  infoName: "Left turn indicator"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: INDICATOR_RIGHT_BUS
+  infoName: "Right turn indicator"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: HAZARDS_BUS
+  infoName: "Hazard flashers"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
