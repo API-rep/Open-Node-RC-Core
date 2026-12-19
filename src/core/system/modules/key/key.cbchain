@@ -7,7 +7,7 @@
 #         timeout, the request consumed when the machine stops.  The run-level chain reads
 #         KEY_ACTIVE (start, stop).
 #
-#   protected: chainOnly — a machine may change the configuration (its own key.cbchain, closer to
+#   protected: chain — a machine may change the configuration (its own key.cbchain, closer to
 #   it), not the chain.  longPressMs: 200 ms by default, for a source that makes its pulses by
 #   logic; a button pressed by a human declares its own.
 
@@ -15,7 +15,7 @@ chain: key
 in:  KEY_ACTIVE
 out: KEY_ACTIVE
 requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_IGNIT_KEY, HAS_REMOTE]
-protected: chainOnly
+protected: chain
 
 block: cb_key_update
 reads:

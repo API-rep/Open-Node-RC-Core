@@ -19,7 +19,8 @@ Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
   L10 A chain of a module of the core lives in core/system/modules/: the most generic place,
       replaced by any closer one, unless it is protected.
   L11 `protected:` says what a replacement may change: `none` (the default) everything,
-      `chainOnly` the configurations only, `configOnly` the chain only, `full` nothing.
+      `chain` locks the chain (the configurations stay editable), `config` locks the configurations
+      (the chain stays editable), `full` locks everything.
   L9  A step (a contributor) may add its own flags: it is left out when they are not all
       defined.  The outer `requires` is always stronger: a chain or a section without all its
       flags has no step, whatever the flags of the steps.
@@ -400,28 +401,28 @@ def test_l11_a_full_protection_refuses_any_replacement():
 
 
 def test_l11_chain_only_lets_the_configurations_change():
-    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="chainOnly")
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="chain")
     tuned = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 2})])
     assert resolve(base, tuned)["body"][0].chain is tuned
     rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 1}), step("b")])
-    with pytest.raises(ChainError, match="protected: chainOnly"):
+    with pytest.raises(ChainError, match="protected: chain"):
         resolve(base, rebuilt)
 
 
 def test_l11_config_only_lets_the_chain_change_but_not_the_configurations():
-    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="configOnly")
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a", cfg={"x": 1})], protected="config")
     rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 1}), step("b")])
     assert resolve(base, rebuilt)["body"][0].chain is rebuilt
     tuned = chain("rl", "RL_BUS", where=MACHINE, body=[step("a", cfg={"x": 2})])
-    with pytest.raises(ChainError, match="protected: configOnly"):
+    with pytest.raises(ChainError, match="protected: config"):
         resolve(base, tuned)
 
 
 def test_l11_a_copy_in_between_does_not_open_the_protection():
-    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a")], protected="chainOnly")
+    base = chain("rl", "RL_BUS", where=MODULE, body=[step("a")], protected="chain")
     copy = chain("rl", "RL_BUS", where=TYPE, body=[step("a")])                 # the same, without `protected:`
     rebuilt = chain("rl", "RL_BUS", where=MACHINE, body=[step("a"), step("b")])
-    with pytest.raises(ChainError, match="protected: chainOnly"):
+    with pytest.raises(ChainError, match="protected: chain"):
         resolve(base, copy, rebuilt)
 
 

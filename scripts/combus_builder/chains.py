@@ -68,10 +68,10 @@ SECTION_STAGES = ("processing", "simulation")   # the `sim` level only, written 
 STAGES = (BODY,) + SECTION_STAGES
 BODY_KEYS = ("steps", "block", "cfg", "reads", "writes")   # the body is written at the top of the file
 CHAIN_KEYS = ("chain", "requires", "in", "out", "channels", "body", "protected") + BODY_KEYS + SECTION_STAGES
-# What a replacement may change (`protected:`): `none` everything, `chainOnly` the configurations only (the
-# chain, its steps and its block, is protected), `configOnly` the chain only (the configurations are
-# protected), `full` nothing (the chain cannot be replaced).  `none` when the key is absent.
-PROTECTIONS = ("none", "chainOnly", "configOnly", "full")
+# What `protected:` locks against a replacement: `none` nothing; `chain` the chain (its steps, its block,
+# its stages), its configurations stay editable; `config` the configurations, the chain stays editable;
+# `full` everything (the chain cannot be replaced).  `none` when the key is absent.
+PROTECTIONS = ("none", "chain", "config", "full")
 # A chain without a seed: `in: none` (the value starts from 0, its first step sets it).
 NO_INPUT = "none"
 SECTION_KEYS = ("requires", "steps", "block", "cfg", "reads", "writes")

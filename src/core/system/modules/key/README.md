@@ -6,7 +6,7 @@ The ignition key of a machine: from the pulses of its button to the request to r
 |------|------|
 | `key_active.cb` | Channel `KEY_ACTIVE`, the request to run: the only output of the module. |
 | `cb_key.h/.cpp` | The block `cb_key_update`: the pulses, the state. |
-| `key.cbchain` | The chain `key`, `protected: chainOnly`: a machine changes its configuration only, in a `key.cbchain` of its own. |
+| `key.cbchain` | The chain `key`, `protected: chain`: a machine changes its configuration only, in a `key.cbchain` of its own. |
 
 ## Pulses, not positions
 

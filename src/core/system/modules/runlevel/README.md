@@ -5,7 +5,7 @@ What decides, holds and applies the run level of a machine (IDLE, STARTING, RUNN
 | File | Role |
 |------|------|
 | `runlevel.cb` | Channel `RUNLEVEL` (SYSTEM, owned by the board with `HAS_RUNLEVEL_MANAGER`). |
-| `runlevel.cbchain` | The run-level chain, in the body of the chains (`protected: chainOnly`): the power switch, SHUTDOWN held, failsafe, start, stop, safe init, sleep timeout, soft failsafe. It reads KEY_ACTIVE, the failsafe and the rest of the inputs in the snapshot. |
+| `runlevel.cbchain` | The run-level chain, in the body of the chains (`protected: chain`): the power switch, SHUTDOWN held, failsafe, start, stop, safe init, sleep timeout, soft failsafe. It reads KEY_ACTIVE, the failsafe and the rest of the inputs in the snapshot. |
 
 ## Who writes RUNLEVEL
 

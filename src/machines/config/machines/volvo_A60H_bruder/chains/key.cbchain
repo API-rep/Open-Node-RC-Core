@@ -1,7 +1,7 @@
 # key.cbchain — the key of the Volvo: the configuration of the key module (core/system/modules/key)
 #
 #   The key is TRIANGLE of the PS4, a button pressed by a human: a long pulse is 3 s.
-#   The chain is `protected: chainOnly` in the module: only the configuration changes here.
+#   The chain is `protected: chain` in the module: only the configuration changes here.
 
 chain: key
 in:  KEY_ACTIVE

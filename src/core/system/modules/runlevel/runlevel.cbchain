@@ -17,13 +17,13 @@
 #   (system step), INPUTS_SAFE_INIT from the source manager: they are read in the snapshot.  Who may
 #   write RUNLEVEL: README.md.
 #
-#   protected: chainOnly — a machine may change the configurations (the sleep timeout), not the steps.
+#   protected: chain — a machine may change the configurations (the sleep timeout), not the steps.
 
 chain: runlevel
 in:  RUNLEVEL
 out: RUNLEVEL
 requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER]
-protected: chainOnly
+protected: chain
 
 steps:
 

@@ -55,7 +55,7 @@ SEED0 = int(os.environ.get("COMBUS_MONKEY_SEED0", "0"))
 SEEDS = [pytest.param(s, id=f"seed={s}") for s in range(SEED0, SEED0 + N_SEEDS)]
 
 BODY = "body"
-PROTECTIONS = ("none", "chainOnly", "configOnly", "full")
+PROTECTIONS = ("none", "chain", "config", "full")
 
 
 # =============================================================================
@@ -162,10 +162,10 @@ def protection_allows(upper: dict, lower: dict) -> bool:
     """What `protected:` of `lower` lets `upper` change, stage by stage of `upper`."""
     if lower["protected"] == "full":
         return False
-    if lower["protected"] == "chainOnly":
+    if lower["protected"] == "chain":
         su, sl = _structure(upper), _structure(lower)
         return all(su[st] == sl.get(st) for st in su)
-    if lower["protected"] == "configOnly":
+    if lower["protected"] == "config":
         for st, sec in upper["stages"].items():
             old = lower["stages"].get(st)
             if old is None:

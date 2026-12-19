@@ -118,11 +118,11 @@ def _check_protection(new: Chain, old: Chain) -> None:
     # A replacement may write some stages only: each one it writes is compared with the one it replaces.
     old_s, new_s = _structure(old), _structure(new)
     old_c, new_c = _configs(old), _configs(new)
-    if old.protected == "chainOnly" and any(new_s[st] != old_s.get(st) for st in new_s):
-        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: chainOnly`: "
+    if old.protected == "chain" and any(new_s[st] != old_s.get(st) for st in new_s):
+        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: chain`: "
                          f"only the configurations may change, not the steps, the block or the stages")
-    if old.protected == "configOnly" and any(_config_changed(new_c[st], old_c.get(st)) for st in new_c):
-        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: configOnly`: "
+    if old.protected == "config" and any(_config_changed(new_c[st], old_c.get(st)) for st in new_c):
+        raise ChainError(f"{new.path.name} replaces {old.path.name} ('{old.name}'), which is `protected: config`: "
                          f"the configurations may not change")
 
 
