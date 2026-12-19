@@ -144,6 +144,7 @@ def resolve_buildroot(env: Any | None, project_root: Path | None = None) -> Path
 def discover_config_files(
     buildroot: Path,
     machine_type: str | None = None,
+    machine_flags=None,
 ) -> list[Path]:
     """
     Recursively walk `buildroot` and return every file whose extension
@@ -160,6 +161,10 @@ def discover_config_files(
                     core/config/machines/<other_type>/ are excluded from
                     the result. When None (default), every machine type
                     profile is excluded (see filter_files_by_machine_type).
+      machine_flags: the flags of the build. A file under
+                    machines/config/machines/<x>/ is kept only if they hold
+                    MACHINE_<X> (see filter_files_by_machine). None: no
+                    machine, every file of a machine is excluded.
 
     The machine-type filter is applied HERE — after the file walk, before
     the returned list is consumed by the rest of the pipeline.  The filter
@@ -194,8 +199,12 @@ def discover_config_files(
     # kept either (see filter_files_by_machine_type).
     # Local import to keep parser.py importable even if the machine_type
     # module is in flux.
-    from .machine_type import filter_files_by_machine_type
+    from .machine_type import MachineDirError, filter_files_by_machine, filter_files_by_machine_type
     found = filter_files_by_machine_type(found, machine_type)
+    try:
+        found = filter_files_by_machine(found, machine_flags)
+    except MachineDirError as e:
+        raise ParseError(buildroot, str(e)) from e
 
     # A coupler (core/config/couplers/<name>/) is read apart,
     # only for the couplers declared by the node (links.load_coupler_channels),
@@ -365,6 +374,7 @@ def discover_and_parse(
     env: Any | None = None,
     project_root: Path | None = None,
     machine_type: str | None = None,
+    machine_flags=None,
 ) -> tuple[Path, list[Path], list[tuple[Path, str, Any]]]:
     """
     Discovery pipeline: resolve buildroot, discover config files, parse them.
@@ -375,14 +385,15 @@ def discover_and_parse(
 
     The optional `machine_type` parameter is forwarded to
     discover_config_files(): files under core/config/machines/<other_type>/
-    are excluded before parsing.
+    are excluded before parsing; `machine_flags` likewise keeps the files of
+    the machine of the build only (machines/config/machines/<x>/).
 
     This filter is applied ONCE for the whole node (the orchestrator
     calls discover_and_parse() exactly once, before the diffusion). See
     combus_scons_hook._generate_combus_action for the call site.
     """
     buildroot = resolve_buildroot(env, project_root)
-    files = discover_config_files(buildroot, machine_type=machine_type)
+    files = discover_config_files(buildroot, machine_type=machine_type, machine_flags=machine_flags)
     parsed = parse_all(files)
     from .catalogue import check_no_local_base
     check_no_local_base(parsed)

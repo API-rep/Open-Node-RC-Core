@@ -551,7 +551,7 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
     from scripts.combus_builder.parser import discover_config_files
     from scripts.combus_builder.proc_sheet import load_headers
 
-    chain_paths = [p for p in discover_config_files(Path(src_root), machine_type) if p.suffix == ".cbchain"]
+    chain_paths = [p for p in discover_config_files(Path(src_root), machine_type, flags) if p.suffix == ".cbchain"]
     if not chain_paths:
         _safe_write(Path(out_dir) / "combus_chains.h", render_stages({}))
         return 0
@@ -722,7 +722,7 @@ def _generate_combus_action(target, source, env):
 
     # --- 5. Discover + parse (with machine_type filter) -----------------
     try:
-        _, _, parsed = discover_and_parse(env=env, machine_type=machine_type)
+        _, _, parsed = discover_and_parse(env=env, machine_type=machine_type, machine_flags=ctx.all_names())
     except ParseError as e:
         sys.stderr.write(
             f"[combus_scons_action] FATAL: YAML parse failed: {e}\n"        )

@@ -248,3 +248,53 @@ def filter_files_by_machine_type(files, machine_type: str | None) -> list:
             continue
         kept.append(p)
     return kept
+
+
+# =============================================================================
+# THE FILES OF A MACHINE
+# =============================================================================
+#
+# The same rule as for the type, one level closer: a file under
+# `machines/config/machines/<x>/` belongs to the machine <x>, and is read only by a build that
+# defines `MACHINE_<X>` (the name of the folder in capitals: `volvo_A60H_bruder` ->
+# `MACHINE_VOLVO_A60H_BRUDER`).  The prefix keeps a machine apart from a type of the same name
+# (`MACHINE_DUMPER_TRUCK`, `MACHINE_TYPE_DUMPER_TRUCK`): a folder of a machine cannot start with
+# `type_`.
+
+_MACHINE_DIR = ("machines", "config", "machines")
+
+
+class MachineDirError(Exception):
+    """A folder of a machine whose flag would read as the flag of a machine type."""
+
+
+def machine_dir_of(path) -> str | None:
+    """The folder of the machine a file belongs to (`volvo_A60H_bruder`), or None."""
+    parts = tuple(path.parts)
+    for i in range(len(parts) - 4):                 # the folder of the machine, then at least a file
+        if parts[i:i + 3] == _MACHINE_DIR:
+            return parts[i + 3]
+    return None
+
+
+def machine_flag(folder: str) -> str:
+    """The build flag of the machine of a folder: `MACHINE_<FOLDER>`, in capitals."""
+    if folder.upper().startswith("TYPE_"):
+        raise MachineDirError(f"machines/config/machines/{folder}/: a folder of a machine cannot start with "
+                              f"`type_`, its flag would read as a machine type (MACHINE_TYPE_...)")
+    return "MACHINE_" + folder.upper()
+
+
+def filter_files_by_machine(files, flags) -> list:
+    """Keep the files of no machine, and those of the machine whose flag is in `flags`.
+
+    `flags`: the names of the flags of the build (None: no machine, every file of a machine is left).
+    The returned list preserves the input order.
+    """
+    flags = set(flags or ())
+    kept: list = []
+    for p in files:
+        folder = machine_dir_of(p)
+        if folder is None or machine_flag(folder) in flags:
+            kept.append(p)
+    return kept

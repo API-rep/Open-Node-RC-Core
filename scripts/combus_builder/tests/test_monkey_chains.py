@@ -397,6 +397,7 @@ def _run_synthetic(seed: int, tmp: Path):
 # =============================================================================
 
 TYPE_DIR, TYPE_FLAG = "dumper_truck", "MACHINE_TYPE_DUMPER_TRUCK"
+MACHINE = "MACHINE_VOLVO_A60H_BRUDER"          # the machine whose own chains (its key) join the stack
 POOL = ["HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE", "HAS_RUNLEVEL_MANAGER", "HAS_INPUT_PROC", "HAS_SIM_PROC",
         "HAS_IGNIT_KEY", "HAS_POWER_SWITCH", "HAS_FAILSAFE_VBAT", "HAS_FAILSAFE_BOARD_LINK"]
 MONKEY_MACHINE = "machines/config/machines/monkey/chains"
@@ -416,7 +417,7 @@ def _real_chains():
     global _REAL
     if _REAL is None:
         from scripts.combus_builder.parser import discover_config_files
-        _REAL = load_chains([p for p in discover_config_files(SRC, TYPE_DIR) if p.suffix == ".cbchain"])
+        _REAL = load_chains([p for p in discover_config_files(SRC, TYPE_DIR, {MACHINE}) if p.suffix == ".cbchain"])
     return _REAL
 
 
@@ -484,7 +485,7 @@ def _compiles(out: Path, flags: set[str]):
 def _run_real(seed: int, tmp: Path, monkeypatch):
     rng = random.Random(seed)
     real = _real_chains()
-    flags = {"IS_MACHINE", "IS_MAINBOARD", TYPE_FLAG} | set(_some(rng, POOL, 0.6))
+    flags = {"IS_MACHINE", "IS_MAINBOARD", TYPE_FLAG, MACHINE} | set(_some(rng, POOL, 0.6))
     if rng.random() < 0.6:                                   # most boards have the run level with the key
         flags |= {"HAS_RUNLEVEL_MANAGER", "HAS_INPUT_PROC"}
 
