@@ -90,7 +90,7 @@ def _write_cb(path: Path, body: str) -> Path:
 
 def test_detect_returns_none_when_no_machine_type_flag():
     """A context with zero MACHINE_TYPE_* flags resolves to None."""
-    ctx = _ctx_with({"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER"})
+    ctx = _ctx_with({"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER"})
     assert detect_machine_type(ctx) is None
 
 
@@ -145,7 +145,7 @@ def test_detect_with_other_unrelated_flags():
     """Unrelated defines do NOT confuse the detector."""
     ctx = _ctx_with({
         "IS_MACHINE",
-        "MACHINE_VOLVO_A60_H_BRUDER",
+        "MACHINE_VOLVO_A60H_BRUDER",
         "HAS_FAILSAFE",
         "MACHINE_TYPE_DUMPER_TRUCK",
         "DEBUG_DASHBOARD",

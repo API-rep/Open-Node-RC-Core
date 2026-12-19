@@ -302,7 +302,7 @@ def test_skip_action_succeeds_with_all_artefacts(hook, tmp_path):
 # Node mode: every expected artefact must actually be produced
 # =============================================================================
 
-ROOT_FLAGS = {"IS_MACHINE", "HAS_FAILSAFE", "MACHINE_VOLVO_A60_H_BRUDER"}
+ROOT_FLAGS = {"IS_MACHINE", "HAS_FAILSAFE", "MACHINE_VOLVO_A60H_BRUDER"}
 MAIN_FLAGS = ROOT_FLAGS | {
     "IS_MAINBOARD", "BOARD_ESP32_8M_6S", "HAS_FAILSAFE_VBAT", "VBAT_LIPO",
     "HAS_FAILSAFE_BOARD_LINK", "HAS_FAILSAFE_NODE_LINK", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY",

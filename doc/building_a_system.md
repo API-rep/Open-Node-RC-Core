@@ -73,7 +73,7 @@ dedicated section and reference it from both:
 ; Machine identity shared between the machine node and its paired sound node.
 [volvo_A60H_id]
 build_flags =
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
 
 [env:volvo_A60H_bruder]
 extends = env:machines
@@ -107,7 +107,7 @@ directly in `platformio.ini`.
 Example:
 
 ```ini
--D MACHINE_VOLVO_A60_H_BRUDER
+-D MACHINE_VOLVO_A60H_BRUDER
 ```
 
 `MACHINE` identifies one specific hardware build (this Volvo A60H Bruder

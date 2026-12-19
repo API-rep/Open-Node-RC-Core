@@ -86,7 +86,7 @@ channels:
 """
 
 # Fictitious platformio.ini with a node of 2 sub-envs.
-# The mother env has IS_MACHINE + MACHINE_VOLVO_A60_H_BRUDER.
+# The mother env has IS_MACHINE + MACHINE_VOLVO_A60H_BRUDER.
 # The mainboard sub-env adds IS_MAINBOARD + BOARD_ESP32_8M_6S.
 # The soundboard sub-env adds IS_EXT_BOARD + BOARD=SOUND_BOARD_ESP32.
 FICTITIOUS_INI_NODE = """\
@@ -99,7 +99,7 @@ build_flags =
 build_flags =
     ${env.build_flags}
     -D IS_MACHINE
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
 
 [env:volvo_A60H_bruder_mainboard]
 build_flags =
@@ -120,19 +120,19 @@ EXPECTED_DEFINES_PER_ENV: dict[str, set[str]] = {
     "volvo_A60H_bruder": {
         "COMMON_FLAG",
         "IS_MACHINE",
-        "MACHINE_VOLVO_A60_H_BRUDER",
+        "MACHINE_VOLVO_A60H_BRUDER",
     },
     "volvo_A60H_bruder_mainboard": {
         "COMMON_FLAG",
         "IS_MACHINE",
-        "MACHINE_VOLVO_A60_H_BRUDER",
+        "MACHINE_VOLVO_A60H_BRUDER",
         "IS_MAINBOARD",
         "BOARD_ESP32_8M_6S",
     },
     "volvo_A60H_bruder_soundboard": {
         "COMMON_FLAG",
         "IS_MACHINE",
-        "MACHINE_VOLVO_A60_H_BRUDER",
+        "MACHINE_VOLVO_A60H_BRUDER",
         "IS_EXT_BOARD",
     },
 }
@@ -272,12 +272,12 @@ def test_generate_per_board_mother_uses_static_resolution() -> None:
     Setup:
       - pio_env = "volvo_A60H_bruder_mainboard" (a SUB-env)
       - live_ctx = BuildContext with mainboard defines
-        (IS_MACHINE, MACHINE_VOLVO_A60_H_BRUDER, IS_MAINBOARD, BOARD_ESP32_8M_6S)
+        (IS_MACHINE, MACHINE_VOLVO_A60H_BRUDER, IS_MAINBOARD, BOARD_ESP32_8M_6S)
       - node_mother_env = "volvo_A60H_bruder"
 
     Expected:
       - The mother entry (board_id=None) must use a BuildContext with
-        ONLY the mother env's defines (IS_MACHINE, MACHINE_VOLVO_A60_H_BRUDER),
+        ONLY the mother env's defines (IS_MACHINE, MACHINE_VOLVO_A60H_BRUDER),
         NOT the mainboard defines (IS_MAINBOARD must be ABSENT).
       - The mainboard entry (board_id="mainboard") must use a
         BuildContext with the mainboard defines (IS_MAINBOARD present).
@@ -292,7 +292,7 @@ def test_generate_per_board_mother_uses_static_resolution() -> None:
             project_root,
             defines={
                 "IS_MACHINE",
-                "MACHINE_VOLVO_A60_H_BRUDER",
+                "MACHINE_VOLVO_A60H_BRUDER",
                 "IS_MAINBOARD",
                 "BOARD_ESP32_8M_6S",
             },
@@ -345,8 +345,8 @@ def test_generate_per_board_mother_uses_static_resolution() -> None:
         assert "IS_MACHINE" in mother_ctx.defines, (
             f"mother ctx should have IS_MACHINE, got {sorted(mother_ctx.defines)}"
         )
-        assert "MACHINE_VOLVO_A60_H_BRUDER" in mother_ctx.defines, (
-            f"mother ctx should have MACHINE_VOLVO_A60_H_BRUDER, "
+        assert "MACHINE_VOLVO_A60H_BRUDER" in mother_ctx.defines, (
+            f"mother ctx should have MACHINE_VOLVO_A60H_BRUDER, "
             f"got {sorted(mother_ctx.defines)}"
         )
         assert "IS_MAINBOARD" not in mother_ctx.defines, (
@@ -423,7 +423,7 @@ def test_generate_per_board_mother_uses_live_ctx() -> None:
     Setup:
       - pio_env = "volvo_A60H_bruder" (the MOTHER env)
       - live_ctx = BuildContext with mother defines
-        (IS_MACHINE, MACHINE_VOLVO_A60_H_BRUDER)
+        (IS_MACHINE, MACHINE_VOLVO_A60H_BRUDER)
       - node_mother_env = "volvo_A60H_bruder"
 
     Expected:
@@ -440,7 +440,7 @@ def test_generate_per_board_mother_uses_live_ctx() -> None:
         # --- Setup: live_ctx is the mother env's context ---
         live_ctx = _make_fake_build_context(
             project_root,
-            defines={"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER"},
+            defines={"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER"},
             source="live",
         )
 
@@ -489,7 +489,7 @@ def test_generate_per_board_mother_uses_live_ctx() -> None:
             f"building the mother env, got source={mother_ctx.cppdefines_source!r}"
         )
         assert "IS_MACHINE" in mother_ctx.defines
-        assert "MACHINE_VOLVO_A60_H_BRUDER" in mother_ctx.defines
+        assert "MACHINE_VOLVO_A60H_BRUDER" in mother_ctx.defines
         print(f"  OK   mother ctx: defines={sorted(mother_ctx.defines)}, "
               f"source={mother_ctx.cppdefines_source!r} (live, as expected)")
 
@@ -553,13 +553,13 @@ def test_resolve_build_context_static_real_project_config() -> None:
         # should have:
         #   - COMMON_FLAG (from [env])
         #   - IS_MACHINE (from mother)
-        #   - MACHINE_VOLVO_A60_H_BRUDER (from mother)
+        #   - MACHINE_VOLVO_A60H_BRUDER (from mother)
         #   - IS_MAINBOARD (from mainboard)
         #   - BOARD_ESP32_8M_6S (from mainboard)
         expected_defines = {
             "COMMON_FLAG",
             "IS_MACHINE",
-            "MACHINE_VOLVO_A60_H_BRUDER",
+            "MACHINE_VOLVO_A60H_BRUDER",
             "IS_MAINBOARD",
             "BOARD_ESP32_8M_6S",
         }
@@ -587,7 +587,7 @@ def test_resolve_build_context_static_real_project_config() -> None:
         expected_mother_defines = {
             "COMMON_FLAG",
             "IS_MACHINE",
-            "MACHINE_VOLVO_A60_H_BRUDER",
+            "MACHINE_VOLVO_A60H_BRUDER",
         }
         missing_mother = expected_mother_defines - mother_ctx.defines
         assert not missing_mother, (

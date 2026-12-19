@@ -8,7 +8,7 @@
  *******************************************************************************
  */
 
-#if defined (MACHINE_VOLVO_A60_H_BRUDER)
+#if defined (MACHINE_VOLVO_A60H_BRUDER)
   
   #include "volvo_A60H_bruder.h"
   
@@ -66,6 +66,6 @@
     },
   };
   
-#endif  // MACHINE_VOLVO_A60_H_BRUDER
+#endif  // MACHINE_VOLVO_A60H_BRUDER
 
 // EOF volvo_A60H_bruder.cpp

@@ -39,7 +39,7 @@ A machine family is **not** a single vehicle instance. It is a reusable configur
 Selection happens in two stages:
 
 ```text
--D MACHINE_VOLVO_A60_H_BRUDER            (platformio.ini)
+-D MACHINE_VOLVO_A60H_BRUDER            (platformio.ini)
 -D MACHINE_TYPE_DUMPER_TRUCK             (platformio.ini, same block)
   └─► machines.h                          (src/machines/config/machines/)
         └─► volvo_A60H_bruder.h           vehicle instance configuration
@@ -134,7 +134,7 @@ Optional sound-related definitions (engine sound profile of the family). They ar
 [volvo_A60H_id]
 build_flags =
     -D IS_MACHINE
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
     -D MACHINE_TYPE_DUMPER_TRUCK
 ```
 

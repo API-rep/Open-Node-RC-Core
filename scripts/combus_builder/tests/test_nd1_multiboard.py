@@ -72,7 +72,7 @@ build_flags =
 build_flags =
     ${env.build_flags}
     -D IS_MACHINE
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
 
 [env:volvo_A60H_bruder_mainboard]
 build_flags =
@@ -98,7 +98,7 @@ build_flags =
 build_flags =
     ${env.build_flags}
     -D IS_MACHINE
-    -D MACHINE_VOLVO_A60_H_BRUDER
+    -D MACHINE_VOLVO_A60H_BRUDER
 """
 
 
@@ -175,7 +175,7 @@ def test_legacy_mode() -> None:
         canon = canonize(parsed)
         ctx = _make_fake_build_context(
             project_root,
-            defines={"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER"},
+            defines={"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER"},
         )
         sel = generate(canon.canonical_definitions, ctx, out_dir)
 
@@ -244,12 +244,12 @@ def test_node_mode_2_boards() -> None:
         boards_ctx: dict[str | None, BuildContext] = {}
         boards_ctx["mainboard"] = _make_fake_build_context(
             project_root,
-            defines={"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER",
+            defines={"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER",
                      "IS_MAINBOARD", "BOARD_ESP32_8M_6S"},
         )
         boards_ctx["soundboard"] = _make_fake_build_context(
             project_root,
-            defines={"IS_MACHINE", "MACHINE_VOLVO_A60_H_BRUDER",
+            defines={"IS_MACHINE", "MACHINE_VOLVO_A60H_BRUDER",
                      "IS_EXT_BOARD"},
             values={"BOARD": "SOUND_BOARD_ESP32"},
         )

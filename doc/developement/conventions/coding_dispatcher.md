@@ -40,7 +40,7 @@ Example:
 ```text
 -D VBAT_LIPO
 -D VBAT_NONE
--D MACHINE_VOLVO_A60_H_BRUDER
+-D MACHINE_VOLVO_A60H_BRUDER
 ```
 
 Numeric comparisons shall not be used.

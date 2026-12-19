@@ -8,7 +8,7 @@
 #pragma once
 
 /* TP dumper trucks */
-#if defined (MACHINE_VOLVO_A60_H_BRUDER)
+#if defined (MACHINE_VOLVO_A60H_BRUDER)
   #include "volvo_A60H_bruder/volvo_A60H_bruder.h"
 
 // #elif defined (MACHINE_ANOTHER_MACHINE)

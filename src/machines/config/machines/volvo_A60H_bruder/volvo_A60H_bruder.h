@@ -24,7 +24,7 @@
  */
 #pragma once
 
-#if defined (MACHINE_VOLVO_A60_H_BRUDER)
+#if defined (MACHINE_VOLVO_A60H_BRUDER)
 
   // The machine class (MACHINE_TYPE_DUMPER_TRUCK) is no longer defined here: it is a
   // build flag set with the machine identity in platformio.ini ([volvo_A60H_id]), so
@@ -89,6 +89,6 @@
     // No #else error here: the remote envs include this file for
     // kVehicleName only — they define neither flag.
 
-#endif  // MACHINE_VOLVO_A60_H_BRUDER
+#endif  // MACHINE_VOLVO_A60H_BRUDER
 
 // EOF volvo_A60H_bruder.h
