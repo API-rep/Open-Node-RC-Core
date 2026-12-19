@@ -5,6 +5,7 @@ This section describes the file formats that configure an Open RC Node system. E
 | Format | Extension | Role | Reference |
 |---|---|---|---|
 | ComBus channel declaration | `.cb` (YAML) | Declares the ComBus channels (identifier, type, scope, direction, activation, safe value). Read by the ComBus Builder at build time. | [cb_syntax.md](cb_syntax.md) |
+| Processing chain | `.cbchain` (YAML) | Declares one processing chain: a subsystem of the machine, its steps or its block, their configuration, its protection. Read by the ComBus Builder at build time. | [cbchain_syntax.md](cbchain_syntax.md) |
 
 ## Common Rules
 

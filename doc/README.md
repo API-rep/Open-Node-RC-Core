@@ -86,7 +86,7 @@ Topics include:
 * Operating modes
 * Configuration examples and reference
 
-See [Configuration files](configuration/README.md) — syntax reference for each configuration file format (ComBus channels `.cb`).
+See [Configuration files](configuration/README.md) — syntax reference for each configuration file format (ComBus channels `.cb`, processing chains `.cbchain`).
 
 ---
 
@@ -97,6 +97,7 @@ If you plan to contribute to Open RC Node or understand its internal architectur
 Topics include:
 
 * [ComBus](combus.md) — the shared register, nodes and the links between them
+* [Processing Chains](processing_chains.md) — the behaviour of a machine, subsystem by subsystem
 * [Core Architecture](core_architecture.md)
 * [Board Architecture](board_architecture.md) - Hardware design and responsabity
 * Modules
