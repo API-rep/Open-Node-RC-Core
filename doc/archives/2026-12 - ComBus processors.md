@@ -2,7 +2,7 @@
 
 Document **figé** : il n'est plus tenu à jour. Il garde ce qu'une session neuve doit savoir du chantier sans relire ses conversations. Il réunit deux WIP menés sur la même branche : *ComBus processors* et *RunLevel manager*. Le concept et la doc sont dans la doc du projet, en anglais : [chaînes de traitement](../processing_chains.md), [syntaxe `.cbchain`](../configuration/cbchain_syntax.md), [les chaînes en détail](../../src/core/system/combus/processors/chains.md), [les processors](../../src/core/system/combus/processors/README.md), [module runlevel](../../src/core/system/modules/runlevel/README.md), [module clé](../../src/core/system/modules/key/README.md). L'historique détaillé est dans git (`git log main..processors-rework`, 86 commits avant la clôture).
 
-Archivé le 2026-12-19. État : tout est commité et poussé, la validation interne est verte (§4) ; le tag de test et le merge dans `main` attendent le feu vert du propriétaire. Ouvert le 2026-12-08 (le WIP processors existait depuis le 2026-10-25, le WIP RunLevel depuis le 2026-12-14).
+Archivé le 2026-12-19. État : tout est commité et poussé, la validation interne est verte (§4) ; mergé dans `main` le 2026-12-19 (`925f11e`, `--no-ff`), branche supprimée. Point de test : le tag annoté `test/processors-rework-2026-12-19`. Ouvert le 2026-12-08 (le WIP processors existait depuis le 2026-10-25, le WIP RunLevel depuis le 2026-12-14).
 
 ---
 
