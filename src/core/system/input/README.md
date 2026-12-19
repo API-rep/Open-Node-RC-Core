@@ -146,7 +146,7 @@ Paths set aside, and why:
 
 ## Open Points
 
-* **The identity of the writes** (`layerOk()`): kept as it is, since it refuses nothing in a valid configuration (the code of the board writes as `BOARD`, the links only write their view or their table). Its removal goes to the [ComBus processors](<../../../../doc/WIP - ComBus processors.md>) work site, after two steps: a check of the builder (the table of a link that is not a source never aims at a `BOARD` channel), and the scope of the link, instead of the identity, to tell a link to another node (`combus_frame.cpp`).
+* **The identity of the writes** (`layerOk()`): kept as it is, since it refuses nothing in a valid configuration (the code of the board writes as `BOARD`, the links only write their view or their table). Its removal waits in the [master of the work sites](<../../../../doc/WIP - Master.md>) (§4), after two steps: a check of the builder (the table of a link that is not a source never aims at a `BOARD` channel), and the scope of the link, instead of the identity, to tell a link to another node (`combus_frame.cpp`).
 * **What the remote receives back**: today the link only carries what the remote sends. The feedback of a controller (rumble, light bar) would be output channels of its source, with their own mapper. To be seen with the firmware of the remote.
 * **Changing a mapper while running**: when a change is allowed, who calls the door, and where the table is kept across reboots.
 

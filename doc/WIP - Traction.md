@@ -1,6 +1,6 @@
 # WIP - Traction
 
-Cahier des charges de la **traction simulée** du dumper : le premier ensemble à utiliser la pile d'exécution figée le 2026-12-12 ([WIP ComBus processors](<WIP - ComBus processors.md>) §5.9). Ouvert le 2026-12-11, réécrit le 2026-12-12 selon cette norme. Public : le propriétaire, qui corrige les valeurs par défaut, et les sessions de travail.
+Cahier des charges de la **traction simulée** du dumper : le premier ensemble à utiliser la pile d'exécution figée le 2026-12-12 ([chaînes en détail](../src/core/system/combus/processors/chains.md)). Ouvert le 2026-12-11, réécrit le 2026-12-12 selon cette norme. Public : le propriétaire, qui corrige les valeurs par défaut, et les sessions de travail.
 
 Ce que cela remplace : la simulation retirée le 2026-12-11 (gaz, traction, boîte virtuelle, sous-vitesses, régulateur), qui marchait « à moitié ». Les valeurs de départ viennent de cette ancienne simulation (git : `1b6d6cd^`, `volvo_A60H_bruder/combus/processors/sim/`) et de `core/config/hw/simulation_presets.h`.
 
@@ -59,7 +59,7 @@ Tout ce qui suit s'applique au niveau `sim`. Les chiffres viennent de l'ancienne
 | Masse | un seul paramètre qui multiplie les temps d'inertie. **Fait** : `massPct` (100 = 1,0, les pas sont divisés par lui) | 1,0 |
 | Sous-vitesses | `GEAR_SUB_CTRL` 1 à 3 : rapport 1 forcé, plafond de vitesse, rampe plus lente | 20 %, 40 %, 60 % ; 500, 300, 150 ms |
 | Régulateur | `CRUISE_CTRL` : le bloc suit le plus grand de la demande et de la vitesse tenue (`cb_max_of_two_fn`) ; un coup de stick au-dessus la relève | |
-| Hors `RUNNING` | états remis à zéro à chaque tour (règle 7 du §5.9) | |
+| Hors `RUNNING` | états remis à zéro à chaque tour (`combus_simulation_reset()`) | |
 
 **Exigence de sécurité du régulateur** : il s'annule au **frein**, au stick de gaz **arrière**, à tout changement de sens, et dès que la machine n'est plus en `RUNNING`. Il ne peut jamais redémarrer tout seul après une annulation. La chaîne `cruise` lit directement les sticks et `RUNLEVEL` ; elle publie sa vitesse tenue dans `CRUISE_CTRL`.
 
@@ -71,7 +71,7 @@ Tout ce qui suit s'applique au niveau `sim`. Les chiffres viennent de l'ancienne
 |---|---|---|
 | D1 | Forme du régulateur | **chaîne de processors à l'étage simulation** : le bloc `traction_update` lit alors sa sortie (une chaîne tourne avant un bloc). Le poser au corps obligerait à le faire tourner aussi en `minimal`, où il n'a aucun effet. S'il devient trop lourd pour des étapes, on en fait un bloc. |
 | D2 | Réglages | v1 : profil C++ `constexpr` dans la config du type (`kGearShift_VolvoD16J` existe) ; un `.cbcfg` quand ce format sera fait. |
-| D3 | Noms et portée | `HORN_BUS`, `LIGHTS_BUS`… et le fait que les demandes entre sous-systèmes (`CRUISE_CTRL`, `GEAR_CTRL`, `GEAR_SUB_CTRL`) restent hors du fil : à l'inventaire des channels (§5.9). |
+| D3 | Noms et portée | `HORN_BUS`, `LIGHTS_BUS`… et le fait que les demandes entre sous-systèmes (`CRUISE_CTRL`, `GEAR_CTRL`, `GEAR_SUB_CTRL`) restent hors du fil : à l'inventaire des channels. |
 
 ## 5. Tests
 
@@ -82,11 +82,11 @@ Unity sur la carte, horloge simulée (`cb_time_set_source`), sans câblage. Un t
 - passage de `sim` à `minimal` en cours de mouvement : pas de saut des roues, états remis à zéro ;
 - régressions déjà vues : un garde de passage à 0 ms ne doit pas figer la rampe ; un stick qui ne revient pas exactement au neutre ne doit pas faire osciller le sens ; aucune fenêtre de temps en date absolue (passage de `millis()` à zéro).
 
-Côté builder (pytest) : les règles de lecture et d'auteur du §5.9, l'instantané (lecture par défaut des autres chaînes), la fiche `@cbblock`.
+Côté builder (pytest) : les règles de lecture et d'auteur des chaînes, l'instantané (lecture par défaut des autres chaînes), la fiche `@cbblock`.
 
 ## 6. Ordre de travail
 
-Après l'ordre de mise en production du builder (WIP processors §5.9, points 1 à 4) :
+Après la mise en production du builder des chaînes (norme des processors, close le 2026-12-19) :
 
 1. Fait : la fiche `@cbblock` et l'appel des blocs par le `chain_runner`.
 2. Fait : `traction` en `minimal` (recopie du stick signé), et le bloc squelette en `sim`, qui coupe la demande par le frein.

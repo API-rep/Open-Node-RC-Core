@@ -76,4 +76,4 @@ Une version Unity de ce tableau a été écrite (env `test_runlevel`, interprét
 - Décider ce qui migre vers des processors `CbProc` (masques par runlevel, interpréteur) et ce qui reste du pilotage matériel (`light_core`, `statusLED`, néopixel).
 - Channels manquants : feux de route, gyrophare, appel de phares (`flasher`, TBD) ; à déclarer dans `light.cb` (change le MD5 `BASE` du dumper).
 - Brancher l'appel dans la boucle, déclarer un `LightPort` dans une board config, poser `LIGHT_ENABLE` dans un env.
-- Thème `light` : flag de traitement `HAS_LIGHT_PROC` (règle des thèmes, `doc/WIP - ComBus processors.md` §1).
+- Thème `light` : flag de traitement `HAS_LIGHT_PROC` (règle des thèmes, archive [ComBus processors](<archives/2026-12 - ComBus processors.md>)).
