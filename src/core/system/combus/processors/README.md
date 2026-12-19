@@ -2,7 +2,7 @@
 
 A processor is one small step of a chain: it takes the value of the pipeline, does one thing to it, and hands it on. A chain assembles processors the way a machine type assembles channels. These are the rules every processor follows, so that a chain can be read, tested and replaced without opening its steps.
 
-The vision of the framework (stages, future uses) is in [the roadmap and inventory](~README.md). This page is the contract.
+How the chains run, read each other and replace each other is in [Processing Chains in Depth](chains.md); writing one, in the [`.cbchain` syntax](../../../../../doc/configuration/cbchain_syntax.md). This page is the contract of a processor and of a block.
 
 ---
 
@@ -88,15 +88,13 @@ A chain that copies a centred channel to an uncentred one loses the negative hal
 
 **4. The hour comes from `cb_now_ms()`.** A time window is a **flag and a start**, compared with `now - start < duration`. An absolute deadline is never stored, and `0` is never a marker. This is what keeps a window right when `millis()` goes back to zero, after 49.7 days. A test installs its own hour with `cb_time_set_source()`.
 
-**5. A step is pure.** It writes only what the table above lists. Processors that must write in each other's configuration or state are not independent steps: they belong to a **block**, one unit with a common state, whose contract is its buses. The traction (ramp, brake, cruise, gearbox) is such a block, still to be built: until then, its processors write in each other's `CbRampCfg` and `CbRampState`, an exception that stays marked in the code.
+**5. A step is pure.** It writes only what the table above lists. Processors that must write in each other's configuration or state are not independent steps: they belong to a **block**, one unit with a common state, whose contract is its buses.
 
 **6. A shared datum has one producer.** As for a `SYSTEM` channel. A second writer is refused, so no priority between processors is needed.
 
-**7. A chain of the `source` stage holds stateless processors only.** Their output depends on the pipeline value, their configuration and their secondary input, nothing else: no `state`, no hour.
+**7. The structures sit at the head of the processor's header.** `Cfg` and `State` next to the function they serve. The folder `include/struct/combus/processors/` is deprecated; its structures move to their headers when each processor is next reviewed.
 
-**8. The structures sit at the head of the processor's header.** `Cfg` and `State` next to the function they serve. The folder `include/struct/combus/processors/` is deprecated; its structures move to their headers when each processor is next reviewed.
-
-**9. A processor has its test.** Every processor is pinned in `test_processors` (`pio test -e test_processors`): what it writes for a fixed input, with its configuration, and its behaviour across the wrap of `millis()`. A change of behaviour fails there.
+**8. A processor has its test.** Every processor is pinned in `test_processors` (`pio test -e test_processors`): what it writes for a fixed input, with its configuration, and its behaviour across the wrap of `millis()`. A change of behaviour fails there.
 
 ---
 
@@ -130,7 +128,7 @@ processing:
   cfg: {}                               # the defaults: emergency at 90 % of the stick, the neutral required above the first gear
 ```
 
-A block of the core lives in `processors/blocks/`, one of a machine type in `core/config/machines/<type>/blocks/`. The ComBus Builder reads the fiche and checks the contract: every field is bound once and no other, one of the buses written is the `out` of the chain, a bus has one author, and a block reads the buses of the chains of its stage, never those of another block of that stage. Every block has its tests, in `test_processors` for a block of the core.
+A block of the core lives in `processors/blocks/`, one of a machine type in `core/config/machines/<type>/blocks/`. The ComBus Builder reads the fiche and checks the contract: every field is bound once and no other, one of the buses written is the `out` of the chain, and a bus has one author. Every block has its tests, in `test_processors` for a block of the core.
 
 ---
 
@@ -145,6 +143,6 @@ A block of the core lives in `processors/blocks/`, one of a machine type in `cor
 
 ## Going Further
 
-- [Roadmap and inventory](~README.md): what processors are for, the stages, the vision
+- [Processing Chains in Depth](chains.md): the stack, the snapshot, the replacement of a chain
 - [Tests](../../../../test/README.md): the suite `test_processors` and how to run it
 - [ComBus](../README.md): the channels the processors read and write

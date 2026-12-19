@@ -68,8 +68,8 @@ Exact order in the hook (`_generate_combus_action`): discovery and parsing once 
 | `md5.py` | MD5 fingerprint of each view and the related headers. |
 | `links.py` | Links between nodes: couplers, link with the remote, `combus_peer_links.h` (§6). |
 | `proc_sheet.py` | The sheet of a processor: its configuration structure, read from its C++ header (`@cbproc`, `@range`), and the writing of a configuration from YAML values. |
-| `chains.py` | A `.cbchain` file: one processing chain (input, output, steps with their configuration), checked against the sheets and the channels, generated as `combus_chain_<name>.h`: the configuration and the state of each step, the array of processors, the descriptor of the chain. The flags of `requires` guard the header. |
-| `chain_layers.py` | The layers of the chains: a stage (`input`, `machine`) and a level (`minimal`, `sim`, which is `minimal` with the chains of the same name replaced). A chain written closer to the machine (module of the core in `core/system/modules/`, core, type, machine) replaces the one of the same name and writes at least what it wrote, within what its `protected:` allows (`none` by default: everything; `chain`: the configurations only; `config`: the chain only, the configurations of the steps it keeps do not change; `full`: nothing). A chain without a seed writes `in: none` (its value starts from 0); `out: none` is refused. In a stage, a channel has one author and no chain reads what a neighbour writes. Generated as `combus_chains.h`: one array of chains per stage and level, and `combus_chains_reset()` for the switch. |
+| `chains.py` | A `.cbchain` file: one processing chain (input, output, its body and its `processing` and `simulation` sections, made of steps or of a block), checked against the sheets and the channels, generated as one `combus_chain_<name>_<stage>.h` per section: the configuration and the state of each step, the array of processors, the descriptor of the chain. The flags of `requires` guard the header. |
+| `chain_layers.py` | The stack of the chains: which section runs at each stage (body, `processing`, `simulation`) after the replacements (module of the core, core, type, machine: the closest wins, stage by stage, within what `protected:` locks, checked against every more generic file), one author per bus, the `in` of a chain an input or its own bus, the channels named by a section existing with its flags. Generated as `combus_chains.h`: the chains and the blocks of each stage. The rules: [Processing Chains in Depth](../../src/core/system/combus/processors/chains.md). |
 | `coherence.py` | Checks that the `BuildContext` matches `pio run -t idedata` (integration test). |
 
 Outside the package: `scripts/combus_scons_hook.py`, `scripts/combus_builder.py`, `scripts/combus_builder_dump_ctx.py`, `scripts/combus_test_add_generated_source.py`.
@@ -259,6 +259,7 @@ Files of `scripts/combus_builder/tests/`:
 | `test_zero_at.py` | `zeroAt` field of an analog channel |
 | `test_flags.py`, `test_coherence.py` | `BuildContext`, coherence with `idedata` |
 | `test_machine_type_filter.py` | machine type filter |
+| `test_machine_filter.py` | the files of a machine, read by its builds only |
 | `test_signature_consistency.py` | `env=` / `project_root=` signatures of `discover_and_parse` |
 | `test_nd1_integration.py`, `test_nd1_multiboard.py` | node, boards, per-board generation |
 | `test_nd2_diffusion.py`, `test_nd6_both_or.py` | `SYSTEM` diffusion, `both_or` |
@@ -266,10 +267,11 @@ Files of `scripts/combus_builder/tests/`:
 | `test_node_category.py` | node category (`IS_MACHINE`, `IS_REMOTE`) and sides of the couplers |
 | `test_directions.py` | `nodeDirection`, `boardDirection`, the main board, the flow of a link from its coupler |
 | `test_catalogue.py` | the catalogue of `BASE` models, the picks of a type and of a coupler |
-| `test_chain_layers.py` | the stages and levels: who replaces whom, one author per channel, no reading of a neighbour |
+| `test_chain_layers.py` | the stack: who replaces whom, stage by stage, the protection, one author per bus |
 | `test_chains.py` | the `.cbchain` format: keys, channels, processors, configurations, states, the generated header, the flags |
 | `test_proc_sheet.py` | the sheet of a processor: fields read from the header, values checked, the initialiser written; tried on the real processors |
 | `test_monkey_generation.py` | random nodes, couplers and catalogues: the rules hold or the builder refuses (`COMBUS_MONKEY_SEEDS`, `COMBUS_MONKEY_SEED0`) |
+| `test_monkey_chains.py` | random stacks of chains against an oracle, and the real chains with a random replacement, generated and compiled (same variables) |
 | `test_generator.py` | views, IDs, C++ rendering, compilation |
 | `test_md5.py` | fingerprints, `ONE_WAY` canonisation |
 | `test_candidates.py` | candidate channels, stable and next MD5, `DEV` field |

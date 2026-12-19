@@ -92,7 +92,7 @@ See [Channel Directions](../../src/core/system/combus/channel_directions.md) to 
 
 The value of the channel when nobody writes it, and the one it takes back when its source is lost:
 
-* analog: `CbusNeutral` (`CbusMinVal`, `CbusMaxVal` or an integer are accepted, with a warning);
+* analog: `CbusNeutral` (`CbusMinVal`, `CbusMaxVal`, an integer or a value of an enumeration such as `RunLevel::IDLE` are accepted, with a warning);
 * digital: `low`: every function and processor is written so that low (off) is its safe state;
 * an alarm of the `failsafe` theme: `fault` (true, so that a missing value means a fault).
 

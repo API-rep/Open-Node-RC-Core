@@ -40,7 +40,7 @@ A source that is not alive keeps its hands off the inputs: the source manager wr
 
 **The loss.** On a board that compiles a source module, the source manager writes `NODE_LINK_FAIL`: no source, or several. It also folds in the loss of the other links to another node (`combus_links_lost()`). On any other board, the link supervisor writes it, as before.
 
-**In the loop**, the source manager runs right after the reception of the links, before the failsafe and input chains: they always read the inputs of this cycle.
+**In the loop**, the source manager runs right after the reception of the links, before the failsafe and the processing chains: they always read the inputs of this cycle.
 
 ---
 

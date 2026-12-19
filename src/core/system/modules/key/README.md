@@ -1,6 +1,6 @@
 # Key module
 
-The ignition key of a machine: from the pulses of its button to the request to run. Only with `-D HAS_IGNIT_KEY`, on the board that acquires the commands (`HAS_INPUT_PROC`, `HAS_REMOTE`). It is a block in a chain of the body: it runs at every level, before the run-level chain.
+The ignition key of a machine: from the pulses of its button to the request to run. Only with `-D HAS_IGNIT_KEY`, on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_RUNLEVEL_MANAGER`, `HAS_REMOTE`). It is a block in a chain of the body: it runs at every level.
 
 | File | Role |
 |------|------|
