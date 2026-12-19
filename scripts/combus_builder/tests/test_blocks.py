@@ -1,6 +1,6 @@
 """A block: code that holds a whole section of a chain, declared by a `@cbblock` fiche.
 
-Rules (doc/WIP - ComBus processors.md, 5.9; doc/WIP - Traction.md):
+Rules (src/core/system/combus/processors/README.md and chains.md; doc/WIP - Traction.md):
   M1  The fiche names the function and the structures of the block (`cfg`, `state`, and its
       `io`), then the fields of the `io` it reads and writes.  No bus: the block works on any.
   M2  Each field is an `int32_t` of the `io` structure, listed once; the block writes a field.

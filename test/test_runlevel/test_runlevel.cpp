@@ -29,7 +29,7 @@
  *    16  the key and the inputs at rest in the same cycle → STARTING;
  *    17  only STARTING is refused: RUNNING stays, the key off still turns off, SHUTDOWN and the
  *        soft fault are unchanged.
- *   Rows of the key as a module (doc/WIP - RunLevel manager.md, sections 6 and 10):
+ *   Rows of the key as a module (src/core/system/modules/key/README.md):
  *    18  the request is consumed when the machine is IDLE, SLEEPING or SHUTDOWN, and consuming it
  *        stops nothing;
  *    19  IDLE for the time of its config → SLEEPING; a press wakes it; a press never sleeps it.

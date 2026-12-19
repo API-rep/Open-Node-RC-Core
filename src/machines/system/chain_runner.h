@@ -9,7 +9,7 @@
  *   3. `chains_sim_update()`: the `processing` stage, then the `simulation` stage, at the `sim` level only.
  *   (The source of the commands, stage 1, runs before; the key and the run level run
  *   between 2 and 3.)  `SIM_ENABLE_CTRL` chooses the level, `minimal` or `sim`.
- *   Design: doc/WIP - ComBus processors.md, section 5.9.
+ *   Design: src/core/system/combus/processors/chains.md.
  *****************************************************************************/
 #pragma once
 

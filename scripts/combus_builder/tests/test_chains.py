@@ -1,6 +1,6 @@
 """A `.cbchain` file: one subsystem, written in YAML as ONE chain with sections, generated as C++.
 
-Rules (doc/WIP - ComBus processors.md, 5.2, 5.5 and 5.9):
+Rules (doc/configuration/cbchain_syntax.md, src/core/system/combus/processors/chains.md):
   K1  A chain has a name, an `in`, an `out` and at least one section (`processing`,
       `simulation`); nothing else is accepted (`requires` aside).  Names are identifiers;
       step names are unique in the whole chain.

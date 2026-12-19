@@ -1,6 +1,6 @@
 """The stack of the chains: three stages, who wins, who writes, who reads what.
 
-Rules validated by the owner (doc/WIP - ComBus processors.md, 5.9):
+Rules validated by the owner (src/core/system/combus/processors/chains.md):
   L1  A chain has a body (every level: it is the `minimal` chain), then `processing` and
       `simulation` (the `sim` level only).  The first stage of a chain reads `in`; the next
       ones read `out`.

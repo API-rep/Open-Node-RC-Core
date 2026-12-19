@@ -12,7 +12,7 @@ machine (`machines/`).  The closest piece wins, stage by stage: a file of the ma
 may hold the `simulation` stage only.
 
 The rules are checked here, and written out as `combus_chains.h`: the chains and the
-blocks of each stage.  See doc/WIP - ComBus processors.md, section 5.9.
+blocks of each stage.  See src/core/system/combus/processors/chains.md.
 
   - A bus has ONE author: the chain whose `out` it is, or that writes it from a step.
   - The thread of a chain (its `in`, its `out`, the side buses it writes) is read now, as the

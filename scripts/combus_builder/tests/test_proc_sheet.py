@@ -1,6 +1,6 @@
 """The sheet of a processor: its config structure, read from its header.
 
-Rules (doc/WIP - ComBus processors.md, 5.3 and 5.5):
+Rules (src/core/system/combus/processors/README.md):
   S1  A header declares its processors with `/// @cbproc <fn> cfg=<Struct> state=<Struct>
       [stateless]`; the structures are read from the same header.
   S2  A field is an integer, a bool, an enumeration or `std::optional` of those.  A

@@ -24,7 +24,7 @@ A field is an integer, a bool, an enumeration or `std::optional` of those.  Anyt
 A bound is written once, in the comment of the field: `@range lo..hi`.
 
 The reader never evaluates C++: a default value is opaque, a field that is not written keeps
-the default of the structure.  See doc/WIP - ComBus processors.md, sections 5.3 and 5.5.
+the default of the structure.  See src/core/system/combus/processors/README.md.
 """
 
 from __future__ import annotations

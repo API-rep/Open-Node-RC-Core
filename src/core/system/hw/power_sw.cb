@@ -6,7 +6,7 @@
 # - A device of its own, like the drivers and the servos: tied to no module.
 #   A machine wires it to its relay or its switch module like any signal device.
 #   (The pilot of the signal outputs does not exist yet: until then the channel
-#   is on the bus with no hardware effect.  doc/WIP - RunLevel manager.md, §8.)
+#   is on the bus with no hardware effect.  src/core/system/modules/runlevel/README.md.)
 # - Optional: `requires: HAS_POWER_SWITCH`.  Written on the board that runs the
 #   run-level chain (HAS_INPUT_PROC): SYSTEM uplink, the other boards of the node
 #   receive it by diffusion, so the relay may be on any of them.

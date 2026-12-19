@@ -1,6 +1,6 @@
 """The channels a `.cbchain` declares, and the channels it names.
 
-Rules validated by the owner (doc/WIP - ComBus processors.md, rules of the chains):
+Rules validated by the owner (doc/configuration/cbchain_syntax.md, `requires`):
   C1  BASE is instantiated by the machine type (the catalogue), SYSTEM by a module (a `.cb`).
   C2  A chain declares BOARD channels only, in its own file; it refers to a SYSTEM, a BOARD
       or a BASE, it does not declare them.

@@ -45,7 +45,7 @@ static constexpr combus_t CbusNeutral = static_cast<combus_t>(CbusMaxVal >> 1u);
 
   /// One side of the neutral: half of the resolution (32768 for 16 bits).  A stick fills both
   /// sides of the neutral, a trigger the positive side: the same travel, whatever the resolution
-  /// of the device (the bus norm of the analog inputs, doc/WIP - ComBus processors.md).
+  /// of the device (the bus norm of the analog inputs, src/core/system/combus/processors/README.md).
 static constexpr combus_t CbusSide = static_cast<combus_t>(CbusMaxVal - CbusNeutral);
 
 
