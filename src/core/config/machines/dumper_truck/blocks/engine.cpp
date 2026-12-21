@@ -47,22 +47,53 @@ static int32_t permilOf(int32_t size)
 
 
 /**
- * @brief The next gear, or the gear itself when the box keeps it.
- *
- * @details An engine that races goes one gear up, one that labours straight down to the gear
- *   wanted, at once.  Otherwise the policy, out of the guard: one gear up, or straight down.
- *   The gears are those of the way the wheels go.
+ * @brief A gear asked by hand is accepted: its engine speed at the wheels' `speed` stays within
+ *   the limits of the engine by hand (the first has no floor), wider than the windows of the
+ *   policy.
  */
 
-static int32_t nextGear(const EngineCfg& cfg, const EngineState& state, int32_t wheels, int32_t demand, uint32_t now)
+static bool acceptedByHand(int32_t gear, int32_t speed)
+{
+	// Check
+	if (gear < 1 || gear > drivetrain_gear_count(speed)) { return false; }
+
+	const int32_t rpm = drivetrain_rpm(gear, speed);
+
+	return (rpm <= kHandMaxRpm) && (gear == 1 || rpm >= kHandMinRpm);
+}
+
+
+/**
+ * @brief The next gear, or the gear itself when the box keeps it.
+ *
+ * @details By hand: the gear asked, except at the extremes of the engine, beyond the governor
+ *   one gear up, below `kHandLabourRpm` one gear down; the gear asked follows.  In the
+ *   automatic: an engine out of the window of its gear shifts at once (racing one gear up,
+ *   labouring straight down to the gear wanted); otherwise the policy, out of the guard: one gear
+ *   up, or straight down.  The gears are those of the way the wheels go.
+ */
+
+static int32_t nextGear(const EngineCfg& cfg, EngineState& state, int32_t wheels, int32_t demand, uint32_t now)
 {
 	const int32_t   gear   = state.gear;
 	const int32_t   rpm    = drivetrain_rpm(gear, wheels);
 	const GearSpec& spec   = drivetrain_gear(gear, wheels);
-	const int32_t   wanted = drivetrain_wanted_gear(wheels, demand, cfg.policyPermil);
+	const int32_t   count  = drivetrain_gear_count(wheels);
 
-	if (rpm > spec.upRpm && gear < drivetrain_gear_count(wheels))  { return gear + 1; }
-	if (gear > 1 && rpm < spec.downRpm)         { return (wanted < gear) ? wanted : gear - 1; }
+		// By hand: the gear asked, which follows the protection
+	if (state.manual != 0) {
+		if      (rpm > kGovernorRpm && gear < count) { state.manual = gear + 1; }
+		else if (gear > 1 && rpm < kHandLabourRpm)   { state.manual = gear - 1; }
+
+		if (state.manual > count) { state.manual = count; }
+
+		return state.manual;
+	}
+
+	const int32_t wanted = drivetrain_wanted_gear(wheels, demand, cfg.policyPermil);
+
+	if (rpm > spec.upRpm && gear < count) { return gear + 1; }
+	if (gear > 1 && rpm < spec.downRpm)   { return (wanted < gear) ? wanted : gear - 1; }
 
 	const bool guarded = state.shifted && (now - state.lastShiftMs < cfg.guardMs);
 
@@ -85,12 +116,16 @@ static int32_t nextGear(const EngineCfg& cfg, const EngineState& state, int32_t 
  *   1. The demand: the greater of the stick and of the cruise speed; nothing while braking.
  *   2. The first call: the gear wanted, its engine speed.
  *   3. A shift under way that has lasted its time: the new gear is engaged.
- *   4. Otherwise, at a stop the first gear; on the move the next gear, a shift if it changes.
- *   5. The target of the engine speed: the one of the gear (the new one during a shift), raised by
+ *   4. The arrows, on the road (in a sub-gear they choose the sub-gear): a press asks for the
+ *      next gear by hand, if it is playable (refused, the manual mode on the gear engaged); a
+ *      long press goes back to the automatic.  Never during a shift.
+ *   5. Otherwise, at a stop the first gear (the manual mode lasts, in the first); on the move
+ *      the next gear, a shift if it changes.
+ *   6. The target of the engine speed: the one of the gear (the new one during a shift), raised by
  *      the converter with the demand up to the stall, never below the idle nor beyond the governor.
- *   6. The steps of the engine speed that the time allows.
- *   7. The load: nothing during a shift or without demand; the demand while the wheels gain
- *      speed; a share of it at a steady speed.
+ *   7. The steps of the engine speed that the time allows.
+ *   8. The load: nothing during a shift or without demand; the demand while the wheels gain
+ *      speed; a share of it at a steady speed.  The gear asked by hand goes out.
  */
 
 void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
@@ -123,10 +158,39 @@ void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
 		}
 	}
 
-		// 4. The next gear
+		// 4. The arrows, by hand on the road
+	const bool upHeld    = (io.up != 0);
+	const bool downHeld  = (io.down != 0);
+	const bool upPress   = upHeld && !state.prevUp;
+	const bool downPress = downHeld && !state.prevDown;
+
+	if (upPress || downPress) {
+		state.pressMs  = now;
+		state.longDone = false;
+	}
+	const bool longPress = (upHeld || downHeld) && !state.longDone && (now - state.pressMs) >= cfg.longPressMs;
+
+	if (longPress) { state.longDone = true; }
+
+	state.prevUp   = upHeld;
+	state.prevDown = downHeld;
+
+	if (io.sub == 0) {
+		if (longPress) {
+			state.manual = 0;                                                     // back to the automatic
+		} else if ((upPress || downPress) && !state.shifting) {
+			const int32_t to = state.gear + (upPress ? 1 : 0) - (downPress ? 1 : 0);
+
+			if (acceptedByHand(to, io.wheels)) { state.manual = to; }
+			else if (state.manual == 0)        { state.manual = state.gear; }     // refused: the manual mode, on the gear engaged
+		}
+	}
+
+		// 5. The next gear
 	if (!state.shifting) {
 		if (sizeOf(io.wheels) <= band) {
 			state.gear = 1;
+			if (state.manual != 0) { state.manual = 1; }                           // the manual mode lasts, in the first
 		} else {
 			const int32_t next = nextGear(cfg, state, io.wheels, demand, now);
 
@@ -138,7 +202,7 @@ void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
 		}
 	}
 
-		// 5. The target of the engine speed
+		// 6. The target of the engine speed
 	const int32_t gear   = state.shifting ? state.shiftTo : state.gear;
 	int32_t       target = drivetrain_rpm(gear, io.wheels);
 
@@ -150,7 +214,7 @@ void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
 	if (target < kIdleRpm)     { target = kIdleRpm; }
 	if (target > kGovernorRpm) { target = kGovernorRpm; }
 
-		// 6. The steps of the engine speed
+		// 7. The steps of the engine speed
 	const uint32_t period = (cfg.rpmStepMs != 0u) ? cfg.rpmStepMs : 1u;
 	uint32_t       steps  = (now - state.lastStepMs) / period;
 
@@ -161,7 +225,7 @@ void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
 		state.rpm = approach(state.rpm, target, cfg.rpmRise, cfg.rpmFall);
 	}
 
-		// 7. The load
+		// 8. The load
 	int32_t load = 0;
 
 	if (!state.shifting && demand > 0) {
@@ -173,6 +237,7 @@ void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io)
 	io.rpm  = state.rpm;
 	io.gear = state.shifting ? 0 : state.gear;
 	io.load = static_cast<int32_t>(static_cast<int64_t>(load) * CbusMaxVal / 1000);
+	io.ctrl = state.manual;
 }
 
 // EOF engine.cpp

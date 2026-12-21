@@ -3,12 +3,12 @@
 #   CRUISE_CTRL   the speed held, signed, centred: 0 = off
 #
 #   body        none: nothing to hold at the minimal level
-#   simulation  (sim) by hand, on the road and in a sub-gear alike: L3 (SET) takes the speed of
-#               the moment and switches it on, SQUARE lets go or resumes the last speed, UP and DOWN
-#               move it by 2 % (off, they switch it on at the speed of the moment a step away: SET+,
-#               SET-).  In a sub-gear the speed held stays under its ceiling.  It lets go at the
-#               brake, the stick against it, the wheels the other way, a stop, out of RUNNING, and
-#               never comes back by itself; the last speed is forgotten at a stop
+#   simulation  (sim) by hand, on the road and in a sub-gear alike: SQUARE short holds the speed
+#               of the moment (off or on), SQUARE long (3 s) lets go; UP and DOWN move it by 2 % (off,
+#               they switch it on at the speed of the moment a step away: SET+, SET-).  Never an old
+#               speed resumed.  In a sub-gear the speed held stays under its ceiling.  It lets go at
+#               the brake, the stick against it, the wheels the other way, a stop, out of RUNNING,
+#               and never comes back by itself
 
 chain: cruise
 in:  CRUISE_CTRL
@@ -22,7 +22,6 @@ simulation:
   block: cruise_update
   reads:
     toggle: CRUISE_TOGGLE_BTN
-    update: CRUISE_UPDATE_BTN
     up: CRUISE_UP_BTN
     down: CRUISE_DOWN_BTN
     stick: THROTTLE_STICK
@@ -32,4 +31,4 @@ simulation:
     level: RUNLEVEL
   writes:
     held: CRUISE_CTRL
-  cfg: {}                        # the defaults: let go from 5 % of the brake, a step of 2 %
+  cfg: {}                        # the defaults: let go from 5 % of the brake, a step of 2 %, a long press of 3 s

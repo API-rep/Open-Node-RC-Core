@@ -9,19 +9,19 @@
  *
  *   It writes the speed to hold, signed (0 = off); the traction drives the wheels to the greater
  *   of it and of the stick, in its way.
- *   - By hand, as on a truck, on the road and in a sub-gear alike: SET takes the speed of the
- *     moment and switches it on; the on/off button lets go, or switches it on again at the last
- *     speed held (the resume), the speed of the moment without one.  Up and down move the speed
- *     held by a step; off, they switch it on at the speed of the moment a step away (SET+, SET-):
- *     the way to slow down without the stick, whose pull lets go.  The stick pushed further goes
- *     faster; released, the machine comes back to the speed held.
- *   - In a sub-gear, the speed held never goes beyond the ceiling: a lower sub-gear brings it
- *     down, a higher one never raises it.  The machine never speeds up by itself.
+ *   - By hand, on one button, on the road and in a sub-gear alike: a short press holds the speed
+ *     of the moment, whether it was off or on (the speed held becomes the one of the moment); a
+ *     long press (`longPressMs`, as the key) lets go.  The short press acts at once, the long one
+ *     adds its effect at the end of its time.  Up and down move the speed held by a step; off,
+ *     they switch it on at the speed of the moment a step away (SET+, SET-): the way to slow down
+ *     without the stick, whose pull lets go.  The stick pushed further goes faster; released, the
+ *     machine comes back to the speed held.
+ *   - It never resumes an old speed: a press always takes the speed of the moment.  In a sub-gear,
+ *     the speed held never goes beyond the ceiling: a lower sub-gear brings it down, a higher one
+ *     never raises it.  The machine never speeds up by itself.
  *   - It lets go, and never comes back by itself: at the brake (the pedal or the stick pulled
  *     back), the stick against its way, the wheels the other way, a stop, a change of the sub-gear
- *     mode, and as soon as the machine is not RUNNING.  The last speed is forgotten at a stop, out
- *     of RUNNING and at a change of the sub-gear mode: the machine never starts again at an old
- *     speed.
+ *     mode, and as soon as the machine is not RUNNING.
  *****************************************************************************/
 #pragma once
 
@@ -36,7 +36,7 @@
 // =============================================================================
 
 /**
- * @brief The bands of the cruise control.
+ * @brief The bands of the cruise control, its step, its long press.
  */
 
 struct CruiseCfg {
@@ -44,6 +44,7 @@ struct CruiseCfg {
 	uint16_t stickBand   = 655u;               ///< A stick of this size or less counts as released: beyond it, against the way held, it lets go.
 	uint16_t cancelBrake = CbusMaxVal / 20u;   ///< A brake from this value lets go (5 % of the bus).
 	uint16_t stepPermil  = 20u;                ///< Up and down move the speed held by this share of the top speed (2 %, about 1 km/h).
+	uint16_t longPressMs = 3000u;              ///< A press of the button held this long lets go (3 s, as the key).
 };
 
 
@@ -52,13 +53,13 @@ struct CruiseCfg {
  */
 
 struct CruiseState {
-	int32_t held;         ///< The speed held, signed; 0 = off.
-	int32_t last;         ///< The last speed held on the road, for the resume; 0 = none.
-	bool    prevToggle;   ///< The on/off button, at the last loop.
-	bool    prevUpdate;   ///< SET, at the last loop.
-	bool    prevUp;       ///< Up, at the last loop.
-	bool    prevDown;     ///< Down, at the last loop.
-	bool    inSub;        ///< The last loop was in a sub-gear.
+	int32_t  held;         ///< The speed held, signed; 0 = off.
+	uint32_t pressMs;      ///< Hour the button went down, valid while `prevToggle`.
+	bool     prevToggle;   ///< The button, at the last loop.
+	bool     longDone;     ///< The long press of the press under way has acted.
+	bool     prevUp;       ///< Up, at the last loop.
+	bool     prevDown;     ///< Down, at the last loop.
+	bool     inSub;        ///< The last loop was in a sub-gear.
 };
 
 
@@ -67,8 +68,7 @@ struct CruiseState {
  */
 
 struct CruiseIo {
-	int32_t toggle;   ///< The on/off button: lets go, or the resume.
-	int32_t update;   ///< SET: the speed of the moment, switched on.
+	int32_t toggle;   ///< The button: short, the speed of the moment; long, off.
 	int32_t up;       ///< Up: the speed held a step higher (off: SET+).
 	int32_t down;     ///< Down: the speed held a step lower (off: SET-).
 	int32_t stick;    ///< The throttle stick, signed.
@@ -89,11 +89,11 @@ struct CruiseIo {
  * @brief The speed the cruise control holds.
  *
  * @cbblock cruise_update  cfg=CruiseCfg  state=CruiseState  io=CruiseIo
- * @reads   toggle  update  up  down  stick  wheels  brake  sub  level
+ * @reads   toggle  up  down  stick  wheels  brake  sub  level
  * @writes  held
  *
- * @param cfg    The bands, the step of up and down.
- * @param state  The speed held, the last one, the buttons of the last loop.
+ * @param cfg    The bands, the step of up and down, the long press.
+ * @param state  The speed held, the buttons of the last loop, the press under way.
  * @param io     The buttons, the stick, the wheels, the brake, the sub-gear, the run level; the speed held.
  */
 

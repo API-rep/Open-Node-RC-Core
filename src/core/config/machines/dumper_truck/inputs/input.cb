@@ -118,14 +118,6 @@ channels:
   requires: [HAS_REMOTE]
   value: low
 
-- id: CRUISE_UPDATE_BTN
-  infoName: "Cruise update button (raw, L3)"
-  type: digital
-  theme: core
-  scope: BOARD
-  requires: [HAS_REMOTE]
-  value: low
-
 - id: HORN_BTN
   infoName: "Horn button (raw, CIRCLE)"
   type: digital

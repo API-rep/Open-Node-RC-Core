@@ -103,7 +103,6 @@ static void pressSimButton(void)
 	loops(3u);
 	setD(DigitalComBusID::DIRECT_DRIVE_BTN, false);
 	setD(DigitalComBusID::CRUISE_TOGGLE_BTN, false);
-	setD(DigitalComBusID::CRUISE_UPDATE_BTN, false);
 	setD(DigitalComBusID::SUBGEAR_SET_BTN,   false);
 	setD(DigitalComBusID::GEAR_UP_BTN,       false);
 	setD(DigitalComBusID::GEAR_DOWN_BTN,     false);
@@ -441,14 +440,14 @@ static void press(DigitalComBusID id)
 }
 
 
-void test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps(void)
+void test_sim_the_cruise_control_on_square_up_goes_faster_by_steps_a_long_press_lets_go(void)
 {
 	pressSimButton();
 	setA(AnalogComBusID::THROTTLE_STICK, kHalfFwd);
 	loops(1500u);
 	const uint16_t speed = getA(AnalogComBusID::TRACTION_BUS);
 
-	press(DigitalComBusID::CRUISE_UPDATE_BTN);                                    // SET: switched on at the speed of the moment
+	press(DigitalComBusID::CRUISE_TOGGLE_BTN);                                    // short: the speed of the moment
 	setA(AnalogComBusID::THROTTLE_STICK, kRest);
 	loops(500u);
 	TEST_ASSERT_UINT16_WITHIN(400u, speed, getA(AnalogComBusID::TRACTION_BUS));   // held
@@ -458,6 +457,34 @@ void test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps(void)
 	const uint16_t faster = static_cast<uint16_t>(speed + 5u * (CbusSide * 20u / 1000u));
 	TEST_ASSERT_UINT16_WITHIN(400u, faster, getA(AnalogComBusID::TRACTION_BUS));  // 10 % faster
 	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::GEAR_SUB_CTRL));            // and no sub-gear on the road
+
+	setD(DigitalComBusID::CRUISE_TOGGLE_BTN, true);                               // long: 3 s held down
+	loops(160u);
+	setD(DigitalComBusID::CRUISE_TOGGLE_BTN, false);
+	loops(1500u);
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::TRACTION_BUS));           // let go: rolled to a stop
+}
+
+
+void test_sim_the_arrows_ask_a_gear_by_hand_and_a_long_press_gives_the_automatic_back(void)
+{
+	pressSimButton();
+	setA(AnalogComBusID::THROTTLE_STICK, static_cast<uint16_t>(CbusNeutral + CbusSide * 21u / 100u));   // 21 %: the 2nd and the 3rd are playable
+	loops(1500u);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::GEAR_CTRL));                // the automatic
+	const uint16_t engaged = getA(AnalogComBusID::GEAR_BUS);
+	TEST_ASSERT_EQUAL_UINT16(3u, engaged);                                        // the policy: the 3rd
+
+	press(DigitalComBusID::GEAR_DOWN_BTN);                                        // left: a gear down, by hand
+	loops(100u);
+	TEST_ASSERT_EQUAL_UINT16(engaged - 1u, getA(AnalogComBusID::GEAR_CTRL));
+	TEST_ASSERT_EQUAL_UINT16(engaged - 1u, getA(AnalogComBusID::GEAR_BUS));
+
+	setD(DigitalComBusID::GEAR_UP_BTN, true);                                     // right held 3 s: the automatic
+	loops(160u);
+	setD(DigitalComBusID::GEAR_UP_BTN, false);
+	loops(3u);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::GEAR_CTRL));
 }
 
 
@@ -1035,9 +1062,11 @@ static const EngineCfg kEngine {};
 
 /** @brief One call of the engine block at an hour. */
 
-static EngineIo engineAt(EngineState& st, uint32_t nowMs, int32_t stick, int32_t wheels, int32_t brake = 0, int32_t cruise = 0)
+static EngineIo engineAt(EngineState& st, uint32_t nowMs, int32_t stick, int32_t wheels, int32_t brake = 0, int32_t cruise = 0,
+                         int32_t up = 0, int32_t down = 0, int32_t sub = 0)
 {
-	EngineIo io { .stick = stick, .wheels = wheels, .cruise = cruise, .brake = brake, .rpm = 0, .gear = 0, .load = 0 };
+	EngineIo io { .stick = stick, .wheels = wheels, .cruise = cruise, .brake = brake, .up = up, .down = down, .sub = sub,
+	              .rpm = 0, .gear = 0, .load = 0, .ctrl = 0 };
 
 	s_now = nowMs;
 	engine_update(kEngine, st, io);
@@ -1151,6 +1180,91 @@ void test_the_engine_block_a_steady_speed_is_a_share_of_the_load(void)
 }
 
 
+	/// 21 %: the policy wants the 3rd; 28 %: the 2nd beyond the governor; 50 %: the 5th alone in the windows of the policy.
+static constexpr int32_t kHalfStick = CbusSide / 2;
+static constexpr int32_t kAt21      = CbusSide * 21 / 100;
+static constexpr int32_t kAt28      = CbusSide * 28 / 100;
+static constexpr int32_t kAt50      = CbusSide / 2;
+
+
+void test_the_engine_block_by_hand_keeps_the_gear_asked_refuses_one_out_of_its_window_and_protects_the_engine(void)
+{
+	const uint32_t t0 = s_now;
+	EngineState    st {};
+
+	TEST_ASSERT_EQUAL_INT32(3, engineAt(st, t0, kHalfStick, kAt21).gear);                          // the automatic: the 3rd
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 20u, kHalfStick, kAt21, 0, 0, 0, 1).ctrl);        // down, by hand: the 2nd asked
+	engineAt(st, t0 + 40u, kHalfStick, kAt21);
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 400u, kHalfStick, kAt21).gear);                   // engaged
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 3000u, kHalfStick, kAt21).gear);                  // kept, past the guard: never the policy
+
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 3020u, kHalfStick, kAt21, 0, 0, 0, 1).ctrl);      // down again: the 1st would race, refused
+	engineAt(st, t0 + 3040u, kHalfStick, kAt21);
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 3060u, kHalfStick, kAt21).gear);
+
+	TEST_ASSERT_EQUAL_INT32(2, engineAt(st, t0 + 3080u, kHalfStick, CbusSide * 26 / 100).ctrl);    // 26 %: the 2nd at 1975 rpm, beyond the window of the policy: held
+	TEST_ASSERT_EQUAL_INT32(3, engineAt(st, t0 + 3100u, kHalfStick, kAt28).ctrl);                  // 28 %: beyond the governor, up all the same, the gear asked follows
+	s_now = t0 + 4000u;
+}
+
+
+void test_the_engine_block_by_hand_a_gear_down_the_policy_would_refuse_is_accepted_and_held(void)
+{
+	const uint32_t t0 = s_now;
+	EngineState    st {};
+
+	TEST_ASSERT_EQUAL_INT32(5, engineAt(st, t0, kHalfStick, kAt50).gear);                          // 50 %: the 5th, the only gear of the policy
+	TEST_ASSERT_EQUAL_INT32(4, engineAt(st, t0 + 20u, kHalfStick, kAt50, 0, 0, 0, 1).ctrl);        // left: the 4th at 1915 rpm, within the limits by hand
+	engineAt(st, t0 + 40u, kHalfStick, kAt50);
+	TEST_ASSERT_EQUAL_INT32(4, engineAt(st, t0 + 400u, kHalfStick, kAt50).gear);                   // engaged
+	TEST_ASSERT_EQUAL_INT32(4, engineAt(st, t0 + 3000u, kHalfStick, kAt50).gear);                  // and held: no protection under the governor
+
+	TEST_ASSERT_EQUAL_INT32(5, engineAt(st, t0 + 3020u, kHalfStick, kAt50, 0, 0, 1).ctrl);        // right: back to the 5th
+	engineAt(st, t0 + 3040u, kHalfStick, kAt50);
+	TEST_ASSERT_EQUAL_INT32(5, engineAt(st, t0 + 3500u, kHalfStick, kAt50).gear);
+	TEST_ASSERT_EQUAL_INT32(5, engineAt(st, t0 + 3520u, kHalfStick, kAt50, 0, 0, 1).ctrl);        // right again: the 6th at 950 rpm, under the limit, refused
+	s_now = t0 + 4000u;
+}
+
+
+void test_the_engine_block_an_arrow_held_3_s_goes_back_to_the_automatic(void)
+{
+	const uint32_t t0 = s_now;
+	EngineState    st {};
+
+	engineAt(st, t0, kHalfStick, kAt21);
+	TEST_ASSERT_EQUAL_INT32(3, engineAt(st, t0 + 20u,   kHalfStick, kAt21, 0, 0, 1).ctrl);         // up refused (the 4th labours): the manual mode on the 3rd
+	TEST_ASSERT_EQUAL_INT32(3, engineAt(st, t0 + 3019u, kHalfStick, kAt21, 0, 0, 1).ctrl);         // held, short of 3 s
+	TEST_ASSERT_EQUAL_INT32(0, engineAt(st, t0 + 3020u, kHalfStick, kAt21, 0, 0, 1).ctrl);         // 3 s: the automatic
+	s_now = t0 + 3100u;
+}
+
+
+void test_the_engine_block_the_manual_mode_lasts_through_a_stop_in_the_first(void)
+{
+	const uint32_t t0 = s_now;
+	EngineState    st {};
+
+	engineAt(st, t0, kHalfStick, kAt21);
+	engineAt(st, t0 + 20u, kHalfStick, kAt21, 0, 0, 0, 1);                                         // the 2nd by hand
+	engineAt(st, t0 + 40u, kHalfStick, kAt21);
+	const EngineIo stopped = engineAt(st, t0 + 500u, 0, 0);
+	TEST_ASSERT_EQUAL_INT32(1, stopped.gear);
+	TEST_ASSERT_EQUAL_INT32(1, stopped.ctrl);                                                       // still by hand, in the first
+	s_now = t0 + 600u;
+}
+
+
+void test_the_engine_block_in_a_sub_gear_the_arrows_are_not_for_the_gears(void)
+{
+	EngineState st {};
+
+	engineAt(st, s_now, kHalfStick, kAt21, 0, 0, 0, 0, 1);
+	TEST_ASSERT_EQUAL_INT32(0, engineAt(st, s_now + 20u, kHalfStick, kAt21, 0, 0, 0, 1, 1).ctrl);  // down, in a sub-gear: the automatic stays
+	s_now += 100u;
+}
+
+
 // ----- the cruise control and the sub-gears alone -------------------------------
 
 static const CruiseCfg kCruise {};
@@ -1160,9 +1274,9 @@ static constexpr int32_t kRunning = static_cast<int32_t>(RunLevel::RUNNING);
 /** @brief One call of the cruise block. */
 
 static int32_t cruise(CruiseState& st, int32_t toggle, int32_t stick, int32_t wheels, int32_t brake = 0, int32_t sub = 0,
-                      int32_t level = kRunning, int32_t update = 0, int32_t up = 0, int32_t down = 0)
+                      int32_t level = kRunning, int32_t up = 0, int32_t down = 0)
 {
-	CruiseIo io { .toggle = toggle, .update = update, .up = up, .down = down, .stick = stick, .wheels = wheels,
+	CruiseIo io { .toggle = toggle, .up = up, .down = down, .stick = stick, .wheels = wheels,
 	              .brake = brake, .sub = sub, .level = level, .held = 0 };
 
 	cruise_update(kCruise, st, io);
@@ -1171,15 +1285,34 @@ static int32_t cruise(CruiseState& st, int32_t toggle, int32_t stick, int32_t wh
 }
 
 
-void test_the_cruise_block_holds_the_speed_of_the_press_and_lets_go_at_the_next(void)
+void test_the_cruise_block_a_short_press_holds_the_speed_of_the_moment_off_or_on(void)
 {
 	CruiseState st {};
 
 	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 0, 15000, 15000));
-	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 15000, 15000));               // pressed: held
+	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 15000, 15000));               // pressed: held at once
 	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 0, 15000));                   // still down: no new press
 	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 0, 0, 15000));                   // released stick: kept
-	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 1, 0, 15000));                   // pressed again: off
+	TEST_ASSERT_EQUAL_INT32(20000, cruise(st, 1, 20000, 20000));               // pressed again, faster: the speed of the moment
+	TEST_ASSERT_EQUAL_INT32(20000, cruise(st, 0, 0, 20000));                   // a short press never lets go
+}
+
+
+void test_the_cruise_block_a_long_press_lets_go_after_3_s(void)
+{
+	const uint32_t t0 = s_now;
+	CruiseState    st {};
+
+	cruise(st, 0, 0, 15000);
+	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 15000, 15000));               // the press: held at once
+	s_now = t0 + 2999u;
+	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 0, 15000));                   // held down, short of 3 s: still held
+	s_now = t0 + 3000u;
+	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 1, 0, 15000));                   // 3 s: off
+	s_now = t0 + 4000u;
+	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 1, 0, 15000));                   // still down: once, nothing comes back
+	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 0, 0, 15000));                   // released: off
+	s_now = t0 + 4100u;
 }
 
 
@@ -1205,37 +1338,13 @@ void test_the_cruise_block_lets_go_at_the_brake_the_stick_against_it_and_out_of_
 }
 
 
-void test_the_cruise_block_takes_the_speed_of_the_moment_on_its_other_button(void)
-{
-	CruiseState st {};
-
-	cruise(st, 1, 15000, 15000);
-	TEST_ASSERT_EQUAL_INT32(20000, cruise(st, 0, 20000, 20000, 0, 0, kRunning, 1));
-}
-
-
-void test_the_cruise_block_set_switches_it_on_at_the_speed_of_the_moment(void)
-{
-	CruiseState st {};
-
-	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 0, 15000, 15000, 0, 0, kRunning, 1));   // off: SET switches it on
-	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 0, 0, 15000, 0, 0, kRunning, 1));       // still down: no new press
-	cruise(st, 0, 0, 15000);
-	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 0, 0, 0, 0, 0, kRunning, 1));           // a standing machine: nothing
-}
-
-
-void test_the_cruise_block_resumes_the_last_speed_and_forgets_it_at_a_stop(void)
+void test_the_cruise_block_never_resumes_an_old_speed(void)
 {
 	CruiseState st {};
 
 	cruise(st, 1, 15000, 15000);                                                    // held at 15000
 	cruise(st, 0, 0, 15000, CbusMaxVal / 10);                                       // the brake lets go
-	TEST_ASSERT_EQUAL_INT32(15000, cruise(st, 1, 0, 12000));                         // on/off: the resume, not the speed of the moment
-	TEST_ASSERT_EQUAL_INT32(0,     cruise(st, 0, 0, 12000, CbusMaxVal / 10));        // let go again
-	TEST_ASSERT_EQUAL_INT32(-12000, cruise(st, 1, 0, -12000));                        // the other way: the last one is not in its way, the speed of the moment
-	cruise(st, 0, 0, 0);                                                            // a stop: forgotten
-	TEST_ASSERT_EQUAL_INT32(12000, cruise(st, 1, 0, 12000));                         // the speed of the moment
+	TEST_ASSERT_EQUAL_INT32(12000, cruise(st, 1, 0, 12000));                         // pressed again: the speed of the moment, not the old one
 }
 
 
@@ -1245,20 +1354,20 @@ void test_the_cruise_block_up_and_down_move_the_speed_held_by_a_step_on_the_road
 	const int32_t step = CbusSide * 20 / 1000;
 
 	cruise(st, 1, 15000, 15000);
-	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1));   // up
-	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1));   // still down: once
+	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 1));   // up
+	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 1));   // still down: once
 	cruise(st, 0, 0, 15000);
-	TEST_ASSERT_EQUAL_INT32(15000,            cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 0, 1)); // down
+	TEST_ASSERT_EQUAL_INT32(15000,            cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1)); // down
 	cruise(st, 0, 0, 15000);
-	TEST_ASSERT_EQUAL_INT32(15000 - step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 0, 1)); // down again
+	TEST_ASSERT_EQUAL_INT32(15000 - step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1)); // down again
 
 	CruiseState top {};
 	cruise(top, 1, 32500, 32500);
-	TEST_ASSERT_EQUAL_INT32(CbusSide,         cruise(top, 0, 0, 32500, 0, 0, kRunning, 0, 1));  // never beyond the top
+	TEST_ASSERT_EQUAL_INT32(CbusSide,         cruise(top, 0, 0, 32500, 0, 0, kRunning, 1));  // never beyond the top
 
 	CruiseState back {};
 	cruise(back, 1, -15000, -15000);
-	TEST_ASSERT_EQUAL_INT32(-15000 - step,    cruise(back, 0, 0, -15000, 0, 0, kRunning, 0, 1)); // backwards: up goes faster
+	TEST_ASSERT_EQUAL_INT32(-15000 - step,    cruise(back, 0, 0, -15000, 0, 0, kRunning, 1)); // backwards: up goes faster
 }
 
 
@@ -1267,13 +1376,13 @@ void test_the_cruise_block_off_up_and_down_switch_it_on_a_step_away_from_the_spe
 	const int32_t step = CbusSide * 20 / 1000;
 
 	CruiseState up {};
-	TEST_ASSERT_EQUAL_INT32(15000 + step, cruise(up, 0, 0, 15000, 0, 0, kRunning, 0, 1));      // SET+
+	TEST_ASSERT_EQUAL_INT32(15000 + step, cruise(up, 0, 0, 15000, 0, 0, kRunning, 1));      // SET+
 
 	CruiseState down {};
-	TEST_ASSERT_EQUAL_INT32(15000 - step, cruise(down, 0, 0, 15000, 0, 0, kRunning, 0, 0, 1)); // SET-: slows down without the stick
+	TEST_ASSERT_EQUAL_INT32(15000 - step, cruise(down, 0, 0, 15000, 0, 0, kRunning, 0, 1)); // SET-: slows down without the stick
 
 	CruiseState standing {};
-	TEST_ASSERT_EQUAL_INT32(0,            cruise(standing, 0, 0, 0, 0, 0, kRunning, 0, 1));    // a standing machine: nothing
+	TEST_ASSERT_EQUAL_INT32(0,            cruise(standing, 0, 0, 0, 0, 0, kRunning, 1));    // a standing machine: nothing
 }
 
 
@@ -1284,12 +1393,12 @@ void test_the_cruise_block_in_a_sub_gear_up_and_down_move_the_speed_held_under_t
 	const int32_t first = CbusSide * 200 / 1000;                                   // the ceiling of the first sub-gear
 
 	cruise(st, 1, 0, 5000, 0, 1);                                                   // held by hand, in the first
-	TEST_ASSERT_EQUAL_INT32(5000 - step, cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 0, 1));   // down: a step slower
+	TEST_ASSERT_EQUAL_INT32(5000 - step, cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 1));   // down: a step slower
 	cruise(st, 0, 0, 5000, 0, 1);
-	TEST_ASSERT_EQUAL_INT32(5000,        cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 1));      // up: back
+	TEST_ASSERT_EQUAL_INT32(5000,        cruise(st, 0, 0, 5000, 0, 1, kRunning, 1));      // up: back
 	for (int i = 0; i < 4; ++i) {
 		cruise(st, 0, 0, 5000, 0, 1);
-		cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 1);
+		cruise(st, 0, 0, 5000, 0, 1, kRunning, 1);
 	}
 	TEST_ASSERT_EQUAL_INT32(first,       cruise(st, 0, 0, 5000, 0, 1));                      // never beyond the ceiling
 }
@@ -1513,7 +1622,8 @@ void setup()
 	RUN_TEST(test_sim_backwards_two_gears_pull_up_to_55_percent_of_the_top_speed);
 	RUN_TEST(test_minimal_the_engine_speed_and_the_load_follow_the_stick);
 	RUN_TEST(test_sim_the_cruise_control_holds_the_speed_by_hand_and_lets_go_at_the_brake);
-	RUN_TEST(test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps);
+	RUN_TEST(test_sim_the_cruise_control_on_square_up_goes_faster_by_steps_a_long_press_lets_go);
+	RUN_TEST(test_sim_the_arrows_ask_a_gear_by_hand_and_a_long_press_gives_the_automatic_back);
 	RUN_TEST(test_sim_a_sub_gear_spreads_the_stick_under_its_ceiling_and_slows_with_it);
 	RUN_TEST(test_sim_the_direction_is_the_one_the_machine_goes);
 	RUN_TEST(test_sim_a_reversal_brakes_then_waits_for_the_neutral);
@@ -1563,12 +1673,16 @@ void setup()
 	RUN_TEST(test_the_engine_block_waits_the_guard_before_a_choice_of_the_policy);
 	RUN_TEST(test_the_engine_block_braking_asks_nothing_of_the_engine);
 	RUN_TEST(test_the_engine_block_a_steady_speed_is_a_share_of_the_load);
-	RUN_TEST(test_the_cruise_block_holds_the_speed_of_the_press_and_lets_go_at_the_next);
+	RUN_TEST(test_the_engine_block_by_hand_keeps_the_gear_asked_refuses_one_out_of_its_window_and_protects_the_engine);
+	RUN_TEST(test_the_engine_block_by_hand_a_gear_down_the_policy_would_refuse_is_accepted_and_held);
+	RUN_TEST(test_the_engine_block_an_arrow_held_3_s_goes_back_to_the_automatic);
+	RUN_TEST(test_the_engine_block_the_manual_mode_lasts_through_a_stop_in_the_first);
+	RUN_TEST(test_the_engine_block_in_a_sub_gear_the_arrows_are_not_for_the_gears);
+	RUN_TEST(test_the_cruise_block_a_short_press_holds_the_speed_of_the_moment_off_or_on);
+	RUN_TEST(test_the_cruise_block_a_long_press_lets_go_after_3_s);
 	RUN_TEST(test_the_cruise_block_never_starts_on_a_standing_machine);
 	RUN_TEST(test_the_cruise_block_lets_go_at_the_brake_the_stick_against_it_and_out_of_running);
-	RUN_TEST(test_the_cruise_block_takes_the_speed_of_the_moment_on_its_other_button);
-	RUN_TEST(test_the_cruise_block_set_switches_it_on_at_the_speed_of_the_moment);
-	RUN_TEST(test_the_cruise_block_resumes_the_last_speed_and_forgets_it_at_a_stop);
+	RUN_TEST(test_the_cruise_block_never_resumes_an_old_speed);
 	RUN_TEST(test_the_cruise_block_up_and_down_move_the_speed_held_by_a_step_on_the_road);
 	RUN_TEST(test_the_cruise_block_off_up_and_down_switch_it_on_a_step_away_from_the_speed_of_the_moment);
 	RUN_TEST(test_the_cruise_block_in_a_sub_gear_up_and_down_move_the_speed_held_under_the_ceiling);

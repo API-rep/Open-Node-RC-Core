@@ -5,12 +5,15 @@
 #   ENGINE_RPM_BUS   700           2100              revolutions per minute, never below the idle
 #   ENGINE_LOAD_BUS  0             CbusMaxVal        the share of the engine that works
 #   GEAR_BUS         1 to 6, 0 during a shift
+#   GEAR_CTRL        0 = the automatic, 1 to 6 = the gear asked by hand
 #
 #   body        (every level) the engine speed and the load follow the stick, at once: the
 #               machine sounds alive at the minimal level too
 #   simulation  (sim) the gearbox of the Volvo A60H (six gears, a torque converter) and the D16:
 #               the gear follows the speed of the wheels and the demand, the engine speed follows
-#               the gear with its own inertia, the pull is cut during a shift.  The figures marked
+#               the gear with its own inertia, the pull is cut during a shift.  By hand on the
+#               road: RIGHT and LEFT ask a gear up or down (refused out of 1000 to 2000 rpm), held
+#               3 s back to the automatic; the manual mode lasts through a stop.  The figures marked
 #               "sound" in engine.h wait for the sound module
 
 chain: engine
@@ -48,8 +51,12 @@ simulation:
     wheels: TRACTION_BUS
     cruise: CRUISE_CTRL
     brake: BRAKE_BUS
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    sub: GEAR_SUB_CTRL
   writes:
     rpm: ENGINE_RPM_BUS
     gear: GEAR_BUS
     load: ENGINE_LOAD_BUS
-  cfg: {}                        # the defaults: a middle policy, the shifts and the inertia of engine.h
+    ctrl: GEAR_CTRL
+  cfg: {}                        # the defaults: a middle policy, the shifts and the inertia of engine.h, a long press of 3 s

@@ -43,6 +43,11 @@ static constexpr int32_t  kGovernorRpm  = 2100;    ///< The governor: no torque 
 static constexpr int32_t  kStallRpm     = 1600;    ///< The engine against a converter that holds the wheels.
 static constexpr int32_t  kRpmAtTop     = 1900;    ///< The engine at the top speed, in the sixth.
 
+	/// By hand, the limits of the engine, wider than the windows of the policy of the automatic.
+static constexpr int32_t  kHandMinRpm    = 1000;   ///< A gear asked by hand is accepted down to this engine speed...
+static constexpr int32_t  kHandMaxRpm    = 2000;   ///< ...and up to this one.
+static constexpr int32_t  kHandLabourRpm = 800;    ///< By hand, below it the engine labours: a gear down all the same (beyond the governor: a gear up).
+
 
 
 // =============================================================================

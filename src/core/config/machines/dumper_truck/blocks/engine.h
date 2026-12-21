@@ -19,6 +19,15 @@
  *   upwards, straight to the gear wanted downwards, and no new choice of the policy within
  *   `guardMs` of the last shift.  An engine that races, or labours, shifts at once.  At a stop,
  *   the first gear, without a shift.
+ *   By hand, on the road (the arrows choose the sub-gear in a sub-gear): a press of an arrow
+ *   goes into the manual mode and asks for the next gear up or down, refused when its engine
+ *   speed would leave the limits of the engine by hand (`kHandMinRpm` to `kHandMaxRpm`, wider
+ *   than the windows of the policy); the box then keeps the gear asked, never the policy.  The
+ *   protection stays above, at the extremes only: beyond the governor a gear up, below
+ *   `kHandLabourRpm` a gear down, and the gear asked follows.  Between them the gear is held: the
+ *   full stick runs the engine to its governor in the gear asked.  A long press (`longPressMs`, as the key) goes back to the automatic.
+ *   The manual mode lasts through a stop, in the first gear: a mechanical box.  The gear asked
+ *   goes out on `GEAR_CTRL` (0 = automatic).
  *   The engine speed: the one of the gear at the speed of the wheels; at a low speed, the
  *   converter lets it rise with the demand, up to the stall.  During a shift it falls towards
  *   the speed of the new gear.
@@ -49,6 +58,7 @@ struct EngineCfg {
 	uint16_t rpmFall        = 40u;    ///< Engine speed lost per step, at most. Sound.
 	uint16_t holdLoadPermil = 300u;   ///< The load at a steady speed, a share of the demand. Sound.
 	uint16_t stopBand       = 655u;   ///< A speed of this size or less counts as stopped.
+	uint16_t longPressMs    = 3000u;  ///< An arrow held this long goes back to the automatic (3 s, as the key).
 };
 
 
@@ -63,9 +73,14 @@ struct EngineState {
 	uint32_t lastShiftMs;   ///< End of the last shift, valid once `shifted`.
 	int32_t  rpm;           ///< The engine speed.
 	uint32_t lastStepMs;    ///< Hour of the last step of the engine speed.
+	int32_t  manual;        ///< The gear asked by hand; 0 = the automatic.
+	uint32_t pressMs;       ///< Hour an arrow went down, valid while one is held.
 	bool     shifting;      ///< A shift is under way.
 	bool     shifted;       ///< A shift has been made: `lastShiftMs` is valid.
 	bool     started;       ///< The first call has set the gear and the engine speed.
+	bool     prevUp;        ///< The arrow up, at the last loop.
+	bool     prevDown;      ///< The arrow down, at the last loop.
+	bool     longDone;      ///< The long press of the press under way has acted.
 };
 
 
@@ -78,9 +93,13 @@ struct EngineIo {
 	int32_t wheels;   ///< The speed of the wheels, signed (the previous loop).
 	int32_t cruise;   ///< The speed the cruise control holds, signed; 0 = off (the previous loop).
 	int32_t brake;    ///< The brake bus (the previous loop): braking, nothing is asked of the engine.
+	int32_t up;       ///< The arrow up: a gear up by hand; held long, the automatic.
+	int32_t down;     ///< The arrow down: a gear down by hand; held long, the automatic.
+	int32_t sub;      ///< The sub-gear, 0 = none (the previous loop): in a sub-gear the arrows are not for the gears.
 	int32_t rpm;      ///< The engine speed, in revolutions per minute.
 	int32_t gear;     ///< The gear engaged; 0 during a shift.
 	int32_t load;     ///< The share of the engine that works, in the units of the bus.
+	int32_t ctrl;     ///< The gear asked by hand; 0 = the automatic.
 };
 
 
@@ -93,12 +112,13 @@ struct EngineIo {
  * @brief The gearbox, the engine speed and the load of the dumper truck.
  *
  * @cbblock engine_update  cfg=EngineCfg  state=EngineState  io=EngineIo
- * @reads   stick  wheels  cruise  brake
- * @writes  rpm  gear  load
+ * @reads   stick  wheels  cruise  brake  up  down  sub
+ * @writes  rpm  gear  load  ctrl
  *
- * @param cfg    The policy, the shifts, the inertia of the engine.
- * @param state  The gear, the shift under way, the engine speed.
- * @param io     The stick, the wheels, the cruise, the brake; the engine speed, the gear, the load.
+ * @param cfg    The policy, the shifts, the inertia of the engine, the long press.
+ * @param state  The gear, the shift under way, the engine speed, the gear asked by hand.
+ * @param io     The stick, the wheels, the cruise, the brake, the arrows, the sub-gear; the engine
+ *               speed, the gear, the load, the gear asked.
  */
 
 void engine_update(const EngineCfg& cfg, EngineState& state, EngineIo& io);

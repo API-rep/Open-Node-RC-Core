@@ -682,8 +682,8 @@ static const AnalogComBusID kAllAnalogInputs[] = {
 };
 static const DigitalComBusID kAllDigitalInputs[] = {
 	DigitalComBusID::SUBGEAR_SET_BTN,   DigitalComBusID::GEAR_UP_BTN,       DigitalComBusID::GEAR_DOWN_BTN,
-	DigitalComBusID::CRUISE_UPDATE_BTN, DigitalComBusID::HORN_BTN,          DigitalComBusID::KEY_BTN,
-	DigitalComBusID::DIRECT_DRIVE_BTN,  DigitalComBusID::CRUISE_TOGGLE_BTN,
+	DigitalComBusID::CRUISE_UP_BTN,     DigitalComBusID::CRUISE_DOWN_BTN,   DigitalComBusID::HORN_BTN,
+	DigitalComBusID::KEY_BTN,           DigitalComBusID::DIRECT_DRIVE_BTN,  DigitalComBusID::CRUISE_TOGGLE_BTN,
 };
 static const RemoteInputs kAllInputs = {
 	{ kAllAnalogInputs,  static_cast<uint8_t>(std::size(kAllAnalogInputs)) },
@@ -926,7 +926,7 @@ void test_m8_the_table_of_the_type_for_the_ps4_passes_the_checks( void )
 
 	TEST_ASSERT_TRUE(remote_map_apply(ram, kPs4TypeMap, kAllInputs));
 	TEST_ASSERT_EQUAL_UINT8(4u, ram.analogCount);
-	TEST_ASSERT_EQUAL_UINT8(8u, ram.digitalCount);
+	TEST_ASSERT_EQUAL_UINT8(9u, ram.digitalCount);
 	TEST_ASSERT_NULL_MESSAGE(ps4_instance_map(), "no instance declares a table in this build");
 }
 
