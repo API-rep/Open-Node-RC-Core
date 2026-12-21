@@ -70,10 +70,11 @@ static int32_t step(int32_t speed, int32_t target, int32_t accel, int32_t slow)
  * @details `accelStep` is the pull of the sixth at the peak torque.  It is multiplied by the
  *   gear (the share of the sixth over the share of the gear), by the torque at the engine speed,
  *   by the converter at a low speed, by the demand (never below a quarter) and by the pull of a
- *   sub-gear.  None during a shift.
+ *   sub-gear.  None during a shift.  The demand is the one asked, before the ceiling of a
+ *   sub-gear: the ceiling bounds the speed, never the foot on the pedal.
  */
 
-static int64_t pullOf(const TractionCfg& cfg, const TractionIo& io, int32_t speed, int32_t target, const SubGearSpec* sub)
+static int64_t pullOf(const TractionCfg& cfg, const TractionIo& io, int32_t speed, int32_t asked, const SubGearSpec* sub)
 {
 	// Check
 	if (io.gear < 1 || io.gear > drivetrain_gear_count(speed)) { return 0; }
@@ -83,7 +84,7 @@ static int64_t pullOf(const TractionCfg& cfg, const TractionIo& io, int32_t spee
 	pull = pull * drivetrain_torque_permil(io.rpm) / 1000;
 	pull = pull * drivetrain_converter_permil(speed) / 1000;
 
-	int64_t demand = static_cast<int64_t>(sizeOf(target)) * 1000 / CbusSide;
+	int64_t demand = static_cast<int64_t>(sizeOf(asked)) * 1000 / CbusSide;
 
 	if (demand > 1000) { demand = 1000; }
 	if (demand < 250)  { demand = 250; }
@@ -124,9 +125,11 @@ static int64_t coastOf(const TractionCfg& cfg, const TractionIo& io, int32_t spe
  * @brief The wheels follow the target with inertia and the pull of the engine.
  *
  * @details In order:
- *   1. The target: the demand, or the cruise speed when it is greater in its way; in a
- *      sub-gear, capped at its ceiling.
- *   2. The brake cuts the target in proportion: the bus at its maximum asks for a stop.
+ *   1. The target: the demand, or the cruise speed when it is greater in its way.  In a
+ *      sub-gear the stick spans the speed up to the ceiling (the whole stick: the ceiling), and
+ *      nothing goes beyond it.  The demand of the pull is the stick itself, the whole of it.
+ *   2. The brake cuts the target in proportion, and the demand of the pull as much: the bus at
+ *      its maximum asks for a stop.
  *   3. The first call takes the target as the speed: the machine that enters the simulation
  *      does not jump.
  *   4. The steps of inertia that the time allows (a window: flag and start): the pull of the
@@ -140,24 +143,24 @@ void traction_update(const TractionCfg& cfg, TractionState& state, TractionIo& i
 	const uint32_t now = cb_now_ms();
 
 		// 1. The target
-	int32_t target = io.demand;
+	const SubGearSpec* sub     = drivetrain_sub_gear(io.sub);
+	const int32_t      ceiling = (sub != nullptr) ? static_cast<int32_t>(static_cast<int64_t>(CbusSide) * sub->maxSpeedPermil / 1000) : CbusSide;
+
+	int32_t target = static_cast<int32_t>(static_cast<int64_t>(io.demand) * ceiling / CbusSide);   // the stick spans the speed up to the ceiling
+	int32_t asked  = io.demand;                                                                     // the demand of the pull: the stick, the whole of it
 
 	if (io.cruise != 0 && (target == 0 || signOf(target) == signOf(io.cruise)) && sizeOf(io.cruise) > sizeOf(target)) {
 		target = io.cruise;
+		asked  = io.cruise;
 	}
 
-	const SubGearSpec* sub = drivetrain_sub_gear(io.sub);
+	if (sizeOf(target) > ceiling) { target = signOf(target) * ceiling; }
 
-	if (sub != nullptr) {
-		const int32_t ceiling = static_cast<int32_t>(static_cast<int64_t>(CbusSide) * sub->maxSpeedPermil / 1000);
-
-		if (sizeOf(target) > ceiling) { target = signOf(target) * ceiling; }
-	}
-
-		// 2. The brake cuts the target
+		// 2. The brake cuts the target, and the demand of the pull as much
 	const int32_t brake = (io.brake < 0) ? 0 : (io.brake > CbusMaxVal) ? CbusMaxVal : io.brake;
 
 	target = static_cast<int32_t>(static_cast<int64_t>(target) * (CbusMaxVal - brake) / CbusMaxVal);
+	asked  = static_cast<int32_t>(static_cast<int64_t>(asked)  * (CbusMaxVal - brake) / CbusMaxVal);
 
 		// 3. The first call
 	if (!state.started) {
@@ -174,7 +177,7 @@ void traction_update(const TractionCfg& cfg, TractionState& state, TractionIo& i
 	else                   { state.lastStepMs += steps * period; }
 
 	const int64_t mass  = (cfg.massPct != 0u) ? cfg.massPct : 100u;
-	const int32_t accel = static_cast<int32_t>(pullOf(cfg, io, state.speed, target, sub) * 100 / mass);
+	const int32_t accel = static_cast<int32_t>(pullOf(cfg, io, state.speed, asked, sub) * 100 / mass);
 	const int32_t coast = static_cast<int32_t>(coastOf(cfg, io, state.speed) * 100 / mass);
 	const int32_t slow  = coast + static_cast<int32_t>(static_cast<int64_t>(cfg.brakeStep) * brake / CbusMaxVal * 100 / mass);
 

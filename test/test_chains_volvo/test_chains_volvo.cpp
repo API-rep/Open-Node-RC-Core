@@ -107,6 +107,8 @@ static void pressSimButton(void)
 	setD(DigitalComBusID::SUBGEAR_SET_BTN,   false);
 	setD(DigitalComBusID::GEAR_UP_BTN,       false);
 	setD(DigitalComBusID::GEAR_DOWN_BTN,     false);
+	setD(DigitalComBusID::CRUISE_UP_BTN,     false);
+	setD(DigitalComBusID::CRUISE_DOWN_BTN,   false);
 	loops(3u);
 }
 
@@ -451,7 +453,7 @@ void test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps(void)
 	loops(500u);
 	TEST_ASSERT_UINT16_WITHIN(400u, speed, getA(AnalogComBusID::TRACTION_BUS));   // held
 
-	for (uint8_t i = 0u; i < 5u; ++i) { press(DigitalComBusID::GEAR_UP_BTN); }  // five steps of 2 %
+	for (uint8_t i = 0u; i < 5u; ++i) { press(DigitalComBusID::CRUISE_UP_BTN); }   // five steps of 2 %
 	loops(1000u);
 	const uint16_t faster = static_cast<uint16_t>(speed + 5u * (CbusSide * 20u / 1000u));
 	TEST_ASSERT_UINT16_WITHIN(400u, faster, getA(AnalogComBusID::TRACTION_BUS));  // 10 % faster
@@ -459,23 +461,27 @@ void test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps(void)
 }
 
 
-void test_sim_a_sub_gear_caps_the_speed_and_holds_it_of_itself(void)
+void test_sim_a_sub_gear_spreads_the_stick_under_its_ceiling_and_slows_with_it(void)
 {
 	pressSimButton();
-	setD(DigitalComBusID::SUBGEAR_SET_BTN, true);                                 // at a stop: the first sub-gear
-	loops(3u);
-	setD(DigitalComBusID::SUBGEAR_SET_BTN, false);
-	loops(3u);
+	press(DigitalComBusID::SUBGEAR_SET_BTN);                                      // at a stop: the first sub-gear
 	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::GEAR_SUB_CTRL));
+
+	const uint16_t ceiling = static_cast<uint16_t>(CbusNeutral + CbusSide * 200u / 1000u);
+	const uint16_t half    = static_cast<uint16_t>(CbusNeutral + CbusSide * 100u / 1000u);
 
 	setA(AnalogComBusID::THROTTLE_STICK, kFull);
 	loops(1500u);
-	const uint16_t ceiling = static_cast<uint16_t>(CbusNeutral + CbusSide * 200u / 1000u);
-	TEST_ASSERT_UINT16_WITHIN(2u, ceiling, getA(AnalogComBusID::TRACTION_BUS));   // 20 % of the top speed
+	TEST_ASSERT_UINT16_WITHIN(2u, ceiling, getA(AnalogComBusID::TRACTION_BUS));   // the whole stick: 20 % of the top speed
+
+	setA(AnalogComBusID::THROTTLE_STICK, kHalfFwd);                               // eased to half: slows, no brake
+	loops(1500u);
+	TEST_ASSERT_UINT16_WITHIN(20u, half, getA(AnalogComBusID::TRACTION_BUS));     // half of the ceiling
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BRAKE_BUS));
 
 	setA(AnalogComBusID::THROTTLE_STICK, kRest);                                  // released
-	loops(500u);
-	TEST_ASSERT_UINT16_WITHIN(400u, ceiling, getA(AnalogComBusID::TRACTION_BUS)); // held of itself
+	loops(1500u);
+	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::TRACTION_BUS));           // stopped: nothing held of itself
 }
 
 
@@ -940,14 +946,18 @@ void test_the_traction_block_a_sub_gear_caps_the_speed_and_eases_the_pull(void)
 	TEST_ASSERT_EQUAL_INT32(ceiling, tractionAt(st, t0, kAll, 0, kInertia, kSixth, kPeak, 0, 1).wheels);           // the full stick asks for the ceiling
 	TEST_ASSERT_EQUAL_INT32(ceiling, tractionAt(st, t0 + 400u, kAll, 0, kInertia, kSixth, kPeak, 0, 1).wheels);    // and no more
 
+	TractionState  spread {};
+	TEST_ASSERT_INT32_WITHIN(1, ceiling / 2, tractionAt(spread, t0, CbusSide / 2, 0, kInertia, kSixth, kPeak, 0, 1).wheels);   // half the stick: half the ceiling
+
 	TractionState  eased {};
 	TractionState  free  {};
-	tractionAt(eased, t0, 3000, 0, kInertia, kSixth, kPeak, 0, 1);
-	tractionAt(free,  t0, 3000, 0, kInertia, kSixth, kPeak, 0, 0);
-	const int32_t  inSub  = tractionAt(eased, t0 + 50u, kAll, 0, kInertia, kSixth, kPeak, 0, 1).wheels - 3000;
-	const int32_t  onRoad = tractionAt(free,  t0 + 50u, kAll, 0, kInertia, kSixth, kPeak, 0, 0).wheels - 3000;
+	const int32_t  fromSub  = tractionAt(eased, t0, 15000, 0, kInertia, kSixth, kPeak, 0, 1).wheels;   // about 3000: the stick spread under the ceiling
+	const int32_t  fromRoad = tractionAt(free,  t0, 3000,  0, kInertia, kSixth, kPeak, 0, 0).wheels;
+	const int32_t  inSub    = tractionAt(eased, t0 + 50u, kAll, 0, kInertia, kSixth, kPeak, 0, 1).wheels - fromSub;
+	const int32_t  onRoad   = tractionAt(free,  t0 + 50u, kAll, 0, kInertia, kSixth, kPeak, 0, 0).wheels - fromRoad;
 	TEST_ASSERT_TRUE(inSub > 0);
-	TEST_ASSERT_TRUE(inSub < onRoad);                                             // a gentler pull
+	TEST_ASSERT_INT32_WITHIN(1, onRoad * 300 / 1000, inSub);                      // a gentler pull: the share of the sub-gear only,
+	                                                                              // the full stick stays a full demand under the ceiling
 	s_now = t0 + 500u;
 }
 
@@ -1234,8 +1244,6 @@ void test_the_cruise_block_up_and_down_move_the_speed_held_by_a_step_on_the_road
 	CruiseState   st {};
 	const int32_t step = CbusSide * 20 / 1000;
 
-	TEST_ASSERT_EQUAL_INT32(0,                cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1));   // off: up does nothing
-	cruise(st, 0, 0, 15000);
 	cruise(st, 1, 15000, 15000);
 	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1));   // up
 	TEST_ASSERT_EQUAL_INT32(15000 + step,     cruise(st, 0, 0, 15000, 0, 0, kRunning, 0, 1));   // still down: once
@@ -1254,25 +1262,59 @@ void test_the_cruise_block_up_and_down_move_the_speed_held_by_a_step_on_the_road
 }
 
 
-void test_the_cruise_block_up_and_down_belong_to_the_sub_gears_in_a_sub_gear(void)
+void test_the_cruise_block_off_up_and_down_switch_it_on_a_step_away_from_the_speed_of_the_moment(void)
 {
-	CruiseState st {};
+	const int32_t step = CbusSide * 20 / 1000;
 
-	cruise(st, 0, 3000, 3000, 0, 1);                                                // in a sub-gear: held of itself
-	TEST_ASSERT_EQUAL_INT32(3000, cruise(st, 0, 0, 3000, 0, 1, kRunning, 0, 1));    // up: not for the cruise
+	CruiseState up {};
+	TEST_ASSERT_EQUAL_INT32(15000 + step, cruise(up, 0, 0, 15000, 0, 0, kRunning, 0, 1));      // SET+
+
+	CruiseState down {};
+	TEST_ASSERT_EQUAL_INT32(15000 - step, cruise(down, 0, 0, 15000, 0, 0, kRunning, 0, 0, 1)); // SET-: slows down without the stick
+
+	CruiseState standing {};
+	TEST_ASSERT_EQUAL_INT32(0,            cruise(standing, 0, 0, 0, 0, 0, kRunning, 0, 1));    // a standing machine: nothing
 }
 
 
-void test_the_cruise_block_holds_of_itself_in_a_sub_gear(void)
+void test_the_cruise_block_in_a_sub_gear_up_and_down_move_the_speed_held_under_the_ceiling(void)
+{
+	CruiseState   st {};
+	const int32_t step  = CbusSide * 20 / 1000;
+	const int32_t first = CbusSide * 200 / 1000;                                   // the ceiling of the first sub-gear
+
+	cruise(st, 1, 0, 5000, 0, 1);                                                   // held by hand, in the first
+	TEST_ASSERT_EQUAL_INT32(5000 - step, cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 0, 1));   // down: a step slower
+	cruise(st, 0, 0, 5000, 0, 1);
+	TEST_ASSERT_EQUAL_INT32(5000,        cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 1));      // up: back
+	for (int i = 0; i < 4; ++i) {
+		cruise(st, 0, 0, 5000, 0, 1);
+		cruise(st, 0, 0, 5000, 0, 1, kRunning, 0, 1);
+	}
+	TEST_ASSERT_EQUAL_INT32(first,       cruise(st, 0, 0, 5000, 0, 1));                      // never beyond the ceiling
+}
+
+
+void test_the_cruise_block_in_a_sub_gear_works_by_hand_never_of_itself(void)
 {
 	CruiseState st {};
 
-	cruise(st, 0, 0, 0, 0, 1);
-	TEST_ASSERT_EQUAL_INT32(3000, cruise(st, 0, 10000, 3000, 0, 1));            // pushed: follows the wheels
-	TEST_ASSERT_EQUAL_INT32(5000, cruise(st, 0, 10000, 5000, 0, 1));
-	TEST_ASSERT_EQUAL_INT32(5000, cruise(st, 0, 0, 5000, 0, 1));                // released: held, no thumb on the stick
-	TEST_ASSERT_EQUAL_INT32(0,    cruise(st, 0, 0, 5000, CbusMaxVal, 1));       // the brake lets go
-	TEST_ASSERT_EQUAL_INT32(0,    cruise(st, 0, 0, 4000, 0, 1));                // and it is not taken back by itself
+	TEST_ASSERT_EQUAL_INT32(0,    cruise(st, 0, 10000, 3000, 0, 1));            // pushed then released: nothing held of itself
+	TEST_ASSERT_EQUAL_INT32(0,    cruise(st, 0, 0, 3000, 0, 1));
+	TEST_ASSERT_EQUAL_INT32(5000, cruise(st, 1, 0, 5000, 0, 1));                // on/off: held by hand
+	TEST_ASSERT_EQUAL_INT32(0,    cruise(st, 0, 0, 0, 0, 1));                   // a stop lets go, in a sub-gear too
+}
+
+
+void test_the_cruise_block_a_lower_sub_gear_brings_the_speed_held_down_a_higher_one_never_raises_it(void)
+{
+	CruiseState   st {};
+	const int32_t first = CbusSide * 200 / 1000;                                   // the ceiling of the first sub-gear
+
+	cruise(st, 0, 0, 0, 0, 2);
+	TEST_ASSERT_EQUAL_INT32(12000, cruise(st, 1, 0, 12000, 0, 2));              // held in the second
+	TEST_ASSERT_EQUAL_INT32(first, cruise(st, 0, 0, 12000, 0, 1));              // down to the first: brought under its ceiling
+	TEST_ASSERT_EQUAL_INT32(first, cruise(st, 0, 0, first, 0, 2));              // back to the second: never raised by itself
 }
 
 
@@ -1472,7 +1514,7 @@ void setup()
 	RUN_TEST(test_minimal_the_engine_speed_and_the_load_follow_the_stick);
 	RUN_TEST(test_sim_the_cruise_control_holds_the_speed_by_hand_and_lets_go_at_the_brake);
 	RUN_TEST(test_sim_the_cruise_control_set_on_l3_and_up_goes_faster_by_steps);
-	RUN_TEST(test_sim_a_sub_gear_caps_the_speed_and_holds_it_of_itself);
+	RUN_TEST(test_sim_a_sub_gear_spreads_the_stick_under_its_ceiling_and_slows_with_it);
 	RUN_TEST(test_sim_the_direction_is_the_one_the_machine_goes);
 	RUN_TEST(test_sim_a_reversal_brakes_then_waits_for_the_neutral);
 	RUN_TEST(test_sim_at_the_speed_of_the_manoeuvres_a_reversal_goes_on_without_the_neutral);
@@ -1528,8 +1570,10 @@ void setup()
 	RUN_TEST(test_the_cruise_block_set_switches_it_on_at_the_speed_of_the_moment);
 	RUN_TEST(test_the_cruise_block_resumes_the_last_speed_and_forgets_it_at_a_stop);
 	RUN_TEST(test_the_cruise_block_up_and_down_move_the_speed_held_by_a_step_on_the_road);
-	RUN_TEST(test_the_cruise_block_up_and_down_belong_to_the_sub_gears_in_a_sub_gear);
-	RUN_TEST(test_the_cruise_block_holds_of_itself_in_a_sub_gear);
+	RUN_TEST(test_the_cruise_block_off_up_and_down_switch_it_on_a_step_away_from_the_speed_of_the_moment);
+	RUN_TEST(test_the_cruise_block_in_a_sub_gear_up_and_down_move_the_speed_held_under_the_ceiling);
+	RUN_TEST(test_the_cruise_block_in_a_sub_gear_works_by_hand_never_of_itself);
+	RUN_TEST(test_the_cruise_block_a_lower_sub_gear_brings_the_speed_held_down_a_higher_one_never_raises_it);
 	RUN_TEST(test_the_sub_gear_block_switches_on_and_off_at_a_stop_only);
 	RUN_TEST(test_the_sub_gear_block_goes_up_and_down_within_its_count);
 	RUN_TEST(test_the_blocks_of_the_simulation_run_in_the_simulation_only);

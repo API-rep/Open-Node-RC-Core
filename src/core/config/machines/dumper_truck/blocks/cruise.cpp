@@ -4,6 +4,7 @@
  *****************************************************************************/
 
 #include "cruise.h"
+#include "drivetrain.h"   // drivetrain_sub_gear()
 
 #include <defs/machines_defs.h>   // RunLevel
 
@@ -41,6 +42,16 @@ static int32_t movedBy(const CruiseCfg& cfg, int32_t held, int32_t steps)
 }
 
 
+/** @brief A speed brought down to a share of the top speed, its way kept. */
+
+static int32_t cappedAt(int32_t speed, uint16_t maxPermil)
+{
+	const int32_t ceiling = static_cast<int32_t>(static_cast<int64_t>(CbusSide) * maxPermil / 1000);
+
+	return (sizeOf(speed) > ceiling) ? signOf(speed) * ceiling : speed;
+}
+
+
 
 // =============================================================================
 // 2. THE BLOCK
@@ -52,12 +63,14 @@ static int32_t movedBy(const CruiseCfg& cfg, int32_t held, int32_t steps)
  * @details In order:
  *   1. The machine is not RUNNING, or the sub-gear mode changes: off, the last speed forgotten.
  *   2. The fronts of the buttons.
- *   3. A held speed lets go: the brake, the stick against it, the wheels the other way, and on
- *      the road a stop.  A stop on the road forgets the last speed.
- *   4. In a sub-gear: the stick pushed, the speed held follows the wheels when they go faster
- *      in its way.  On the road: SET takes the speed of the moment; on/off lets go, or resumes
- *      the last speed in the way of the wheels (the speed of the moment without one); up and down
- *      move the speed held by a step.  The speed held on the road is the last one.
+ *   3. A held speed lets go: the brake, the stick against it, the wheels the other way, a stop.
+ *      A stop forgets the last speed.
+ *   4. By hand, on the road and in a sub-gear alike: SET takes the speed of the moment; on/off
+ *      lets go, or resumes the last speed in the way of the wheels (the speed of the moment
+ *      without one); up and down move the speed held by a step, and when it is off they switch
+ *      it on at the speed of the moment a step away (SET+, SET-).
+ *   5. In a sub-gear, the speed held and the last one never go beyond its ceiling: a lower
+ *      sub-gear brings them down, a higher one never raises them.
  */
 
 void cruise_update(const CruiseCfg& cfg, CruiseState& state, CruiseIo& io)
@@ -90,22 +103,15 @@ void cruise_update(const CruiseCfg& cfg, CruiseState& state, CruiseIo& io)
 		const bool    braked   = (io.brake >= static_cast<int32_t>(cfg.cancelBrake));
 		const bool    against  = (sizeOf(io.stick) > cfg.stickBand) && (signOf(io.stick) != way);
 		const bool    reversed = moving && (signOf(io.wheels) != way);
-		const bool    stopped  = !inSub && !moving;
+		const bool    stopped  = !moving;
 
 		if (braked || against || reversed || stopped) { state.held = 0; }
 	}
-	if (!inSub && !moving) { state.last = 0; }
+	if (!moving) { state.last = 0; }
 
-		// 4. Hold the speed
+		// 4. Hold the speed, by hand
 	if (io.level == static_cast<int32_t>(RunLevel::RUNNING)) {
-		if (inSub) {
-			const bool pushed = (sizeOf(io.stick) > cfg.stickBand);
-			const bool sameWay = (state.held == 0) || (signOf(io.stick) == signOf(state.held));
-
-			if (pushed && sameWay && moving && signOf(io.wheels) == signOf(io.stick) && sizeOf(io.wheels) > sizeOf(state.held)) {
-				state.held = io.wheels;
-			}
-		} else if (update) {
+		if (update) {
 			if (moving) { state.held = io.wheels; }
 		} else if (toggle) {
 			if (state.held != 0) {
@@ -115,11 +121,22 @@ void cruise_update(const CruiseCfg& cfg, CruiseState& state, CruiseIo& io)
 
 				state.held = resume ? state.last : io.wheels;
 			}
-		} else if (state.held != 0 && (up || down)) {
-			state.held = movedBy(cfg, state.held, (up ? 1 : 0) - (down ? 1 : 0));
+		} else if (up || down) {
+			const int32_t steps = (up ? 1 : 0) - (down ? 1 : 0);
+
+			if (state.held != 0) { state.held = movedBy(cfg, state.held, steps); }
+			else if (moving)     { state.held = movedBy(cfg, io.wheels, steps); }    // off: SET+ or SET-
 		}
 
-		if (!inSub && state.held != 0) { state.last = state.held; }
+		if (state.held != 0) { state.last = state.held; }
+	}
+
+		// 5. Under the ceiling of a sub-gear
+	const SubGearSpec* sub = drivetrain_sub_gear(io.sub);
+
+	if (sub != nullptr) {
+		state.held = cappedAt(state.held, sub->maxSpeedPermil);
+		state.last = cappedAt(state.last, sub->maxSpeedPermil);
 	}
 
 	io.held = state.held;

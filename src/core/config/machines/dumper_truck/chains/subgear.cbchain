@@ -3,8 +3,9 @@
 #   GEAR_SUB_CTRL   0 = none, 1 to 3: 20, 40 and 60 % of the top speed, a gentler pull
 #
 #   body        none: nothing at the minimal level
-#   simulation  (sim) SHARE switches the mode on (the first sub-gear) or off, only at a stop; UP and
-#               DOWN choose the sub-gear in the mode.  The cruise control holds the speed of itself
+#   simulation  (sim) SHARE switches the mode on (the first sub-gear) or off, only at a stop; RIGHT
+#               and LEFT choose the sub-gear in the mode.  The stick spans the speed up to the ceiling;
+#               the cruise control works by hand, as on the road
 
 chain: subgear
 in:  GEAR_SUB_CTRL

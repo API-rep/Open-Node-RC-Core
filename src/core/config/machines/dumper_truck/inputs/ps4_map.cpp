@@ -33,8 +33,10 @@ static const RemoteDigitalRoute kDigital[] = {
 	{ DigitalComBusID::PS4_TRIANGLE, DigitalComBusID::KEY_BTN,            false },
 	{ DigitalComBusID::PS4_OPTIONS,  DigitalComBusID::DIRECT_DRIVE_BTN,   false },
 	{ DigitalComBusID::PS4_SHARE,    DigitalComBusID::SUBGEAR_SET_BTN,    false },
-	{ DigitalComBusID::PS4_UP,       DigitalComBusID::GEAR_UP_BTN,        false },
-	{ DigitalComBusID::PS4_DOWN,     DigitalComBusID::GEAR_DOWN_BTN,      false },
+	{ DigitalComBusID::PS4_RIGHT,    DigitalComBusID::GEAR_UP_BTN,        false },   // the gears: right and left
+	{ DigitalComBusID::PS4_LEFT,     DigitalComBusID::GEAR_DOWN_BTN,      false },
+	{ DigitalComBusID::PS4_UP,       DigitalComBusID::CRUISE_UP_BTN,      false },   // the speed: up and down
+	{ DigitalComBusID::PS4_DOWN,     DigitalComBusID::CRUISE_DOWN_BTN,    false },
 	{ DigitalComBusID::PS4_SQUARE,   DigitalComBusID::CRUISE_TOGGLE_BTN,  false },
 	{ DigitalComBusID::PS4_L3,       DigitalComBusID::CRUISE_UPDATE_BTN,  false },
 };

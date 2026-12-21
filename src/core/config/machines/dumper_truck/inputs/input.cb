@@ -84,8 +84,9 @@ channels:
   requires: [HAS_REMOTE]
   value: low
 
+# The gears: the sub-gears today, the gears by hand later.
 - id: GEAR_UP_BTN
-  infoName: "Gear up button (raw, UP_ARROW)"
+  infoName: "Gear up button (raw, RIGHT_ARROW)"
   type: digital
   theme: core
   scope: BOARD
@@ -93,7 +94,24 @@ channels:
   value: low
 
 - id: GEAR_DOWN_BTN
-  infoName: "Gear down button (raw, DOWN_ARROW)"
+  infoName: "Gear down button (raw, LEFT_ARROW)"
+  type: digital
+  theme: core
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+# The speed: the cruise control a step up or down, on the road and in a sub-gear.
+- id: CRUISE_UP_BTN
+  infoName: "Cruise speed up button (raw, UP_ARROW)"
+  type: digital
+  theme: core
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: CRUISE_DOWN_BTN
+  infoName: "Cruise speed down button (raw, DOWN_ARROW)"
   type: digital
   theme: core
   scope: BOARD
