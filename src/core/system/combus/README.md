@@ -100,7 +100,7 @@ A layer adds channels; it never replaces a lower one.
 ### SYSTEM (Intra-node)
 
 - **Purpose**: the data of one node, shared by its boards.
-- **Example**: computed states (`KEY_ACTIVE`, `DRIVE_STATE_BUS`), the run level, the failsafe aggregates.
+- **Example**: computed states (`KEY_ACTIVE`), the run level, the failsafe aggregates.
 - **Characteristics**:
   - shared between the main board and the extension boards;
   - never leaves the node.

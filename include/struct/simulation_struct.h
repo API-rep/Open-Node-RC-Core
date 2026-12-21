@@ -7,8 +7,9 @@
  *   Do not add new code to the archive.
  *
  *   Active area (sections 1+, below the separator) — CbChain pipeline.
- *   Already validated: `CbProc/CbChain` (sim.cpp ✅, section 3),
- *   `DriveState` (✅, section 2).
+ *   Already validated: `CbProc/CbChain` (sim.cpp ✅, section 3).  The drive state
+ *   encoding (`DriveState`, `DriveStateBus`) was retired on 2026-12-21: DIRECTION_BUS,
+ *   BRAKE_BUS and TRACTION_BUS carry what it packed.
  *   `CbBypassCfg` → moved to `src/core/system/combus/processors/base/cb_bypass.h`.
  *   `CbRampCfg/State` → moved to `src/core/system/combus/processors/motion/cb_ramp.h`.
  *   `GearProcCfg` (gear_fsm_fn ✅, gear module in processors/modules/gear/).
@@ -28,77 +29,6 @@
 #include <struct/combus_proc_struct.h>                  // CbProc, CbChain, CbProcFn
 #include <defs/defs.h>                                         // ChanLayer
 #include <core/system/combus/processors/modules/gear/gear_struct.h>      // GearStepCfg, GearShiftProfile, GearFsmState, GearProcCfg (migrated)
-
-
-// =============================================================================
-// 1. DRIVE STATE  (DriveStateBus wire encoding — ✅ implemented)
-// =============================================================================
-
-/**
- * @brief 5-state drive FSM encoded as signed int8_t.
- *
- * @details Sign gives direction, magnitude distinguishes driving from braking:
- *   - `state > 0` → forward,  `state < 0` → reverse
- *   - `abs(state) == 1` → braking,  `abs(state) == 2` → driving
- *   - `state == 0` → standing still
- *
- *   Traction mode uses all 5 states.  Simple ramp only uses 0 / +2 / −1
- *   (braking states require an inertia model).
- */
-namespace DriveState {
-    constexpr int8_t kBrakeRev  = -2;  ///< Decelerating in reverse (toward neutral).
-    constexpr int8_t kDriveRev  = -1;  ///< Accelerating or cruising in reverse.
-    constexpr int8_t kStanding  =  0;  ///< No motion.
-    constexpr int8_t kBrakeFwd  = +1;  ///< Decelerating forward (toward neutral).
-    constexpr int8_t kDriveFwd  = +2;  ///< Accelerating or cruising forward.
-}
-
-/**
- * @brief ComBus encoding helpers for the DRIVE_STATE_BUS analog wire channel.
- *
- * @details Packs the 5-state DriveState FSM into a 3-bit uint16_t value:
- *   - bit0 (ACTIVE) : 1 when moving (not standing still)
- *   - bit1 (FWD)    : 1 when direction is forward
- *   - bit2 (BRAKE)  : 1 when in a braking state
- *
- *   kStanding = 0  (no bits set)
- *   kDriveRev = 1  (ACTIVE only)
- *   kDriveFwd = 3  (ACTIVE + FWD)
- *   kBrakeRev = 5  (ACTIVE + BRAKE)
- *   kBrakeFwd = 7  (ACTIVE + FWD + BRAKE)
- *
- * @note Winter 2026 / ComBus v2: DRIVE_STATE_BUS will be superseded by a packed
- *   TRACTION_BUS channel: [bit15:BRAKE | bit14:FWD | 13-bit magnitude (0..8191)].
- *   At that point, remove this namespace and rebuild encode()/decode() as part of
- *   the TRACTION_BUS helpers.  ESC_SPEED_BUS and DRIVE_STATE_BUS are then merged.
- */
-namespace DriveStateBus {
-    constexpr uint16_t kMaskActive = 0x01u; ///< Bit 0 — motion active (not standing).
-    constexpr uint16_t kMaskFwd    = 0x02u; ///< Bit 1 — direction forward.
-    constexpr uint16_t kMaskBrake  = 0x04u; ///< Bit 2 — braking state.
-
-    /// @brief Encode a DriveState int8_t to the DRIVE_STATE_BUS 3-bit wire value.
-    constexpr uint16_t encode(int8_t ds)
-    {
-        if (ds == DriveState::kStanding) return 0u;
-        uint16_t v = kMaskActive;
-        if (ds == DriveState::kDriveFwd || ds == DriveState::kBrakeFwd) v |= kMaskFwd;
-        if (ds == DriveState::kBrakeFwd || ds == DriveState::kBrakeRev) v |= kMaskBrake;
-        return v;
-    }
-
-    /// @brief Decode a DRIVE_STATE_BUS wire value back to the DriveState constant.
-    constexpr int8_t decode(uint16_t v)
-    {
-        if (!(v & kMaskActive)) return DriveState::kStanding;
-        const bool fwd   = (v & kMaskFwd)   != 0u;
-        const bool brake = (v & kMaskBrake) != 0u;
-        if ( fwd && !brake) return DriveState::kDriveFwd;
-        if (!fwd && !brake) return DriveState::kDriveRev;
-        if ( fwd &&  brake) return DriveState::kBrakeFwd;
-        return DriveState::kBrakeRev;
-    }
-}
 
 
 // =============================================================================
@@ -145,7 +75,7 @@ struct SimTractionCfg {
  */
 struct SimTractionState {
     uint16_t inertiaPos;      ///< Current inertial position in ComBus domain [0..CbusMaxVal].
-    int8_t   driveState;      ///< Drive FSM state — see DriveState namespace (simulation_struct.h).
+    int8_t   driveState;      ///< Drive FSM state of the old sim_traction (its encoding was retired on 2026-12-21).
     bool     brakeDetect;     ///< Latched braking transition flag (cleared by FSM).
     uint16_t currentRampTime; ///< Active ramp duration this cycle (ms), gear-dependent.
     uint32_t lastUpdateMs;    ///< millis() timestamp of last update call.
@@ -235,7 +165,7 @@ struct SimDev {
     std::optional<DigitalComBusID> outRevCh;         ///< Reverse flag → ComBus digital (sound, reverse lights…).
     std::optional<DigitalComBusID> outBrakeCh;       ///< Braking flag → ComBus digital (brake lights…).
     std::optional<DigitalComBusID> outDriveCh;       ///< Driving flag → ComBus digital (running lights…).
-    std::optional<AnalogComBusID>  outDriveStateCh;  ///< Encoded DriveState → analog ComBus (e.g. DRIVE_STATE_BUS).
+    std::optional<AnalogComBusID>  outDriveStateCh;  ///< Encoded drive state → analog ComBus (the old DRIVE_STATE_BUS, retired).
 
     // --- Behaviour -----------------------------------------------------------
     SimBehaviorFn  behaviorFn;                           ///< Processing function. nullptr = no-op.

@@ -8,7 +8,7 @@
  *     (see `CbRampCfg::accelDownSteps` for asymmetric reverse acceleration).
  *   - `cb_uni_ramp_fn()` — unipolar, operates on magnitude [0..CbusMaxVal]
  *     where 0 = stopped and CbusMaxVal = full speed.  Direction is not encoded
- *     in the value — the caller must track it separately (e.g. DRIVE_STATE_BUS).
+ *     in the value — the caller must track it separately (e.g. DIRECTION_BUS).
  *
  *   The function:
  *   - Reads `value` (target already seeded from CbChain::inCh before proc 0).

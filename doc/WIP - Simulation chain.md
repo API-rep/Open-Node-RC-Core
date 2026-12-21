@@ -95,7 +95,7 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 
 ### 4.3 Processors du core (`src/core/system/combus/processors/`)
 
-`base/` (`cb_bypass`, `cb_io`, `cb_reset`, `cb_runlevel`), `input/` (`cb_btn`), `logic/` (`cb_or`), `math/` (`cb_abs`, `cb_center`, `cb_scale`), `motion/` (`cb_brake`, `cb_cruise`, `cb_dir`, `cb_ramp`), `modules/gear/` (`cb_gear`).
+`base/` (`cb_bypass`, `cb_io`, `cb_reset`, `cb_runlevel`), `input/` (`cb_btn`), `logic/` (`cb_or`), `math/` (`cb_abs`, `cb_center`, `cb_scale`), `motion/` (`cb_brake`, `cb_cruise`, `cb_dir` retiré le 2026-12-21, `cb_ramp`), `modules/gear/` (`cb_gear`).
 
 ### 4.4 Ce qui fait « foutoir »
 
@@ -119,12 +119,12 @@ Décidé avec les [sources de commandes](../src/core/system/input/README.md) (mo
 4. **Pipeline signé** (`int32_t`) : relire les processors qui supposent 0..65535 (bornes, `CbusMaxVal`, `CbAnalog` signe/grandeur sur 16 bits) ; chiffrer la RAM (estimé ~120 octets pour la Volvo).
 5. **Lectures directes `analogBus[…].value`** dans le code applicatif (tableau de bord : `dashboard_simulation.cpp:160` pour `GEAR_BUS`…) : à faire passer par `combus_get_analog` quand leur channel devient centré.
 6. **`RUNLEVEL` dans la liste vivante** : au neutre (32767) il tomberait dans le `default` (→ `HALT` verrouillé). Piste du propriétaire (2026-10-29) : un zéro en début de variable, le souci étant l'énumérateur −1. Relevé : `RunLevel::NOT_YET_SET` (−1) n'a qu'un usage, la valeur de départ de `lastRunLevel` (`main.cpp:66`, forcer « nouveau runlevel » au premier tour), facile à retirer. Mais le −1 vu au neutre vient surtout de la troncature : `RunLevel` est un `int8_t`, et 32767 (0x7FFF) converti donne 0xFF = −1, quel que soit l'énumérateur. Options : `zeroAt: neutral` (0 logique = `IDLE` au neutre, lecture par `combus_get_analog`), ou décaler l'énumération (et changer son type sous-jacent). À trancher en SC.
-7. **`ESC_RPM_BUS` dans la liste vivante** : le propriétaire (2026-10-29) distingue une **commande mécanique** (comme une commande servo d'ESC, 0 au centre : préférée par sécurité, plus parlante pour l'utilisateur) d'une **commande logique** (son…). Relevé : `ESC_RPM_BUS` est le régime moteur après rapport, une grandeur sans signe (le sens est dans `DRIVE_STATE_BUS`, `cb_gear.cpp:31`), lue par la traction, le tableau de bord et le son : c'est une valeur **logique**. La commande mécanique des moteurs est `ESC_SPEED_BUS` (sortie de la traction), déjà au neutre en convention servo (centre = arrêt). À trancher : régime signé en `zeroAt: neutral`, ou grandeur au neutre = ralenti.
+7. **`ESC_RPM_BUS` dans la liste vivante** : le propriétaire (2026-10-29) distingue une **commande mécanique** (comme une commande servo d'ESC, 0 au centre : préférée par sécurité, plus parlante pour l'utilisateur) d'une **commande logique** (son…). Relevé : `ESC_RPM_BUS` est le régime moteur après rapport, une grandeur sans signe (le sens est dans `DRIVE_STATE_BUS`, `cb_gear.cpp:31` ; `DRIVE_STATE_BUS` retiré le 2026-12-21, le sens est dans `DIRECTION_BUS`), lue par la traction, le tableau de bord et le son : c'est une valeur **logique**. La commande mécanique des moteurs est `ESC_SPEED_BUS` (sortie de la traction), déjà au neutre en convention servo (centre = arrêt). À trancher : régime signé en `zeroAt: neutral`, ou grandeur au neutre = ralenti.
 
 
 **Pistes du propriétaire (2026-10-29), à reprendre ici :**
 - **`RUNLEVEL` décalé franchement** : `NOT_SET = 0` (le « YET » tombe), naturel puisque la variable vaut 0 à l'init ; `IDLE` et la suite décalés de 1. `NOT_YET_SET` n'a qu'un usage aujourd'hui (`main.cpp:66`). À régler avec : ce que la machine fait en `NOT_SET`, et le neutre (32767 converti en `int8_t` reste −1, donc inconnu → `HALT`).
-- **`ESC_RPM_BUS` logique, zéro au début** : vérifié, jamais négatif (la chaîne passe par `cb_abs` puis `cb_scale`, `throttle_config.h:172-176` ; le sens est dans `DRIVE_STATE_BUS`).
+- **`ESC_RPM_BUS` logique, zéro au début** : vérifié, jamais négatif (la chaîne passe par `cb_abs` puis `cb_scale`, `throttle_config.h:172-176` ; le sens est dans `DRIVE_STATE_BUS`, retiré le 2026-12-21 au profit de `DIRECTION_BUS`).
 - **Conséquence sur la règle de S3-3** (« un analogique déclare `CbusNeutral` ») : un channel à zéro au début (grandeur sans signe : régime, frein, sous-rapport, runlevel décalé) y contredit. **Décidé (2026-10-29) : valeur sûre = zéro logique**, soit `CbusNeutral` pour un channel `zeroAt: neutral` et `0` pour un channel `zeroAt: start` ; les channels bipolaires (sticks, `THROTTLE_BUS`, `STEERING_BUS`, `DUMP_BUS`, `ESC_SPEED_BUS`) déclareraient alors `zeroAt: neutral`, et le contrôle du builder vérifierait `value` = zéro logique.
 ---
 

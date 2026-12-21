@@ -17,7 +17,6 @@
 #include "dashboard_links.h"
 #include <core/system/debug/dashboard/dashboard.h>
 #include <core/system/vbat/vbat_sense.h>
-#include <struct/simulation_struct.h>   // DriveStateBus
 #include <machines/config/config.h>  // Combus definitions
 #include <combus_base_ids.h>   // AnalogComBusBaseID (Phase 4)
 

@@ -224,7 +224,7 @@ struct TriggerCfg {
  *   engine RPM magnitude [0..maxRpm] (unipolar, 0 = idle).
  *
  * @details The behavior fn converts RPM to ComBus domain [0..CbusMaxVal]
- *   bipolar (CbusNeutral = center) using `DRIVE_STATE_BUS` for direction,
+ *   bipolar (CbusNeutral = center) using `DIRECTION_BUS` for direction,
  *   so `gMixerState.throttleVal` stays in the format expected by DiYGuy.
  *
  *   `maxRpm` = top-gear upShift ceiling (e.g. 2100 for kHeavy3Speed).

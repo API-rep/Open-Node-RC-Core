@@ -37,10 +37,8 @@
 #include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/blocks/cb_rev_stick_brake.h>
 #include <core/system/combus/processors/blocks/cb_two_speed.h>
-#include <core/system/combus/processors/motion/cb_dir.h>
 #include <core/system/combus/processors/motion/cb_ramp.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <struct/simulation_struct.h>        // DriveStateBus, DriveState
 
 
 // =============================================================================
@@ -332,17 +330,6 @@ void test_scale_with_an_output_floor(void)
 	expect(call(p, 0u, 0u, 0u),     200u,  false, 0u);
 	expect(call(p, 0u, 0u, 16384u), 600u,  false, 0u);
 	expect(call(p, 0u, 0u, 32767u), 1000u, false, 0u);
-}
-
-
-void test_dir_encodes_the_direction_of_travel(void)
-{
-	CbDirCfg cfg { .neutral = 32767u };
-	CbProc   p   { .fn = cb_dir_fn, .cfg = &cfg };
-
-	expect(call(p, 0u, 0u, 40000u), 40000u, false, 3u);   // forward
-	expect(call(p, 0u, 0u, 20000u), 20000u, false, 1u);   // reverse
-	expect(call(p, 0u, 0u, 32767u), 32767u, false, 0u);   // standing
 }
 
 
@@ -1212,7 +1199,6 @@ void setup()
 	RUN_TEST(test_center_subtracts_its_neutral);
 	RUN_TEST(test_scale_maps_the_input_range_on_the_output_range);
 	RUN_TEST(test_scale_with_an_output_floor);
-	RUN_TEST(test_dir_encodes_the_direction_of_travel);
 
 	RUN_TEST(test_bypass_claims_while_its_condition_holds);
 	RUN_TEST(test_bypass_forces_its_value_on_the_claim);

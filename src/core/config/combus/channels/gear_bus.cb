@@ -1,9 +1,8 @@
-# gear_bus.cb — Active virtual gear (1..3)
+# gear_bus.cb — the gear engaged
 #
-# - Written by inputs module (mechanical gear box) or virtual gear processor
-# 
-# (TBD :Range: 1..3 (NEVER 0; neutral/idle is encoded separately in
-#   DRIVE_STATE_BUS bit0 ACTIVE)).
+# 1..N = the gear engaged; 0 during a shift (the clutch open, the pull cut).  Written by the
+# engine chain of the machine (its gearbox); read by the traction and the sound.  The gear asked
+# by hand is GEAR_CTRL; the way the machine goes is DIRECTION_BUS.
 
 channels:
 

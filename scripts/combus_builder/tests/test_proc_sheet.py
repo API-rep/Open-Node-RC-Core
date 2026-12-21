@@ -258,7 +258,6 @@ REAL = {
     "CbBypassCfg":       {"forceValue": 1},
     "CbScaleCfg":        {"inMax": 32767, "outMax": 1000},
     "CbCenterCfg":       {},
-    "CbDirCfg":          {},
 }
 
 

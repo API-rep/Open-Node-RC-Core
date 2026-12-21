@@ -14,7 +14,7 @@
 #include <defs/defs.h>
 
 #include <core/system/combus/combus_res.h>  // SrvHwAngle, pct
-#include <struct/simulation_struct.h>   // CbChain, DriveState, DriveStateBus (+ archive A1–A4)
+#include <struct/simulation_struct.h>   // CbChain (+ archive A1–A4)
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
 // below solely as field types (std::optional<...>).
