@@ -46,8 +46,8 @@ static int32_t brakeOfStick(int32_t stick)
  * @details In order:
  *   1. The way the machine came from, from its direction.
  *   2. The stick at neutral lets the brake go.  Pulled against a moving machine it holds a
- *      brake (an emergency one from `emergencyAt`), except in the first gear when the rule is
- *      hybrid: there nothing is held, the neutral is never asked.
+ *      brake (an emergency one from `emergencyAt`), except at the speed of the manoeuvres when the
+ *      rule is hybrid: there nothing is held, the neutral is never asked.
  *   3. The brake:
  *        - held, an emergency or a machine that has stopped: the whole brake;
  *        - the stick at its extreme against a moving machine, held or not: the whole brake;
@@ -62,7 +62,7 @@ void cb_rev_stick_brake_update(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeSta
 
 	const bool against  = (moves != 0 && asked != 0 && asked != moves);
 	const bool extreme  = (sizeOf(io.stick) >= cfg.emergencyAt);
-	const bool optional = cfg.hybrid && (io.gear <= 1);      // the first gear, the manoeuvres: no neutral asked
+	const bool optional = cfg.hybrid && (sizeOf(io.speed) <= cfg.manoeuvreUpTo);   // the manoeuvres: no neutral asked
 
 		// 1. The way the machine came from
 	if (moves != 0) { state.lastDir = moves; }

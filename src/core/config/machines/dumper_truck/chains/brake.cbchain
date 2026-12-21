@@ -8,7 +8,8 @@
 #                 abs    a movement on either side brakes as much
 #                 scale  one side [0..CbusSide] over the range of BRAKE_BUS [0..CbusMaxVal]
 #   processing  (sim) the greater of the pedal and the brake of a reversal: the throttle stick
-#               pulled against the way the machine goes, held 400 ms once it has stopped
+#               pulled against the way the machine goes, held until the neutral above the speed of
+#               the manoeuvres (50 % of the top speed), free below it
 
 chain: brake
 in:  BRAKE_STICK
@@ -33,7 +34,7 @@ processing:
     stick: THROTTLE_STICK
     direction: DIRECTION_BUS
     pedal: BRAKE_BUS
-    gear: GEAR_BUS
+    speed: TRACTION_BUS
   writes:
     brake: BRAKE_BUS
-  cfg: {}                             # the defaults: emergency at 90 % of the stick, the neutral required above the first gear
+  cfg: {}                             # the defaults: emergency at 90 % of the stick, the neutral required above 50 % of the top speed

@@ -868,11 +868,13 @@ void test_max_of_two_gives_the_greater_of_the_two(void)
 // =============================================================================
 
 static const CbRevStickBrakeCfg kRevBrake    {};                         // the default: emergency from 90 % of the stick
-static const CbRevStickBrakeCfg kRevBrakeNoHybrid { .hybrid = false };               // the neutral in every gear
+static const CbRevStickBrakeCfg kRevBrakeNoHybrid { .hybrid = false };               // the neutral at every speed
 static const CbRevStickBrakeCfg kRevBrakeLow { .emergencyAt = 10000u };  // a stick that is harder at the end of its travel
 
 static constexpr int32_t kStickFwd  =  20000;
 static constexpr int32_t kStickBack = -20000;
+static constexpr int32_t kRoad      = CbusSide * 3 / 4;   // above the speed of the manoeuvres
+static constexpr int32_t kManoeuvre = CbusSide / 4;       // within it
 
 
 /**
@@ -881,9 +883,9 @@ static constexpr int32_t kStickBack = -20000;
  * @return The brake bus it sets.
  */
 
-static int32_t revBrakeWith(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal, int32_t gear = 2)
+static int32_t revBrakeWith(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal, int32_t speed = kRoad)
 {
-	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .gear = gear, .brake = 0 };
+	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .speed = speed, .brake = 0 };
 
 	cb_rev_stick_brake_update(cfg, st, io);
 
@@ -897,10 +899,10 @@ static int32_t revBrake(CbRevStickBrakeState& st, int32_t stick, int32_t directi
 }
 
 
-	/// The same, in the first gear: the manoeuvres.
+	/// The same, at the speed of the manoeuvres.
 static int32_t revBrakeFree(CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal)
 {
-	return revBrakeWith(kRevBrake, st, stick, direction, pedal, 1);
+	return revBrakeWith(kRevBrake, st, stick, direction, pedal, kManoeuvre);
 }
 
 
@@ -1047,7 +1049,7 @@ void test_rev_stick_brake_the_emergency_threshold_can_be_configured(void)
 }
 
 
-void test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_other_way_at_once(void)
+void test_rev_stick_brake_at_the_speed_of_the_manoeuvres_a_normal_pull_brakes_then_goes_the_other_way_at_once(void)
 {
 	CbRevStickBrakeState st {};
 
@@ -1058,29 +1060,29 @@ void test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_o
 }
 
 
-void test_rev_stick_brake_without_the_hybrid_rule_the_first_gear_needs_the_neutral_too(void)
+void test_rev_stick_brake_without_the_hybrid_rule_the_manoeuvres_need_the_neutral_too(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrakeWith(kRevBrakeNoHybrid, st, kStickFwd, 1, 0, 1);
-	revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 1, 0, 1);
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 0, 0, 1));   // stopped, first gear: held
-	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrakeNoHybrid, st, 0, 0, 0, 1));                      // neutral: released
+	revBrakeWith(kRevBrakeNoHybrid, st, kStickFwd, 1, 0, kManoeuvre);
+	revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 1, 0, kManoeuvre);
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 0, 0, 0));   // stopped, the manoeuvres: held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrakeNoHybrid, st, 0, 0, 0, 0));                      // neutral: released
 }
 
 
-void test_rev_stick_brake_the_gear_that_counts_is_the_one_the_pull_started_in(void)
+void test_rev_stick_brake_the_speed_that_counts_is_the_one_the_pull_started_at(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, kStickFwd, 1, 0);                                                    // on the road: high
-	revBrake(st, kStickBack, 1, 0);                                                   // pulled in high: held
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrake, st, kStickBack, 0, 0, 1));   // the gear fell to the first while braking: still held
-	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrake, st, 0, 0, 0, 1));
+	revBrake(st, kStickFwd, 1, 0);                                                    // on the road
+	revBrake(st, kStickBack, 1, 0);                                                   // pulled on the road: held
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrake, st, kStickBack, 0, 0, 0));   // the speed fell to a stop while braking: still held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrake, st, 0, 0, 0, 0));
 }
 
 
-void test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral(void)
+void test_rev_stick_brake_at_the_speed_of_the_manoeuvres_the_emergency_brakes_hard_but_never_asks_for_the_neutral(void)
 {
 	CbRevStickBrakeState st {};
 
@@ -1098,7 +1100,7 @@ void test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_
 
 	revBrake(st, kStickFwd, 1, 0);
 	revBrake(st, kStickBack, 1, 0);                                                   // held with the neutral needed
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // the first gear comes: still held
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // the speed of the manoeuvres comes: still held
 	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, 0, 0, 0));
 }
 
@@ -1253,10 +1255,10 @@ void setup()
 	RUN_TEST(test_rev_stick_brake_an_extreme_pull_is_a_full_emergency_brake);
 	RUN_TEST(test_rev_stick_brake_the_default_emergency_starts_at_90_percent_of_the_stick);
 	RUN_TEST(test_rev_stick_brake_the_emergency_threshold_can_be_configured);
-	RUN_TEST(test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_other_way_at_once);
-	RUN_TEST(test_rev_stick_brake_without_the_hybrid_rule_the_first_gear_needs_the_neutral_too);
-	RUN_TEST(test_rev_stick_brake_the_gear_that_counts_is_the_one_the_pull_started_in);
-	RUN_TEST(test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
+	RUN_TEST(test_rev_stick_brake_at_the_speed_of_the_manoeuvres_a_normal_pull_brakes_then_goes_the_other_way_at_once);
+	RUN_TEST(test_rev_stick_brake_without_the_hybrid_rule_the_manoeuvres_need_the_neutral_too);
+	RUN_TEST(test_rev_stick_brake_the_speed_that_counts_is_the_one_the_pull_started_at);
+	RUN_TEST(test_rev_stick_brake_at_the_speed_of_the_manoeuvres_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
 	RUN_TEST(test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral);
 	RUN_TEST(test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick);
 	RUN_TEST(test_timeout_writes_the_target_when_the_time_is_over);
