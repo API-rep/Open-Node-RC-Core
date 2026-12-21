@@ -1,0 +1,25 @@
+# subgear.cbchain — the sub-gears of the slow work
+#
+#   GEAR_SUB_CTRL   0 = none, 1 to 3: 20, 40 and 60 % of the top speed, a gentler pull
+#
+#   body        none: nothing at the minimal level
+#   simulation  (sim) SHARE switches the mode on (the first sub-gear) or off, only at a stop; UP and
+#               DOWN choose the sub-gear in the mode.  The cruise control holds the speed of itself
+
+chain: subgear
+in:  GEAR_SUB_CTRL
+out: GEAR_SUB_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE]
+
+body: none
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: subgear_update
+  reads:
+    mode: SUBGEAR_SET_BTN
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    direction: DIRECTION_BUS
+  writes:
+    sub: GEAR_SUB_CTRL

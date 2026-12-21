@@ -1,0 +1,15 @@
+# engine_load_bus.cb — the load of the engine
+#
+# The share of the engine that works, 0 to CbusMaxVal: the demand while the wheels gain speed, a
+# share of it at a steady speed, 0 in a free wheel, under the brake and during a shift.  With the
+# engine speed high, 0 is the engine brake.  Written by the engine chain; read by the sound (the
+# volume, the knock, the turbo, the engine brake) and the dashboard.
+
+channels:
+
+- id: ENGINE_LOAD_BUS
+  infoName: "Engine load"
+  type: analog
+  value: 0
+  scope: BASE
+  theme: core

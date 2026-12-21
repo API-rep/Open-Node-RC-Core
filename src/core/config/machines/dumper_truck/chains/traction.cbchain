@@ -6,7 +6,9 @@
 #   DIRECTION_BUS    -1            0           +1
 #
 #   body        the stick, signed, is the demand; its sign is the direction
-#   simulation  (sim) the wheels follow the demand, cut by the brake; the direction is the one they go
+#   simulation  (sim) the wheels follow the demand (or the cruise speed), cut by the brake, with the
+#               pull of the engine through its gear (engine.cbchain): a low gear pulls harder, a high
+#               one goes further; capped in a sub-gear; the direction is the one they go
 
 chain: traction
 in:  THROTTLE_STICK
@@ -25,13 +27,18 @@ simulation:
   reads:
     demand: TRACTION_BUS
     brake: BRAKE_BUS
+    gear: GEAR_BUS
+    rpm: ENGINE_RPM_BUS
+    cruise: CRUISE_CTRL
+    sub: GEAR_SUB_CTRL
   writes:
     wheels: TRACTION_BUS
     direction: DIRECTION_BUS
   cfg:
     stopBand: 655
     stepMs: 50
-    accelStep: 328
+    accelStep: 40                       # the pull of the sixth; about six times more in the first (an empty truck; 20 for a loaded one)
     coastStep: 328
+    engineBrakePermil: 250              # the free wheel grows by a quarter in the first gear
     brakeStep: 3277
     massPct: 100

@@ -44,6 +44,8 @@ static const char* aCh(AnalogComBusID id)
 		case AnalogComBusID::DIRECTION_BUS:        return "DIRECTION";
 		case AnalogComBusID::BRAKE_BUS:            return "BRAKE";
 		case AnalogComBusID::GEAR_SUB_CTRL:          return "SUBGEAR";
+		case AnalogComBusID::ENGINE_LOAD_BUS:      return "LOAD";
+		case AnalogComBusID::CRUISE_CTRL:          return "CRUISE";
 		case AnalogComBusID::THROTTLE_STICK:       return "THR_STK";
 		default:                                    return "?";
 	}
@@ -238,6 +240,21 @@ static void render_sim_view()
 		      endName(ch.inCh), inVal,
 		      endName(ch.outCh), outVal,
 		      steps);
+	}
+
+		// The drivetrain, as the sound will hear it: the gear (0 = a shift), the engine speed, the load
+	if (chains_sim_level()) {
+		const auto a = [](AnalogComBusID id) { return s_bus->analogBus[static_cast<uint8_t>(id)].value; };
+		const auto centred = [](uint16_t v) { return static_cast<int>((static_cast<int32_t>(v) - CbusNeutral) * 100 / CbusSide); };
+
+		dMid();
+		dLine("  drivetrain   gear: %u   rpm: %4u   load: %3u%%   wheels: %+4d%%   cruise: %+4d%%   sub: %u",
+		      (unsigned)a(AnalogComBusID::GEAR_BUS),
+		      (unsigned)a(AnalogComBusID::ENGINE_RPM_BUS),
+		      (unsigned)(static_cast<uint32_t>(a(AnalogComBusID::ENGINE_LOAD_BUS)) * 100u / CbusMaxVal),
+		      centred(a(AnalogComBusID::TRACTION_BUS)),
+		      centred(a(AnalogComBusID::CRUISE_CTRL)),
+		      (unsigned)a(AnalogComBusID::GEAR_SUB_CTRL));
 	}
 	dBot();
 }
