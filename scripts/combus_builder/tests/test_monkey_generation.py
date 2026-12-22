@@ -470,10 +470,12 @@ def _write_tree(root: Path, rng: random.Random):
     for i in range(rng.randint(2, 8)):
         type_ = rng.choice(["analog", "digital"])
         theme = rng.choice(["core", "light", "failsafe"])
-        models[f"M{i}"] = {"type": type_, "theme": theme,
-                           "value": rng.choice(["CbusNeutral", "CbusMinVal", 0, 7]) if type_ == "analog"
-                           else ("fault" if theme == "failsafe" else "low"),   # an alarm is `fault`
-                           "zero": rng.choice([None, "neutral"]) if type_ == "analog" else None}
+        zero = rng.choice([None, "neutral"]) if type_ == "analog" else None
+        if type_ == "analog":                                 # at its logical zero, in one of its forms (test_safe_value.py)
+            value = "CbusNeutral" if zero == "neutral" else rng.choice(["CbusMinVal", 0])
+        else:
+            value = "fault" if theme == "failsafe" else "low"   # an alarm is `fault`
+        models[f"M{i}"] = {"type": type_, "theme": theme, "value": value, "zero": zero}
     for i, (mid, m) in enumerate(models.items()):
         extra = "" if m["zero"] is None else "    zeroAt: neutral\n"
         if rng.random() < 0.06:

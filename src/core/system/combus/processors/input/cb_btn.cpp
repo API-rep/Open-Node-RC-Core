@@ -105,7 +105,7 @@ void cb_btn_toggle_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg   = static_cast<const CbBtnCfg*>(proc->cfg);
 	auto*       state = static_cast<CbBtnState*>(proc->state);
 	if (btn_check_fire((bool)proc->inValue, state, cfg)) {
-		value   = (value > 0u) ? 0u : cfg->bound;
+		value   = (value > 0) ? 0 : static_cast<int32_t>(cfg->bound);
 		claimed = true;
 	}
 }

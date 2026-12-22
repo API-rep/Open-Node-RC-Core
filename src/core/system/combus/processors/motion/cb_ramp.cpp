@@ -13,7 +13,7 @@
 #include "cb_ramp.h"
 
 #include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
-#include "core/system/combus/combus_res.h"       // CbusNeutral
+#include <stdlib.h>                                 // abs()
 
 
 // =============================================================================
@@ -24,7 +24,7 @@
 void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
 	CbRampState*     state = static_cast<CbRampState*>(proc->state);
-	// dynCfg override: a preceding proc (e.g. cb_gear_fn) may write proc->dynCfg
+	// dynCfg override: a preceding proc may write proc->dynCfg
 	// to select a per-cycle ramp config without touching flash.
 	const CbRampCfg* cfg   = (proc->dynCfg != nullptr)
 	                             ? static_cast<const CbRampCfg*>(proc->dynCfg)
@@ -44,7 +44,7 @@ void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	if (band > 0 && target >= -band && target <= band) target = 0;
 
 	// --- 2. Ramp tick: advance currentPos one step when timer elapses --------
-	//  Reset request: a preceding proc (e.g. cb_gear_fn) may set dynCfg->resetRamp
+	//  Reset request: a preceding proc may set dynCfg->resetRamp
 	//  after updating rampTimeMs for the new gear.  We restart the timer without
 	//  touching currentPos so the position ramp continues from where it was.
 	if (proc->dynCfg != nullptr) {
@@ -62,7 +62,7 @@ void cb_sym_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 
 		//  Step size: accelSteps when moving AWAY from neutral,
 		//             brakeSteps when moving TOWARD neutral.
-		//  Determined by comparing absolute distances to CbusNeutral — correct
+		//  Determined by comparing the distances to 0, the logical neutral — correct
 		//  for both positive and negative deflections.
 		const uint32_t currDist = static_cast<uint32_t>(abs(state->currentPos));
 		const uint32_t targDist = static_cast<uint32_t>(abs(target));
@@ -105,7 +105,7 @@ void cb_uni_ramp_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 	                             : static_cast<const CbRampCfg*>(proc->cfg);
 
 	// --- 0. Self-init on first call ------------------------------------------
-	// Unipolar: 0 = stopped (not CbusNeutral).
+	// Unipolar: 0 = stopped.
 	if (!state->started) {
 		state->started      = true;
 		state->currentPos   = 0u;

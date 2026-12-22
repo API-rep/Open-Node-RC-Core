@@ -26,6 +26,8 @@
 #include <stddef.h>
 
 #include <defs/machines_defs.h>
+#include <core/system/combus/combus_access.h>   // combus_get_analog(): the logical value
+#include <core/system/combus/combus_res.h>      // CbusSide, CbusMaxVal
 
 
 // =============================================================================
@@ -193,6 +195,22 @@ return (int16_t)(((int32_t)raw - (int32_t)(maxVal / 2)) * 200 / (int32_t)maxVal)
  */
 inline int16_t dashPctOneway(uint16_t raw, uint32_t maxVal) {
 return (int16_t)((int32_t)raw * 100 / (int32_t)maxVal);
+}
+
+/**
+ * @brief The percent of the logical value of an analog channel, as its .cb codes it.
+ *
+ * @details A centred channel (`zeroAt: neutral`): one side, [-100, +100].  Another one:
+ *   the range, [0, 100].
+ *
+ * @param bus  ComBus.
+ * @param ch   Channel.
+ */
+inline int16_t dashPctLogical(const ComBus& bus, AnalogComBusID ch) {
+	const int32_t v = combus_get_analog(bus, ch);
+
+	return bus.analogBus[static_cast<uint8_t>(ch)].zeroAtNeutral ? (int16_t)(v * 100 / CbusSide)
+	                                                             : (int16_t)(v * 100 / CbusMaxVal);
 }
 
 

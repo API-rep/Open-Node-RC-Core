@@ -257,7 +257,6 @@ REAL = {
     "CbTimeoutCfg":      {"timeoutMs": 1000, "to": "RunLevel::SLEEPING", "from": "RunLevel::IDLE"},
     "CbBypassCfg":       {"forceValue": 1},
     "CbScaleCfg":        {"inMax": 32767, "outMax": 1000},
-    "CbCenterCfg":       {},
 }
 
 
@@ -278,8 +277,8 @@ def test_s9_every_processor_function_of_the_repository_has_its_sheet(real_sheet)
 
 
 def test_s9_a_pointer_field_of_a_real_config_is_unsupported(real_sheet):
-    kinds = {f.name: f.kind for f in real_sheet.structs["GearProcCfg"]}
-    assert kinds["profile"] == "unsupported"                  # a pointer to a table cannot be written in a chain
+    kinds = {f.name: f.kind for f in real_sheet.structs["GearShiftProfile"]}
+    assert kinds["gear"] == "unsupported"                     # a pointer to a table cannot be written in a chain
 
 
 # --- S10: the constants of the norm -----------------------------------------

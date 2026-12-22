@@ -46,6 +46,7 @@ src/core/system/light/light_interpreter.cpp:88:60: error: 'LOW_BEAM' is not a me
 2. **Tout s'éteint en `HALT`.** `kRunLevelMask` a 7 cases (`RunLevel::COUNT`) mais 6 valeurs écrites (`dumper_truck_lights.h:91-98`) : la case `HALT` vaut 0, le *null-guard* éteint tout, warnings compris.
 3. **Lecture hors du tableau.** `light_interpreter.cpp:59-61` indexe `mod.runLevelMask[rl]` sans borne haute : une valeur de `RUNLEVEL` ≥ `COUNT` lit hors du tableau. Une valeur négative (32767 converti en `int8_t` donne -1) prend la case `IDLE`.
 4. **`hazardsWhile5thWheelOpen`** est marqué TBD (`light_state.h:239`).
+5. **Les lectures directes du bus** (relevé du 2026-12-22, audit des accesseurs du chantier Traction). `light_interpreter.cpp` lit `RUNLEVEL` en brut (`analogBus[…].value`) et teste la marche arrière en comparant `TRACTION_BUS` à la moitié de la plage. C'est juste aujourd'hui, mais le reste du code passe maintenant par les accesseurs (`combus_get_analog` : la valeur logique, d'après le `zeroAt` du `.cb` ; en arrière quand elle est < 0). Pas corrigé alors : aucun env ne définit `LIGHT_ENABLE`, le module n'est compilé nulle part, une modification n'aurait pas pu être prouvée. À faire avec ce rework.
 
 ---
 

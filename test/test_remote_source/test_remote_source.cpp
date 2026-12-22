@@ -654,13 +654,14 @@ static void fakeRefresh( ComBus& bus, bool alive, void* ctx )
 }
 
 
-	/// The reframer: adds kOffset to the value, counts its passes in its state.
+	/// The reframer: adds kOffset to the value, counts its passes in its state.  A chain sees the
+	/// logical value: PS4_LY is centred (`zeroAt: neutral`), signed around 0.
 static constexpr uint16_t kOffset = 1000u;
 
 static void offsetFn( CbProc* proc, int32_t& value, bool& /*claimed*/ )
 {
 	++*static_cast<uint16_t*>(proc->state);
-	value = static_cast<uint16_t>(value + kOffset);
+	value = value + static_cast<int32_t>(kOffset);
 }
 
 static uint16_t s_reframes = 0u;
@@ -790,12 +791,32 @@ void test_m2_the_table_of_the_instance_replaces_the_one_of_the_type( void )
 	TEST_ASSERT_TRUE(remote_module_poll(comBus, &s_module));
 	remote_module_apply(comBus, &s_module);
 
-	TEST_ASSERT_EQUAL_UINT16(static_cast<uint16_t>(comBus.analogBusMaxVal - (20000u + kOffset)),
+	TEST_ASSERT_EQUAL_UINT16(static_cast<uint16_t>(2u * CbusNeutral - (20000u + kOffset)),   // mirrored around the neutral
 	                         analog(AnalogComBusID::STEERING_STICK));
 	TEST_ASSERT_EQUAL_UINT16_MESSAGE(1000u, analog(AnalogComBusID::THROTTLE_STICK),
 	                                 "a row of the type must not survive: no fusion");
 	TEST_ASSERT_TRUE(digital(DigitalComBusID::KEY_BTN));
 	TEST_ASSERT_TRUE(digital(DigitalComBusID::HORN_BTN));   // untouched: still the value moveInputs() left
+}
+
+
+void test_m2b_an_inverted_stick_at_rest_stays_at_rest( void )
+{
+	RemoteMapRam ram = {};
+	TEST_ASSERT_TRUE(remote_map_apply(ram, kInstMap, kAllInputs));   // LY to the steering, inverted
+
+	combus_set_raw_analog(comBus, AnalogComBusID::PS4_LY, CbusNeutral);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::STEERING_STICK)].safe,
+	                                 analog(AnalogComBusID::STEERING_STICK),
+	                                 "the neutral mirrored stays the neutral: the rest check of the start sees it");
+
+	combus_set_raw_analog(comBus, AnalogComBusID::PS4_LY, 0u);        // the ends: mirrored around the neutral, bounded
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_EQUAL_UINT16(2u * CbusNeutral, analog(AnalogComBusID::STEERING_STICK));
+	combus_set_raw_analog(comBus, AnalogComBusID::PS4_LY, CbusMaxVal);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_EQUAL_UINT16(0u, analog(AnalogComBusID::STEERING_STICK));
 }
 
 
@@ -1288,6 +1309,7 @@ void setup()
 
 	RUN_TEST(test_m1_the_module_drives_through_the_base);
 	RUN_TEST(test_m2_the_table_of_the_instance_replaces_the_one_of_the_type);
+	RUN_TEST(test_m2b_an_inverted_stick_at_rest_stays_at_rest);
 	RUN_TEST(test_m3_a_refused_table_at_boot_refuses_the_source);
 	RUN_TEST(test_m4_a_refused_table_at_the_door_leaves_the_previous_one);
 	RUN_TEST(test_m5_the_checks_of_a_table);

@@ -39,9 +39,11 @@ from scripts.combus_builder.parser import discover_and_parse  # noqa: E402
 from scripts.combus_builder.tests._cpp_compiler import find_cpp_compiler  # noqa: E402
 
 
-def _canon(tmp_path, zero_at=None, type_="analog", value="CbusNeutral"):
+def _canon(tmp_path, zero_at=None, type_="analog", value=None):
     folder = tmp_path / "src" / "core"
     folder.mkdir(parents=True)
+    if value is None:                                                 # at its logical zero (test_safe_value.py)
+        value = "CbusNeutral" if zero_at == "neutral" else "0"
     extra = f"  zeroAt: {zero_at}\n" if zero_at is not None else ""
     (folder / "x.cb").write_text(
         f"channels:\n- id: X_BUS\n  infoName: x\n  type: {type_}\n  scope: SYSTEM\n"
@@ -172,7 +174,8 @@ def test_generated_flag_compiles():
         assert r.returncode == 0, f"compilation failed with {label}: {r.stderr}"
 
 
-def test_no_real_channel_uses_it_yet():
-    """The mechanism only: GEAR_BUS / GEAR_SUB_CTRL follow later (TODO(Simulation chain))."""
+def test_the_centred_real_channels_use_it():
+    """Since the safe value is the logical zero (2026-12-22), a centred channel says so: the sticks of the PS4."""
     _, _, parsed = discover_and_parse(project_root=REPO_ROOT)
-    assert not any(ch.zero_at_neutral for ch in canonize(parsed).canonical_definitions)
+    neutral = {ch.id for ch in canonize(parsed).canonical_definitions if ch.zero_at_neutral}
+    assert {"PS4_LX", "PS4_LY", "PS4_RX", "PS4_RY", "PS4_L2", "PS4_R2"} <= neutral

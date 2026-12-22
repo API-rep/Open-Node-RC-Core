@@ -1,23 +1,22 @@
 /******************************************************************************
  * @file  cb_abs.h
- * @brief CbProc function — absolute value of a signed-packed uint16_t.
+ * @brief CbProc function — absolute value of the logical value, its sign on the side output.
  *
- * @details `cb_abs_fn()` interprets `value` as two's complement int16_t
- *   (as produced by `cb_center_fn`), computes its absolute value, and writes
+ * @details `cb_abs_fn()` takes the logical `value` (signed for a centred channel: the
+ *   chain has already taken off its neutral), computes its absolute value, and writes
  *   the magnitude back.  cfg = nullptr, state = nullptr.
  *   Does NOT set `claimed`.
  *
  *   Sign side effect (direction flag) via:
- *   - `proc->outValue` = 1 (FWD/positive) or 0 (REV/negative)
- *   - `proc->outCh` = digital channel; runner commits after fn
+ *   - `proc->outValue` = 1 (FWD/positive or zero) or 0 (REV/negative)
+ *   - `proc->outCh` = side output; runner commits after fn
  *     (nullopt = no side effect).
  *
- *   Typical use: second proc in a TRACTION_BUS → ENGINE_RPM_BUS pipeline:
+ *   Typical use, the engine of the dumper (engine.cbchain): the size of the stick,
+ *   then its scale.
  *   @code
- *     { .fn = cb_center_fn, .cfg = &kCenter }
- *     { .fn = cb_abs_fn,    .cfg = nullptr,
- *       .outCh = DigitalComBusID::ESC_REVERSE_BUS }  // HIGH=FWD LOW=REV
- *     { .fn = cb_scale_fn,  .cfg = &kScale  }
+ *     - abs:       { fn: cb_abs_fn }
+ *     - throttle:  { fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
  *   @endcode
  *****************************************************************************/
 #pragma once
@@ -34,7 +33,7 @@
  *
  * @param proc    CbProc descriptor — cfg = nullptr.
  *                `outCh` = optional digital channel for sign side effect.
- * @param value   In: signed-packed int16.  Out: magnitude [0..CbusNeutral].
+ * @param value   In: the logical value, signed.  Out: its magnitude.
  * @param claimed Not modified.
  * @param chainOwner  Not used.
  *

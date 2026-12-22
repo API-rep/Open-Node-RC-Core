@@ -10,28 +10,24 @@ Each module resides in its own subfolder (multiple files allowed).
 |-----------------------------------------------|--------------------------|
 | Single responsibility, composable             | Complete system with FSM |
 | 1 file, ~50–100 lines                         | N files allowed          |
-| Reusable tools (ramp, bypass, center)         | Domain-specific logic (gear, trailer, winch) |
+| Reusable tools (ramp, bypass, scale)          | Domain-specific logic (gear, trailer, winch) |
 | No complex FSM state                          | Multi-cycle state (FSM, timing, accumulators) |
 
 ## Module Architecture
 
-Example: `modules/gear/`
-
-```
-gear/
-  ├─ gear_fsm.h.cbpro.bak     — Pure FSM primitives (RPM → gear): archived, not available to a chain
-  ├─ cb_gear.h.cbpro.bak      — CbProc wrappers: archived, not available to a chain (hidden couplings by pointer)
-  └─ (structs in src/core/system/combus/processors/modules/gear/gear_struct.h)
-```
+A module is a subfolder: its pure logic, unit-testable, with no `ComBus&` nor `CbProc*`, and the
+blocks or processors that give it to a chain.
 
 **Separation rule:**
 - `*_fsm.h/.cpp` — Pure logic, unit-testable, no `ComBus&` nor `CbProc*`.
-- `cb_*.h/.cpp` — CbProc wrappers calling FSM primitives, accessing ComBus.
+- `cb_*.h/.cpp` — The block or the processors calling it, as a chain binds them.
 
 ## Current Modules
 
-- **`gear/`** — N-speed virtual gearbox (FSM + RPM conversions + shift-delta)
-- **`sound/`** (future refactor, winter 2026) — Sound engine with mixer, generators, effects
+- **`gear/`** — only the shift threshold profile of the old virtual gearbox (`gear_struct.h`),
+  read by the sound profile.  Its processors (`cb_gear`, `gear_fsm`) were retired on 2026-12-22:
+  the gearbox of a machine type is now a block of the type (the dumper: `engine_update`).
+- **`sound/`** (future refactor) — Sound engine with mixer, generators, effects
 
 ## When to Add a Module
 

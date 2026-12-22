@@ -140,6 +140,8 @@ Cette approche vise à :
 * faciliter l'ajout de nouveaux comportements sans modifier le moteur central ;
 * préparer l'introduction d'un mécanisme équivalent pour la lumière.
 
+**À retirer avec ce rework (relevé du 2026-12-22)** : le profil de boîte de l'ancienne simulation, `GearShiftProfile` (`processors/modules/gear/gear_struct.h`), son preset `kGearShift_VolvoD16J` (`simulation_presets.h`) et l'alias `kDumperTruckGearShift` (`dumper_truck_motion.h`). Seul le profil son de la dumper les lit encore (`dumper_truck_sound.cpp`, sous `SOUND_ENABLED`, qu'aucun env ne définit). Le son lira les bus de la machine à la place : `GEAR_BUS`, `ENGINE_RPM_BUS`, `ENGINE_LOAD_BUS` (§7).
+
 ---
 
 ## 5. Light module v2 — architecture table-driven

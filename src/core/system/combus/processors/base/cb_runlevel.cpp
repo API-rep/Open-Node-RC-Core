@@ -32,7 +32,7 @@
 
 static void applyLever(const CbRunlevelCfg* cfg, bool lever, int32_t& value, bool& claimed) {
 		// 0. Check for the run level the setter is bound to
-	if (cfg->from.has_value() && value != static_cast<uint16_t>(cfg->from.value())) { return; }
+	if (cfg->from.has_value() && value != static_cast<int32_t>(cfg->from.value())) { return; }
 
 		// 1. Branch
 	const std::optional<RunLevel>& branch = lever ? cfg->high : cfg->low;
@@ -41,7 +41,7 @@ static void applyLever(const CbRunlevelCfg* cfg, bool lever, int32_t& value, boo
 	if (!branch.has_value()) { return; }
 
 		// 3. Write, then claim
-	value = static_cast<uint16_t>(branch.value());
+	value = static_cast<int32_t>(branch.value());
 
 	if (cfg->claim) { claimed = true; }
 }
@@ -56,7 +56,7 @@ static void applyLever(const CbRunlevelCfg* cfg, bool lever, int32_t& value, boo
 void cb_runlevel_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg = static_cast<const CbRunlevelCfg*>(proc->cfg);
 
-	applyLever(cfg, proc->inValue != 0u, value, claimed);
+	applyLever(cfg, proc->inValue != 0, value, claimed);
 }
 
 
@@ -77,10 +77,10 @@ void cb_runlevel_once_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg   = static_cast<const CbRunlevelCfg*>(proc->cfg);
 	auto*       state = static_cast<CbRunlevelOnceState*>(proc->state);
 
-	const uint16_t cur = proc->inValue;
+	const int32_t cur = proc->inValue;
 
 		// 1. Change of the lever
-	if (cur != state->prevValue) { applyLever(cfg, cur != 0u, value, claimed); }
+	if (cur != state->prevValue) { applyLever(cfg, cur != 0, value, claimed); }
 
 		// 2. Lever kept
 	state->prevValue = cur;
@@ -97,7 +97,7 @@ void cb_runlevel_hold_fn(CbProc* proc, int32_t& value, bool& claimed) {
 	const auto* cfg = static_cast<const CbRunlevelHoldCfg*>(proc->cfg);
 
 		// Check for the held run level
-	if (value == static_cast<uint16_t>(cfg->hold)) {
+	if (value == static_cast<int32_t>(cfg->hold)) {
 		claimed = true;
 	}
 }

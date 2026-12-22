@@ -110,6 +110,23 @@ bool combus_set_analog(ComBus& bus, AnalogComBusID ch, int32_t val);
 int32_t combus_get_analog(const ComBus& bus, AnalogComBusID ch);
 
 
+/**
+ * @brief The logical value of a raw value of an analog channel, as its .cb codes it.
+ *
+ * @details The conversion of combus_get_analog(), for a raw value that is not on the bus
+ *   (the snapshot of the previous loop): raw minus CbusNeutral when the channel is
+ *   `zeroAtNeutral`, else raw.
+ *
+ * @param bus  ComBus (for the coding of the channel).
+ * @param ch   Channel.
+ * @param raw  The raw value.
+ *
+ * @return The logical value.
+ */
+
+int32_t combus_logical_of(const ComBus& bus, AnalogComBusID ch, uint16_t raw);
+
+
 
 // =============================================================================
 // 2. DIGITAL CHANNELS

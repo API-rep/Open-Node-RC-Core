@@ -91,7 +91,7 @@ struct CbRunlevelReleaseCfg {
  *   Assign one instance per CbProc that uses `cb_runlevel_once_fn`.
  */
 struct CbRunlevelOnceState {
-	uint16_t prevValue = 0u;   ///< Previous lever reading (0 or non-zero).
+	int32_t  prevValue = 0;    ///< Previous lever reading (0 or non-zero), a logical value as `inValue`.
 };
 
 

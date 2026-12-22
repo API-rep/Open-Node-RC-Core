@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cb_abs.cpp
- * @brief CbProc function — absolute value of a signed-packed uint16_t.
+ * @brief CbProc function — absolute value of the logical value, its sign on the side output.
  *****************************************************************************/
 
 #include "cb_abs.h"

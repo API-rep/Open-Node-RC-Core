@@ -16,7 +16,7 @@
 /** @brief Unconditional pipeline reset — see cb_reset.h for full contract. */
 void cb_reset_fn(CbProc* /*proc*/, int32_t& value, bool& /*claimed*/)
 {
-	value = 0u;
+	value = 0;
 }
 
 // EOF cb_reset.cpp

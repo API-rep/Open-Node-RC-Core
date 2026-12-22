@@ -8,25 +8,19 @@
  *   `true`, skipping all downstream processors.
  *
  *   Optional force value: when `CbProc::cfg` points to `CbBypassCfg` with
- *   `forceValue` set, `value` is overwritten on claim (e.g. force gear=1).
+ *   `forceValue` set, `value` is overwritten on claim, a logical value like every
+ *   value of a chain (signed for a centred channel: 0 is its neutral).
  *   When `cfg = nullptr` or `forceValue = nullopt`, `value` passes through.
  *
- *   Typical declarations (in vehicle proc_config.cpp):
+ *   In a chain (`.cbchain`):
  *   @code
- *     // Pure bypass — value passthrough
- *     { .name = "bypass",
- *       .inCh = DigitalComBusID::DIRECT_DRIVE,
- *       .fn   = cb_bypass_fn,
- *       // cfg omitted = nullptr → value unchanged
- *     },
- *
- *     // Bypass + force value
- *     static constexpr CbBypassCfg kGearDirectCfg { .forceValue = 1u };
- *     { .name = "direct-claim",
- *       .inCh = DigitalComBusID::DIRECT_DRIVE,
- *       .fn   = cb_bypass_fn,
- *       .cfg  = &kGearDirectCfg,  // force gear=1 on claim
- *     },
+ *     - hold:                        # a lever claims the chain: nothing behind runs
+ *         fn: cb_bypass_fn
+ *         in: SOME_LEVER
+ *     - park:                        # a lever claims it at a fixed value
+ *         fn: cb_bypass_fn
+ *         in: SOME_LEVER
+ *         cfg: { forceValue: 0 }
  *   @endcode
  *****************************************************************************/
 #pragma once
@@ -48,12 +42,12 @@
  *   When `forceValue` is nullopt, `value` passes through unchanged.
  *
  *   Examples:
- *     - `cfg = nullptr` : pure claim, value unchanged (STEERING/DUMP bypass).
- *     - `cfg = &{ .forceValue = 1u }` : claim + force value=1 (GEAR direct-drive).
+ *     - `cfg = nullptr` : pure claim, value unchanged.
+ *     - `cfg = &{ .forceValue = 0 }` : claim + force the logical value 0 (a centred channel: its neutral).
  */
 struct CbBypassCfg {
-	std::optional<uint16_t> forceValue;  ///< If set, value is overwritten on claim (nullopt = passthrough).
-	int32_t offsetOnClaim = 0;           ///< Added on claim: from a centred channel to an uncentred one, or back.
+	std::optional<int32_t> forceValue;  ///< If set, the logical value is overwritten on claim (nullopt = passthrough).
+	int32_t offsetOnClaim = 0;          ///< Added to the logical value on claim: from the logical value of a centred input to the one of an uncentred output, or back.
 };
 
 

@@ -83,6 +83,7 @@ channels:
     scope: BOARD
     theme: core
     value: CbusNeutral
+    zeroAt: neutral
 """
 
 # Fictitious platformio.ini with a node of 2 sub-envs.

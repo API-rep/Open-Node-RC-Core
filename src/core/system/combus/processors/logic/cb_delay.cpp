@@ -24,7 +24,7 @@ void cb_delay_fn(CbProc* proc, int32_t& value, bool& claimed)
 	const auto* cfg   = static_cast<const CbDelayCfg*>(proc->cfg);
 	auto*       state = static_cast<CbDelayState*>(proc->state);
 	const uint32_t now = cb_now_ms();
-	const bool     on  = (proc->inValue != 0u);
+	const bool     on  = (proc->inValue != 0);
 
 		// 1. Rising edge
 	if (on && !state->wasOn) { state->onSinceMs = now; }
@@ -32,7 +32,7 @@ void cb_delay_fn(CbProc* proc, int32_t& value, bool& claimed)
 	state->wasOn = on;
 
 		// 2. A release is never held
-	if (cfg->whileZeroOnly && value != 0u) { return; }
+	if (cfg->whileZeroOnly && value != 0) { return; }
 
 		// 3. Claim until open
 	const bool open = on && (now - state->onSinceMs) >= (uint32_t)cfg->delayMs;

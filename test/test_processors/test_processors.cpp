@@ -31,12 +31,10 @@
 #include <core/system/combus/processors/logic/cb_delay.h>
 #include <core/system/combus/processors/logic/cb_or.h>
 #include <core/system/combus/processors/math/cb_abs.h>
-#include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_scale.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/blocks/cb_rev_stick_brake.h>
-#include <core/system/combus/processors/blocks/cb_two_speed.h>
 #include <core/system/combus/processors/motion/cb_ramp.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 
@@ -299,18 +297,6 @@ void test_abs_gives_the_magnitude_and_the_sign(void)
 }
 
 
-void test_center_subtracts_its_neutral(void)
-{
-	CbCenterCfg cfg { .neutral = 32767u };
-	CbProc      p   { .fn = cb_center_fn, .cfg = &cfg };
-
-	expect(call(p, 0u, 0, 32767), 0,      false, 0);
-	expect(call(p, 0u, 0, 0),     -32767, false, 0);
-	expect(call(p, 0u, 0, 32768), 1,      false, 0);
-	expect(call(p, 0u, 0, 65535), 32768,  false, 0);
-}
-
-
 void test_scale_maps_the_input_range_on_the_output_range(void)
 {
 	CbScaleCfg cfg { .inMax = 32767u, .outMax = 1000u, .outMin = 0u };
@@ -330,6 +316,25 @@ void test_scale_with_an_output_floor(void)
 	expect(call(p, 0u, 0u, 0u),     200u,  false, 0u);
 	expect(call(p, 0u, 0u, 16384u), 600u,  false, 0u);
 	expect(call(p, 0u, 0u, 32767u), 1000u, false, 0u);
+}
+
+
+void test_scale_keeps_the_sign_of_a_signed_value(void)
+{
+	CbScaleCfg cfg { .inMax = 32767u, .outMax = 1000u, .outMin = 0u };
+	CbProc     p   { .fn = cb_scale_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, -16384), -500,  false, 0);   // a stick pulled back: a signed output
+	expect(call(p, 0u, 0, -32767), -1000, false, 0);
+}
+
+
+void test_scale_never_overflows_on_the_full_ranges(void)
+{
+	CbScaleCfg cfg { .inMax = 65535u, .outMax = 65535u, .outMin = 0u };
+	CbProc     p   { .fn = cb_scale_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 65535), 65535, false, 0);    // 65535 x 65535 does not fit 32 bits: computed on 64
 }
 
 
@@ -353,6 +358,15 @@ void test_bypass_forces_its_value_on_the_claim(void)
 
 	expect(call(p, 0u, 0u, 9u), 9u,   false, 0u);
 	expect(call(p, 0u, 1u, 9u), 500u, true,  0u);
+}
+
+
+void test_bypass_forces_a_negative_logical_value(void)
+{
+	CbBypassCfg cfg { .forceValue = -1000, .offsetOnClaim = 0 };
+	CbProc      p   { .fn = cb_bypass_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 1, 9), -1000, true, 0);         // a centred channel held below its neutral
 }
 
 
@@ -1103,75 +1117,6 @@ void test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick(
 
 
 // =============================================================================
-// 10 ter. CB_TWO_SPEED
-// =============================================================================
-
-static const CbTwoSpeedCfg kTwoSpeed {};     // the defaults: low up to 20 %, a hysteresis of 2 %
-
-
-/** One call of the block: the wheels at `speed`. */
-
-static int32_t twoSpeed(CbTwoSpeedState& st, int32_t speed, const CbTwoSpeedCfg& cfg = kTwoSpeed)
-{
-	CbTwoSpeedIo io { .speed = speed, .gear = 0 };
-
-	cb_two_speed_update(cfg, st, io);
-
-	return io.gear;
-}
-
-
-void test_two_speed_starts_in_low_at_rest(void)
-{
-	CbTwoSpeedState st {};
-
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 0));
-}
-
-
-void test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis(void)
-{
-	CbTwoSpeedState st {};
-
-	twoSpeed(st, 0);
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 6500));         // 198 per thousand: below 200
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 6700));         // 204: above, high
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 6500));         // back under 200 but within the hysteresis: stays
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 5900));         // 180, the edge of the hysteresis
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 5800));         // 177: under 200 - 20, low
-}
-
-
-void test_two_speed_reads_the_size_of_the_speed_not_its_sign(void)
-{
-	CbTwoSpeedState st {};
-
-	twoSpeed(st, 0);
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, -20000));       // backwards at 61 %: high
-}
-
-
-void test_two_speed_starts_in_high_when_the_wheels_already_go_fast(void)
-{
-	CbTwoSpeedState st {};
-
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 30000));
-}
-
-
-void test_two_speed_the_limit_comes_from_the_configuration(void)
-{
-	CbTwoSpeedState     st {};
-	const CbTwoSpeedCfg cfg { .lowUpTo = 500u, .hysteresis = 0u };
-
-	twoSpeed(st, 0, cfg);
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 16000, cfg));   // 488 per thousand
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 17000, cfg));   // 519
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 16000, cfg));   // no hysteresis: back at once
-}
-
-
-// =============================================================================
 // 11. RUNNER
 // =============================================================================
 
@@ -1196,12 +1141,14 @@ void setup()
 
 	RUN_TEST(test_or_latches_a_fault_and_rearms_its_side_output);
 	RUN_TEST(test_abs_gives_the_magnitude_and_the_sign);
-	RUN_TEST(test_center_subtracts_its_neutral);
 	RUN_TEST(test_scale_maps_the_input_range_on_the_output_range);
 	RUN_TEST(test_scale_with_an_output_floor);
+	RUN_TEST(test_scale_keeps_the_sign_of_a_signed_value);
+	RUN_TEST(test_scale_never_overflows_on_the_full_ranges);
 
 	RUN_TEST(test_bypass_claims_while_its_condition_holds);
 	RUN_TEST(test_bypass_forces_its_value_on_the_claim);
+	RUN_TEST(test_bypass_forces_a_negative_logical_value);
 	RUN_TEST(test_reset_gives_zero);
 	RUN_TEST(test_in_takes_the_secondary_input_and_out_gives_the_value);
 	RUN_TEST(test_the_pipeline_carries_32_bits);
@@ -1261,11 +1208,6 @@ void setup()
 	RUN_TEST(test_timeout_across_the_wrap_of_millis);
 	RUN_TEST(test_timeout_lowers_a_lever_that_is_not_a_run_level);
 	RUN_TEST(test_timeout_takes_its_time_and_its_target_from_the_config);
-	RUN_TEST(test_two_speed_starts_in_low_at_rest);
-	RUN_TEST(test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis);
-	RUN_TEST(test_two_speed_reads_the_size_of_the_speed_not_its_sign);
-	RUN_TEST(test_two_speed_starts_in_high_when_the_wheels_already_go_fast);
-	RUN_TEST(test_two_speed_the_limit_comes_from_the_configuration);
 
 	UNITY_END();
 }
