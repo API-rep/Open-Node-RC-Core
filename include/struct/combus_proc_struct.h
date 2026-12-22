@@ -24,8 +24,7 @@
  *   3. Commit `value` to `CbChain::outCh`.
  *
  *   **Adding a new CbProcFn:**
- *   1. Add cfg + state structs in the appropriate layer struct file
- *      (`simulation_struct.h` or a dedicated proc header).
+ *   1. Add cfg + state structs in the header of the processor itself.
  *   2. Create `<layer>_<name>.h/.cpp` in `src/core/system/simulation/`
  *      (temporary location — future home: `src/core/system/combus/processor/`).
  *   3. Register in the relevant config file (`sim_config.cpp`, `ctrl_config.cpp`).

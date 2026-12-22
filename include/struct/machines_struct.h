@@ -14,7 +14,7 @@
 #include <defs/defs.h>
 
 #include <core/system/combus/combus_res.h>  // SrvHwAngle, pct
-#include <struct/simulation_struct.h>   // CbChain (+ archive A1–A4)
+#include <struct/combus_proc_struct.h>  // CbChain
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
 // below solely as field types (std::optional<...>).
@@ -175,11 +175,6 @@ typedef struct {
   std::optional<AnalogComBusID>  analogChannel;         // set if signal source is a continuous channel
   std::optional<DigitalComBusID> digitalChannel;        // set if signal source is a discrete channel
 } SigDevice;
-
-
-// =============================================================================
-// SIMULATION DEVICES — see simulation_struct.h (included above)
-// =============================================================================
 
 
 /**

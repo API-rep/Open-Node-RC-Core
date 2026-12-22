@@ -114,7 +114,7 @@ bool checkDrvHwConfig(const EnvCfg& config)
 		}
 	}
 
-	  // 3. No motion config — replaced by SimDev (sim_traction, sim_ramp).
+	  // 3. No motion config — the traction is in the chains of the machine.
 
 	if (!hasError) {
 		hw_log_info(" OK\n");

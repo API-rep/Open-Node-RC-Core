@@ -2,9 +2,9 @@
  * @file simulation_presets.h
  * @brief Ready-made GearShiftProfile and CbRampCfg presets.
  *
- * @details All MotionConfig presets have been replaced by the SimDev pipeline
- *   (sim_traction, cb_ramp).  Only the GearShiftProfile (section 3) and
- *   CbRampCfg (section 4) presets are kept here.
+ * @details The MotionConfig presets are gone: the traction of a machine is its chains
+ *   (`.cbchain`) and their blocks.  Only the GearShiftProfile (section 3) and CbRampCfg
+ *   (section 4) presets are kept here.
  *****************************************************************************/
 #pragma once
 

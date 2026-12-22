@@ -27,7 +27,7 @@
 #   command source (remote_source.h: PS4 module, remote of the project...)
 #                → its mapper → these inputs (uint16_t)
 #                → INPUT chains (TRACTION_BUS, BRAKE_BUS, etc.) or direct consumers
-#                → consumer (sim_brake, INPUT_SUBGEAR, etc.)
+#                → consumer (the brake, sub-gear and cruise chains, etc.)
 
 channels:
 
