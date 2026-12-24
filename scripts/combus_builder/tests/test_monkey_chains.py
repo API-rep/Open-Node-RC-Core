@@ -44,7 +44,7 @@ from scripts.combus_builder.canon import canonize
 from scripts.combus_builder.chain_layers import resolve_layers
 from scripts.combus_builder.chains import STAGES, ChainError, load_chains, parse_chain
 from scripts.combus_builder.generator import _flag_names, generate
-from scripts.combus_builder.proc_sheet import ENUM_REF, ProcSheetError, project_enums
+from scripts.combus_builder.proc_sheet import ENUM_REF, ProcSheetError, load_headers
 from scripts.combus_builder.tests._cpp_compiler import find_cpp_compiler
 from scripts.combus_builder.tests.test_hook import _load_hook
 from scripts.combus_builder.tests.test_monkey_generation import _ctx, _real_parsed
@@ -425,6 +425,17 @@ def _rank_of(c) -> int:
     return _rank(c.path, SRC)
 
 
+_CHAIN_ENUMS: dict | None = None
+
+
+def _chain_enums() -> dict:
+    """The enumerations a chain can name: those of the headers the hook reads, as the build does."""
+    global _CHAIN_ENUMS
+    if _CHAIN_ENUMS is None:
+        _CHAIN_ENUMS = load_headers(_hook()._chain_headers(SRC, REPO_ROOT)).enum_values
+    return _CHAIN_ENUMS
+
+
 def _replace_value(rng, value):
     """Another value of the same kind: an enumerator of the same enum, another number, the other boolean."""
     if isinstance(value, bool):
@@ -433,7 +444,7 @@ def _replace_value(rng, value):
         return value + rng.choice([1, 2, 10, 100])
     if isinstance(value, str) and ENUM_REF.match(value):
         enum, _name = value.split("::")
-        names = sorted(project_enums()[enum])
+        names = sorted(_chain_enums()[enum])
         return f"{enum}::{rng.choice(names)}"
     return value
 

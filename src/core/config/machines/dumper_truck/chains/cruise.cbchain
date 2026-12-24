@@ -1,0 +1,28 @@
+# cruise.cbchain — the cruise control of the dumper: the configuration of the traction module
+#
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The buttons: SQUARE (short holds, long lets go), UP and DOWN.
+
+chain: cruise
+in:  CRUISE_CTRL
+out: CRUISE_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_CRUISE]
+
+body: none
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: cruise_update
+  reads:
+    toggle: CRUISE_TOGGLE_BTN
+    up: CRUISE_UP_BTN
+    down: CRUISE_DOWN_BTN
+    stick: THROTTLE_STICK
+    wheels: TRACTION_BUS
+    brake: BRAKE_BUS
+    sub: GEAR_SUB_CTRL
+    level: RUNLEVEL
+  writes:
+    held: CRUISE_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H  # the bands, the step, the long press: the defaults of the module

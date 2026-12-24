@@ -1,0 +1,50 @@
+# traction.cbchain — the wheels follow the stick (the traction module)
+#
+#                    backwards     released    forwards
+#   THROTTLE_STICK   -CbusSide     0           +CbusSide
+#   TRACTION_BUS     -CbusSide     0           +CbusSide
+#   DIRECTION_BUS    -1            0           +1
+#
+#   body        the stick, signed, is the demand; its sign is the direction
+#   simulation  (sim) the wheels follow the demand (or the cruise speed), cut by the brake, with the
+#               pull of the engine through its gear (engine.cbchain): a low gear pulls harder, a high
+#               one goes further; in a sub-gear the stick spans the speed under its ceiling; the
+#               direction is the one they go
+#
+#   protected: chain — a machine type sets the configuration (its drivetrain, its inertia), not the
+#   steps.  The drivetrain is the profile of drivetrain.h; the presets: src/core/config/drivetrain/.
+
+chain: traction
+in:  THROTTLE_STICK
+out: TRACTION_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION]
+protected: chain
+
+steps:
+
+  - sign:                        # the way the stick asks: DIRECTION_BUS
+      fn: cb_sign_fn
+      out: DIRECTION_BUS
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: traction_update
+  reads:
+    demand: TRACTION_BUS
+    brake: BRAKE_BUS
+    gear: GEAR_BUS
+    rpm: ENGINE_RPM_BUS
+    cruise: CRUISE_CTRL
+    sub: GEAR_SUB_CTRL
+  writes:
+    wheels: TRACTION_BUS
+    direction: DIRECTION_BUS
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H
+    stopBand: 655
+    stepMs: 50
+    accelStep: 40                       # the pull of the top gear at the peak torque
+    coastStep: 328
+    engineBrakePermil: 250              # the free wheel grows by a quarter at the lowest ratio
+    brakeStep: 3277
+    massPct: 100

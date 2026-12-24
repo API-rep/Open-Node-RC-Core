@@ -1,0 +1,24 @@
+# subgear.cbchain — the sub-gears of the dumper: the configuration of the traction module
+#
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The buttons: SHARE (the mode, at a stop), RIGHT and LEFT.
+
+chain: subgear
+in:  GEAR_SUB_CTRL
+out: GEAR_SUB_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_SUBGEAR]
+
+body: none
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: subgear_update
+  reads:
+    mode: SUBGEAR_SET_BTN
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    direction: DIRECTION_BUS
+  writes:
+    sub: GEAR_SUB_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H

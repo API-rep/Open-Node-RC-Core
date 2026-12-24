@@ -1,45 +1,6 @@
 # Deferred Features — Winter 2026 Backlog
 
-## 1. [DEPRECATED] SimDev — ComBus inertia processor
-
-**Objectif initial :** Extraire la FSM d'inertie ESC (actuellement dans `sound_module/main.cpp`) vers un processor dédié `SimDev`, séparant comportement et binding matériel.
-
-**Statut :** Deprecated / Superseded
-
-Le concept a depuis été remplacé par une architecture plus générale. Cette proposition ne doit plus servir de base à de nouveaux développements.
-
-**Actions restantes :**
-
-* Nettoyer les derniers reliquats `SimDev` dans les structures et configurations.
-* Refactorer les derniers fragments de logique hérités de l'ancienne implémentation ESC.
-* Vérifier qu'aucun comportement actif ne dépend encore du design `SimDev`.
-* Mettre à jour la documentation pour supprimer `SimDev` des évolutions futures.
-
----
-
-## 2. [DEPRECATED] `TRACTION_BUS`
-
-`TRACTION_BUS` a initialement été introduit pour regrouper les états de traction dans une valeur unique :
-
-```text
-bit15   : BRAKE
-bit14   : FWD
-bit13-0 : magnitude
-```
-
-Les travaux sur les SimProc ont montré que cette approche mélangeait une grandeur analogique et des états métier.
-
-`TRACTION_BUS` est donc déprécié. Les états discrets (`BRAKE`, validations, modes, etc.) migrent vers des canaux combus booléens dédiés.
-
-Le principe `DIR + magnitude` est toutefois conservé et généralisé par ComBus v2 pour l'ensemble des canaux analogiques (voir section combus v2).
-
-Conséquence : certains états aujourd'hui locaux devront être reclassés selon leur portée réelle. GEAR_SHIFTING, actuellement machine-local, devra notamment être promu en canal inter-nœud afin que le nœud son puisse l'exploiter directement, supprimant ainsi la détection heuristique actuellement présente dans la FSM son.
-
-Voir @todo existant dans combus_ids.h → GEAR_SHIFTING.
-
----
-
-## 3. DynConfig structure implementation
+## 1. DynConfig structure implementation
 
 **Objectif :** Finaliser l'architecture DynConfig conformément au document de référence.
 
@@ -66,7 +27,7 @@ Cette évolution vise principalement à clarifier la séparation entre configura
 
 ---
 
-## 4. Typed channel groups (piste d'évolution)
+## 2. Typed channel groups (piste d'évolution)
 
 Une évolution possible consisterait à regrouper les canaux par domaines
 fonctionnels au lieu de les maintenir dans un espace plat unique :
@@ -96,7 +57,7 @@ distincts.
 
 ---
 
-## 5. ComBus transport v2 — architecture dual-frame
+## 3. ComBus transport v2 — architecture dual-frame
 
 ### Objectif
 
@@ -149,7 +110,7 @@ sans surcharge permanente des trames de contrôle.
 
 ---
 
-## 6. SoundDevice — moteur audio table-driven
+## 4. SoundDevice — moteur audio table-driven
 
 **Objectif :** remplacer le monolithe `main.cpp` (≈1600 lignes, `pulseWidth[]`, `#ifdef`, logique dispersée) par une architecture déclarative basée sur des descripteurs de périphériques.
 
@@ -179,9 +140,11 @@ Cette approche vise à :
 * faciliter l'ajout de nouveaux comportements sans modifier le moteur central ;
 * préparer l'introduction d'un mécanisme équivalent pour la lumière.
 
+**À retirer avec ce rework (relevé du 2026-12-22)** : le profil de boîte de l'ancienne simulation, `GearShiftProfile` (`processors/modules/gear/gear_struct.h`), son preset `kGearShift_VolvoD16J` (`simulation_presets.h`) et l'alias `kDumperTruckGearShift` (`dumper_truck_motion.h`). Seul le profil son de la dumper les lit encore (`dumper_truck_sound.cpp`, sous `SOUND_ENABLED`, qu'aucun env ne définit). Le son lira les bus de la machine à la place : `GEAR_BUS`, `ENGINE_RPM_BUS`, `ENGINE_LOAD_BUS` (§7).
+
 ---
 
-## 7. Light module v2 — architecture table-driven
+## 5. Light module v2 — architecture table-driven
 
 **Objectif :** remplacer `light_core.cpp` (port legacy) par une architecture déclarative similaire à celle du projet.
 
@@ -209,7 +172,7 @@ L'interprétation de ce masque sera réalisée par un CBProc dédié chargé de 
 
 ---
 
-## 8. SwitchDevice → EnvCfg
+## 6. SwitchDevice → EnvCfg
 
 **Objectif :** séparer la description matérielle des entrées de leur rôle fonctionnel dans la machine.
 
@@ -252,7 +215,7 @@ Cette séparation permet de réutiliser une même carte sur plusieurs machines s
 
 ---
 
-## 9. Unification des simulations motion / sound
+## 7. Unification des simulations motion / sound
 
 **Objectif :** supprimer les modèles dynamiques parallèles actuellement présents dans les environnements machine et son.
 
@@ -308,9 +271,11 @@ Cette évolution constitue l'une des dernières refontes majeures avant la conve
 * profils motion stabilisés ;
 * extension du ComBus pour transporter les états nécessaires au moteur audio.
 
+**Où on en est (2026-12-22) :** le côté machine est fait pour la dumper (chantier Traction) : la machine calcule seule le régime (`ENGINE_RPM_BUS`, en tr/min), la charge (`ENGINE_LOAD_BUS`), le rapport engagé (`GEAR_BUS`, 0 pendant un passage), le rapport demandé à la main (`GEAR_CTRL`), la vitesse et le sens (`TRACTION_BUS`, `DIRECTION_BUS`) et le frein (`BRAKE_BUS`), tous en `BASE`. Reste le côté son : un moteur audio qui ne fait que lire ces états.
+
 ---
 
-## 10. DynConfigStore — persistance ROM des configurations dynamiques
+## 8. DynConfigStore — persistance ROM des configurations dynamiques
 
 **Objectif :** permettre aux configurations dynamiques (`dynCfg`) de survivre aux redémarrages, avec un remote comme source de vérité et une machine comme cache d'exécution.
 
@@ -459,26 +424,11 @@ pour les plateformes mono-UART.
 
 ---
 
-### Preset hydraulique lent
+### Rampe hydraulique lente
 
-Ajout d'un preset :
+Un vérin hydraulique lent (une rampe d'environ 200 ms) : aujourd'hui, ce n'est plus un preset de `simulation_presets.h` mais le `cfg` d'une étape de rampe (`cb_ramp`) dans la chaîne de l'axe, comme la benne de la dumper.
 
-```cpp
-kMotion_Hydraulic_Slow
-```
-
-dans `simulation_presets.h`.
-
-Basé sur :
-
-```cpp
-MotionRamp {
-    .rampTimeMs = 200u,
-    ...
-}
-```
-
-À créer lors de l'intégration du premier actionneur hydraulique dans la chaîne Motion.
+À créer lors de l'intégration du premier actionneur hydraulique.
 
 ---
 

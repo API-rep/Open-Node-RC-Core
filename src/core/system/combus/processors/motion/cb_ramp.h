@@ -2,13 +2,13 @@
  * @file  cb_ramp.h
  * @brief CbProc functions — inertia ramps (bipolar and unipolar variants).
  *
- * @details Two variants:
- *   - `cb_sym_ramp_fn()` — bipolar, operates around CbusNeutral [0..CbusMaxVal].
+ * @details Two variants, both on the logical value of the chain:
+ *   - `cb_sym_ramp_fn()` — bipolar, signed around 0, the neutral of a centred channel.
  *     "Symmetric" refers to the bipolar axis, not to the accel/brake rates
  *     (see `CbRampCfg::accelDownSteps` for asymmetric reverse acceleration).
- *   - `cb_uni_ramp_fn()` — unipolar, operates on magnitude [0..CbusMaxVal]
- *     where 0 = stopped and CbusMaxVal = full speed.  Direction is not encoded
- *     in the value — the caller must track it separately (e.g. DRIVE_STATE_BUS).
+ *   - `cb_uni_ramp_fn()` — unipolar, on a magnitude where 0 = stopped; a negative
+ *     target is a stop.  Direction is not encoded in the value — the caller must
+ *     track it separately (e.g. DIRECTION_BUS).
  *
  *   The function:
  *   - Reads `value` (target already seeded from CbChain::inCh before proc 0).
@@ -19,15 +19,14 @@
  *     final bus write after all procs complete.
  *   - Does NOT set `claimed = true`, so downstream procs may still run.
  *
- *   Multi-instance: one CbProc entry per axis.  Each entry must have its own
- *   `CbRampState` instance (zero-initialised — first call snaps to CbusNeutral).
+ *   Multi-instance: one step per axis, with its own `CbRampState` (the builder
+ *   gives each step its own state; zero-initialised, the first call starts at 0).
  *
- *   Typical declaration (in vehicle proc_config.cpp):
+ *   In a chain (`.cbchain`), the steering of the dumper:
  *   @code
- *     static CbRampState gSteerRampState {};
- *     static CbProc kSteeringProcs[] = {
- *         { .name="ramp", .fn=cb_sym_ramp_fn, .cfg=&kMyRampCfg, .state=&gSteerRampState }
- *     };
+ *     - ramp:
+ *         fn: cb_sym_ramp_fn
+ *         cfg: { rampTimeMs: 20, accelSteps: 1638, brakeSteps: CbusNeutral, neutralBand: 0 }
  *   @endcode
  *****************************************************************************/
 #pragma once
@@ -46,12 +45,12 @@
  * @details Assigned to `CbProc::cfg` (as `const void*`); cast back to
  *   `const CbRampCfg*` inside `cb_sym_ramp_fn()`.
  *
- *   `cb_sym_ramp_fn` operates symmetrically around `CbusNeutral` on a bipolar
- *   ComBus channel [0..CbusMaxVal].  Accel and brake step rates may differ.
+ *   `cb_sym_ramp_fn` operates symmetrically around 0, the logical neutral of a
+ *   centred channel.  Accel and brake step rates may differ.  The steps are sizes
+ *   of the logical value (a step of `CbusNeutral` reaches the target in one tick).
  *
- *   Multi-instance: one CbProc entry per axis that needs inertia
- *   (e.g. DUMP_BUS → DUMP_RAMPED_BUS, STEERING_BUS → STEERING_RAMPED_BUS).
- *   The downstream `DcDevice` reads the ramped output channel.
+ *   Multi-instance: one step per axis that needs inertia (the steering, the dump of
+ *   the dumper: `STEERING_STICK` → `STEERING_BUS`, `DUMP_STICK` → `DUMP_BUS`).
  */
 struct CbRampCfg {
 	uint16_t rampTimeMs;                    ///< Default period between ramp steps (ms).
@@ -67,8 +66,8 @@ struct CbRampCfg {
 											///<   Positive = increase braking; negative = decrease.
 											///<   cb_sym_ramp_fn applies  max(1, brakeSteps + extBrakeSteps)
 											///<   as the effective deceleration step.
-	uint16_t neutralBand;                   ///< ComBus units around CbusNeutral treated as zero (0 = no dead-band).
-	bool     resetRamp = false;             ///< Set by a preceding proc (e.g. cb_gear_ramp_fn) on gear change.
+	uint16_t neutralBand;                   ///< Logical units around 0 treated as zero (0 = no dead-band).
+	bool     resetRamp = false;             ///< Set by a preceding proc (e.g. on a gear change).
 											///<   cb_sym_ramp_fn resets the ramp timer and clears this flag.
 											///<   currentPos is preserved — continuity of position across the reset.
 };
@@ -81,10 +80,10 @@ struct CbRampCfg {
 /**
  * @brief Mutable runtime state for a ramp CbProc.
  *
- * @details Written exclusively by `cb_sym_ramp_fn()`.
- *   Zero-initialised by default construction — `lastUpdateMs == 0` triggers
- *   a self-init to CbusNeutral on the first call.
- *   Do NOT use `currentPos == 0` as sentinel — 0 is a valid position (full negative).
+ * @details Written exclusively by the ramp functions.
+ *   Zero-initialised by default construction — `started == false` triggers a
+ *   self-init at 0 (the neutral, or stopped) on the first call.
+ *   Do NOT use `currentPos == 0` as sentinel — 0 is a valid position (the neutral).
  */
 struct CbRampState {
 	int32_t           currentPos;       ///< Current inertial position, signed: 0 = stopped.

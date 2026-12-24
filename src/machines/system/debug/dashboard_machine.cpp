@@ -17,7 +17,6 @@
 #include "dashboard_links.h"
 #include <core/system/debug/dashboard/dashboard.h>
 #include <core/system/vbat/vbat_sense.h>
-#include <struct/simulation_struct.h>   // DriveStateBus
 #include <machines/config/config.h>  // Combus definitions
 #include <combus_base_ids.h>   // AnalogComBusBaseID (Phase 4)
 
@@ -96,7 +95,7 @@ static void render_overview() {
 		char left[56], right[36];
 		int lLen = snprintf(left,  sizeof(left),  "  [ OVERVIEW ]  %s", s_mach->infoName);
 		// The run level is the analog channel RUNLEVEL.
-		int rLen = snprintf(right, sizeof(right), "%-12s  uptime: %s  ", dashRunLevelStr((RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value), upt);
+		int rLen = snprintf(right, sizeof(right), "%-12s  uptime: %s  ", dashRunLevelStr((RunLevel)combus_get_analog(*s_bus, AnalogComBusID::RUNLEVEL)), upt);
 		dLine("%s%*s%s", left, (int)DashInnerW - lLen - rLen, "", right);
 	}
 
@@ -121,7 +120,7 @@ static void render_overview() {
 #endif
 
 	// The run level is the analog channel RUNLEVEL.
-	const RunLevel curRl = (RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
+	const RunLevel curRl = (RunLevel)combus_get_analog(*s_bus, AnalogComBusID::RUNLEVEL);
 	bool drvEnabled = (curRl == RunLevel::RUNNING ||
 	                   curRl == RunLevel::STARTING);
 	const bool keyActive = s_bus->digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value;
@@ -138,8 +137,9 @@ static void render_overview() {
 	// Phase 4 (A14): wire dimension derived from Base view enum directly.
 	const uint8_t wireEnd = static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT);
 	for (uint8_t i = 0; i < wireEnd && i < s_analogCh; i++) {
-		uint16_t    raw  = s_bus->analogBus[i].value;
-		int16_t     pct  = dashPctBipolar(raw, s_bus->analogBusMaxVal);
+		const AnalogComBusID id = static_cast<AnalogComBusID>(i);
+		uint16_t    raw  = combus_get_raw_analog(*s_bus, id);
+		int16_t     pct  = dashPctLogical(*s_bus, id);                 // from the zeroAt of its .cb
 		// Same heuristic as ctrlConn — see above.
 		bool        drv;
 #if defined(HAS_FAILSAFE)
@@ -151,7 +151,7 @@ static void render_overview() {
 
 		// Special decoding for DIRECTION_BUS — display readable text (centred: -1 backwards, 0 standing, +1 forwards)
 		if (i == static_cast<uint8_t>(AnalogComBusID::DIRECTION_BUS)) {
-			const int32_t dir = static_cast<int32_t>(raw) - static_cast<int32_t>(CbusNeutral);
+			const int32_t dir = combus_get_analog(*s_bus, id);              // centred: its logical value
 			const char* stateStr = (dir < 0) ? "REV" : (dir > 0) ? "FWD" : "STAND";
 			dLine("  %2u  %-44.44s  %-10s       %s",
 				i, name, stateStr, drv ? "DRV" : "---");

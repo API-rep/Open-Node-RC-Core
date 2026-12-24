@@ -1,0 +1,51 @@
+# engine.cbchain — the engine of the dumper: the configuration of the traction module
+#
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The Volvo A60H: a D16 engine (from its idle, 700 rpm, to its
+#   governor, 2100, at the minimal level), an Allison gearbox with a converter.
+
+chain: engine
+in:  THROTTLE_STICK
+out: ENGINE_RPM_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION]
+
+steps:
+
+  - abs:
+      fn: cb_abs_fn
+
+  - throttle:
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusSide
+        outMax: CbusMaxVal
+
+  - load:
+      fn: cb_out_fn
+      out: ENGINE_LOAD_BUS
+
+  - rpm:                         # the idle to the governor of the D16
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusMaxVal
+        outMin: 700
+        outMax: 2100
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: engine_update
+  reads:
+    stick: THROTTLE_STICK
+    wheels: TRACTION_BUS
+    cruise: CRUISE_CTRL
+    brake: BRAKE_BUS
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    sub: GEAR_SUB_CTRL
+  writes:
+    rpm: ENGINE_RPM_BUS
+    gear: GEAR_BUS
+    load: ENGINE_LOAD_BUS
+    ctrl: GEAR_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H  # the policy, the shifts, the inertia: the defaults of the module

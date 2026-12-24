@@ -57,6 +57,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .proc_sheet import project_enums
+
 try:
     import yaml
 except ImportError:  # pragma: no cover
@@ -300,7 +302,7 @@ def parse_yaml_file(path: Path) -> tuple[Path, str, Any]:
             )
         if isinstance(ch, dict):
             _check_fault_value(path, ch)
-            _check_neutral_value(path, ch)
+            _check_safe_value(path, ch)
 
     return path, type_label, data
 
@@ -325,33 +327,48 @@ def _check_fault_value(path: Path, ch: dict) -> None:
         raise ParseError(path, f"channel {cid!r}: `value: fault` belongs to the theme `failsafe` only")
 
 
-# An analog channel not at neutral is a warning until the chains
-# of the real channels are safe at neutral; then switch to True (error).
-NEUTRAL_VALUE_IS_ERROR = False
+def _is_zero(value: Any) -> bool | None:
+    """The value is the number 0: True or False; None when it cannot be told here
+    (an enumeration the project does not know: the validation of the channel says why)."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value == 0
+    text = str(value).strip()
+    if text.lstrip("-").isdigit():
+        return int(text) == 0
+    if text == "CbusMinVal":
+        return True
+    if "::" in text:
+        enum, _, name = text.partition("::")
+        number = project_enums().get(enum, {}).get(name)
+        return None if number is None else number == 0
+    return False
 
-# Channels already reported: a build parses the same file more than once.
-_neutral_warned: set[tuple[str, str]] = set()
 
+def _check_safe_value(path: Path, ch: dict) -> None:
+    """The safe value of an analog channel is its logical zero, on every scope
+    (decided by the owner on 2026-10-29).
 
-def _check_neutral_value(path: Path, ch: dict) -> None:
-    """The safe value of an analog channel is `CbusNeutral`, on every scope.
-
-    Another value is reported once per channel on stderr, without breaking the
-    build (`NEUTRAL_VALUE_IS_ERROR` turns it into an error): the build log is
-    the living list of the channels whose chain is not safe at neutral yet.
+    `zeroAt: neutral` (a centred channel: a stick, a speed, a way) declares
+    `CbusNeutral`; `zeroAt: start` (a size without sign: a brake, an engine speed,
+    a gear, a run level) declares 0, as a number, `CbusMinVal` or an enumeration
+    value worth 0.  Anything else is refused.
     """
-    if ch.get("type") != "analog" or ch.get("value") == "CbusNeutral":
+    if ch.get("type") != "analog":
         return
     cid, value = ch.get("id"), ch.get("value")
-    msg = (f"channel {cid!r}: the safe value of an analog channel is `CbusNeutral`, "
-           f"declared `value: {value}`")
-    if NEUTRAL_VALUE_IS_ERROR:
-        raise ParseError(path, msg)
-    key = (str(path), str(cid))
-    if key in _neutral_warned:
+    if ch.get("zeroAt", "start") == "neutral":
+        if value == "CbusNeutral":
+            return
+        raise ParseError(path, f"channel {cid!r}: `zeroAt: neutral`, its safe value is its logical "
+                               f"zero `CbusNeutral`, declared `value: {value}`")
+    zero = _is_zero(value)
+    if zero is None or zero:
         return
-    _neutral_warned.add(key)
-    sys.stderr.write(f"[combus_builder] WARNING: {path}: {msg}\n")
+    hint = (" (a centred channel declares `zeroAt: neutral`)" if value == "CbusNeutral" else "")
+    raise ParseError(path, f"channel {cid!r}: its safe value is its logical zero, 0 (`zeroAt: start`), "
+                           f"declared `value: {value}`{hint}")
 
 
 def parse_all(files: list[Path]) -> list[tuple[Path, str, Any]]:

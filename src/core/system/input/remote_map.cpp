@@ -5,7 +5,7 @@
 
 #include "remote_map.h"
 
-#include <core/system/combus/combus_access.h>   // combus_get_raw_analog(), combus_set_raw_analog(), combus_set_digital()
+#include <core/system/combus/combus_access.h>   // combus_get_raw_analog(), combus_set_raw_analog(), combus_set_analog(), combus_logical_of(), combus_set_digital()
 #include <core/system/debug/logging/debug.h>
 
 
@@ -178,7 +178,13 @@ bool remote_map_apply( RemoteMapRam& ram, const RemoteMapTable& table, const Rem
 }
 
 
-	/// The inversion is done here, the only computation of the mapper.
+/**
+ * @brief The routing of the table: each input from its channel of the source.
+ *
+ * @details The inversion is the only computation of the mapper.  A centred input is mirrored
+ *   around its neutral, so that a stick at rest stays at rest; another one on its range.
+ */
+
 void remote_map_route( const RemoteMapRam& ram, ComBus& bus )
 {
 		// Each analog row
@@ -186,7 +192,13 @@ void remote_map_route( const RemoteMapRam& ram, ComBus& bus )
 		const RemoteAnalogRoute& r = ram.analog[i];
 		const uint16_t           v = combus_get_raw_analog(bus, r.from);
 
-		combus_set_raw_analog(bus, r.to, r.inverted ? static_cast<uint16_t>(bus.analogBusMaxVal - v) : v);
+		if (!r.inverted) {
+			combus_set_raw_analog(bus, r.to, v);
+		} else if (bus.analogBus[static_cast<uint8_t>(r.to)].zeroAtNeutral) {
+			combus_set_analog(bus, r.to, -combus_logical_of(bus, r.to, v));     // around the neutral
+		} else {
+			combus_set_raw_analog(bus, r.to, static_cast<uint16_t>(bus.analogBusMaxVal - v));
+		}
 	}
 
 		// Each digital row

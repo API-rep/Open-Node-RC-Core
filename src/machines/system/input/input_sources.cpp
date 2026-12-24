@@ -20,6 +20,7 @@
 #include <core/system/input/remote_source.h>                      // remote_sources_update()
 #include <core/system/input/remote_module.h>                      // RemoteModule
 #include <core/system/debug/logging/debug.h>                      // sys_log_warn()
+#include <core/system/combus/combus_access.h>                     // combus_get_analog()
 #include <core/system/input/ps4/ps4_backend.h>                    // ps4_backend_begin(), ps4_backend_sample_age_ms(), ps4_backend_refresh()
 #include <core/config/machines/dumper_truck/inputs/ps4_map.h>     // kPs4TypeMap, ps4_instance_map()
 
@@ -107,10 +108,10 @@ static void logRefusedStart( const ComBus& bus )
 
 	const bool     pressed  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value;
 	const bool     atRest   = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::INPUTS_SAFE_INIT)].value;
-	const uint16_t runlevel = bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
+	const int32_t  runlevel = combus_get_analog(bus, AnalogComBusID::RUNLEVEL);
 
 		// Check for a new press, on a machine that is not running, with an input held
-	if (pressed && !s_keyWasPressed && !atRest && runlevel != static_cast<uint16_t>(RunLevel::RUNNING)) {
+	if (pressed && !s_keyWasPressed && !atRest && runlevel != static_cast<int32_t>(RunLevel::RUNNING)) {
 		sys_log_warn("[REMOTE_SOURCE] start refused, release these inputs:\n");
 		remote_sources_log_held(s_sources, bus);
 	}

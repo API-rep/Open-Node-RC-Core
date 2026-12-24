@@ -4,6 +4,10 @@
 # prefixed TEST_ so that they never clash with a real model.  The TEST tractor, the TEST
 # trailer and the TEST coupler pick the same TEST_BRAKE_BUS, TEST_LIGHTS and
 # TEST_COUPLED_FAIL: one definition, written once.
+#
+# The analog models of the links rest at neutral, `zeroAt: neutral`: their safe value is their
+# logical zero (the bench checks that a lost link brings them back to neutral).  TEST_THROTTLE_BUS,
+# outside the links, is the one without `zeroAt: neutral` (0): the tests of the accessors need one.
 
 channels:
 
@@ -13,13 +17,14 @@ channels:
   scope: BASE
   theme: core
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: TEST_THROTTLE_BUS
   infoName: "Test throttle"
   type: analog
   scope: BASE
   theme: core
-  value: CbusNeutral
+  value: 0
 
 - id: TEST_GEAR_BUS
   infoName: "Test gear"
@@ -56,6 +61,7 @@ channels:
   scope: BASE
   theme: core
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: TEST_AXLE_LOAD
   infoName: "Test axle load"
@@ -63,6 +69,7 @@ channels:
   scope: BASE
   theme: core
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: TEST_LAMP
   infoName: "Test lamp"

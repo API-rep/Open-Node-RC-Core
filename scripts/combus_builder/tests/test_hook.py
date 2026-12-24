@@ -407,3 +407,13 @@ def test_node_mode_the_extension_takes_the_couplers_of_the_main_board(hook, tmp_
     assert "TEST_TILT_ANGLE" in ext_ids and "TEST_COUPLER_CMD" not in ext_ids
     assert md5("combus_system_extboard_md5.h") == md5("combus_system_md5.h")
     assert md5("combus_base_extboard_md5.h") == md5("combus_base_md5.h")
+
+def test_chain_headers_take_a_module_header_for_its_enumeration(hook):
+    """A module header without a block but with an enumeration is read: a chain can name `Drivetrain::VOLVO_A60H`."""
+    from scripts.combus_builder.proc_sheet import load_headers
+    src = REPO_ROOT / "src"
+    headers = hook._chain_headers(src, REPO_ROOT)
+    modules = src / "core" / "system" / "modules"
+    assert modules / "traction" / "drivetrain.h" in headers        # no @cbblock: kept for its enumeration
+    assert modules / "failsafe" / "failsafe.h" not in headers      # neither a block nor an enumeration
+    assert load_headers(headers).enum_values["Drivetrain"]["VOLVO_A60H"] == 0

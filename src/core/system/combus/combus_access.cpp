@@ -142,11 +142,15 @@ bool combus_set_analog(ComBus& bus, AnalogComBusID ch, int32_t val) {
 
 
 	/// Raw to logical: minus CbusNeutral when the channel is zeroAtNeutral.
-int32_t combus_get_analog(const ComBus& bus, AnalogComBusID ch) {
-	const auto& slot = bus.analogBus[static_cast<uint8_t>(ch)];
+int32_t combus_logical_of(const ComBus& bus, AnalogComBusID ch, uint16_t raw) {
+	return bus.analogBus[static_cast<uint8_t>(ch)].zeroAtNeutral
+	           ? static_cast<int32_t>(raw) - static_cast<int32_t>(CbusNeutral)
+	           : static_cast<int32_t>(raw);
+}
 
-	return slot.zeroAtNeutral ? static_cast<int32_t>(slot.value) - static_cast<int32_t>(CbusNeutral)
-	                          : static_cast<int32_t>(slot.value);
+
+int32_t combus_get_analog(const ComBus& bus, AnalogComBusID ch) {
+	return combus_logical_of(bus, ch, bus.analogBus[static_cast<uint8_t>(ch)].value);
 }
 
 

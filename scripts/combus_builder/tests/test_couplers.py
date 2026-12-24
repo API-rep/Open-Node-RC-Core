@@ -384,7 +384,8 @@ def test_row4_flow_of_the_test_link(hitch, tractor):
 # =============================================================================
 
 def test_row9_two_machines_carrying_the_coupler_get_the_same_md5(hitch, tractor):
-    other_vehicle = _canon(_ch("TEST_BRAKE_BUS", "uplink"), _ch("TEST_TILT_ANGLE", "downlink"),
+    other_vehicle = _canon(_ch("TEST_BRAKE_BUS", "uplink", zero_at="neutral"),      # as the models of the catalogue
+                           _ch("TEST_TILT_ANGLE", "downlink", zero_at="neutral"),
                            _ch("UNRELATED", "downlink"))
     a = compute_coupler_link("test_coupler", hitch, inject_coupler_channels(tractor, hitch, "test_coupler", V), V)
     b = compute_coupler_link("test_coupler", hitch, inject_coupler_channels(other_vehicle, hitch, "test_coupler", V), V)

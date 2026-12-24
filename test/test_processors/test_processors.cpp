@@ -31,16 +31,13 @@
 #include <core/system/combus/processors/logic/cb_delay.h>
 #include <core/system/combus/processors/logic/cb_or.h>
 #include <core/system/combus/processors/math/cb_abs.h>
-#include <core/system/combus/processors/math/cb_center.h>
 #include <core/system/combus/processors/math/cb_scale.h>
+#include <core/system/combus/processors/math/cb_expo.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/blocks/cb_rev_stick_brake.h>
-#include <core/system/combus/processors/blocks/cb_two_speed.h>
-#include <core/system/combus/processors/motion/cb_dir.h>
 #include <core/system/combus/processors/motion/cb_ramp.h>
 #include <core/system/combus/combus_res.h>   // CbusNeutral
-#include <struct/simulation_struct.h>        // DriveStateBus, DriveState
 
 
 // =============================================================================
@@ -301,18 +298,6 @@ void test_abs_gives_the_magnitude_and_the_sign(void)
 }
 
 
-void test_center_subtracts_its_neutral(void)
-{
-	CbCenterCfg cfg { .neutral = 32767u };
-	CbProc      p   { .fn = cb_center_fn, .cfg = &cfg };
-
-	expect(call(p, 0u, 0, 32767), 0,      false, 0);
-	expect(call(p, 0u, 0, 0),     -32767, false, 0);
-	expect(call(p, 0u, 0, 32768), 1,      false, 0);
-	expect(call(p, 0u, 0, 65535), 32768,  false, 0);
-}
-
-
 void test_scale_maps_the_input_range_on_the_output_range(void)
 {
 	CbScaleCfg cfg { .inMax = 32767u, .outMax = 1000u, .outMin = 0u };
@@ -335,14 +320,89 @@ void test_scale_with_an_output_floor(void)
 }
 
 
-void test_dir_encodes_the_direction_of_travel(void)
+void test_scale_keeps_the_sign_of_a_signed_value(void)
 {
-	CbDirCfg cfg { .neutral = 32767u };
-	CbProc   p   { .fn = cb_dir_fn, .cfg = &cfg };
+	CbScaleCfg cfg { .inMax = 32767u, .outMax = 1000u, .outMin = 0u };
+	CbProc     p   { .fn = cb_scale_fn, .cfg = &cfg };
 
-	expect(call(p, 0u, 0u, 40000u), 40000u, false, 3u);   // forward
-	expect(call(p, 0u, 0u, 20000u), 20000u, false, 1u);   // reverse
-	expect(call(p, 0u, 0u, 32767u), 32767u, false, 0u);   // standing
+	expect(call(p, 0u, 0, -16384), -500,  false, 0);   // a stick pulled back: a signed output
+	expect(call(p, 0u, 0, -32767), -1000, false, 0);
+}
+
+
+void test_scale_never_overflows_on_the_full_ranges(void)
+{
+	CbScaleCfg cfg { .inMax = 65535u, .outMax = 65535u, .outMin = 0u };
+	CbProc     p   { .fn = cb_scale_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 65535), 65535, false, 0);    // 65535 x 65535 does not fit 32 bits: computed on 64
+}
+
+
+void test_expo_at_zero_is_linear(void)
+{
+	CbExpoCfg cfg { .expoPermil = 0u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 12345),  12345,  false, 0);
+	expect(call(p, 0u, 0, -12345), -12345, false, 0);
+}
+
+
+void test_expo_in_full_is_quadratic_and_keeps_the_ends(void)
+{
+	CbExpoCfg cfg { .expoPermil = 1000u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 0),     0,     false, 0);
+	expect(call(p, 0u, 0, 16384),    8192,     false, 0);    // half the travel: a quarter
+	expect(call(p, 0u, 0, CbusSide), CbusSide, false, 0);    // the end stays in place
+}
+
+
+void test_expo_softens_the_start_and_keeps_the_end(void)
+{
+	CbExpoCfg cfg { .expoPermil = 700u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 3277),     1212,     false, 0);    // 10 % of the travel: under 4 %
+	expect(call(p, 0u, 0, CbusSide), CbusSide, false, 0);
+}
+
+
+void test_expo_is_the_same_on_both_sides(void)
+{
+	CbExpoCfg cfg { .expoPermil = 1000u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	const int32_t side = static_cast<int32_t>(CbusSide);
+
+	expect(call(p, 0u, 0, -16384), -8192, false, 0);   // a stick pulled back: the same curve, signed
+	expect(call(p, 0u, 0, -side),  -side, false, 0);
+}
+
+
+void test_expo_bounds_its_share_and_follows_its_range(void)
+{
+	CbExpoCfg over  { .expoPermil = 2000u };
+	CbProc    p     { .fn = cb_expo_fn, .cfg = &over };
+
+	expect(call(p, 0u, 0, 16384), 8192, false, 0);     // above 1000 ‰: taken as 1000
+
+	CbExpoCfg small { .expoPermil = 1000u, .range = 1000u };
+	CbProc    q     { .fn = cb_expo_fn, .cfg = &small };
+
+	expect(call(q, 0u, 0, 500),  250,  false, 0);      // its own range: half of it gives a quarter
+	expect(call(q, 0u, 0, 1000), 1000, false, 0);
+}
+
+
+void test_expo_never_overflows_on_the_full_range(void)
+{
+	CbExpoCfg cfg { .expoPermil = 500u, .range = 65535u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 65535), 65535, false, 0);    // 65535 x 65535 does not fit 32 bits: computed on 64
 }
 
 
@@ -366,6 +426,15 @@ void test_bypass_forces_its_value_on_the_claim(void)
 
 	expect(call(p, 0u, 0u, 9u), 9u,   false, 0u);
 	expect(call(p, 0u, 1u, 9u), 500u, true,  0u);
+}
+
+
+void test_bypass_forces_a_negative_logical_value(void)
+{
+	CbBypassCfg cfg { .forceValue = -1000, .offsetOnClaim = 0 };
+	CbProc      p   { .fn = cb_bypass_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 1, 9), -1000, true, 0);         // a centred channel held below its neutral
 }
 
 
@@ -868,11 +937,13 @@ void test_max_of_two_gives_the_greater_of_the_two(void)
 // =============================================================================
 
 static const CbRevStickBrakeCfg kRevBrake    {};                         // the default: emergency from 90 % of the stick
-static const CbRevStickBrakeCfg kRevBrakeNoHybrid { .hybrid = false };               // the neutral in every gear
+static const CbRevStickBrakeCfg kRevBrakeNoHybrid { .hybrid = false };               // the neutral at every speed
 static const CbRevStickBrakeCfg kRevBrakeLow { .emergencyAt = 10000u };  // a stick that is harder at the end of its travel
 
 static constexpr int32_t kStickFwd  =  20000;
 static constexpr int32_t kStickBack = -20000;
+static constexpr int32_t kRoad      = CbusSide * 3 / 4;   // above the speed of the manoeuvres
+static constexpr int32_t kManoeuvre = CbusSide / 4;       // within it
 
 
 /**
@@ -881,9 +952,9 @@ static constexpr int32_t kStickBack = -20000;
  * @return The brake bus it sets.
  */
 
-static int32_t revBrakeWith(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal, int32_t gear = 2)
+static int32_t revBrakeWith(const CbRevStickBrakeCfg& cfg, CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal, int32_t speed = kRoad)
 {
-	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .gear = gear, .brake = 0 };
+	CbRevStickBrakeIo io { .stick = stick, .direction = direction, .pedal = pedal, .speed = speed, .brake = 0 };
 
 	cb_rev_stick_brake_update(cfg, st, io);
 
@@ -897,10 +968,10 @@ static int32_t revBrake(CbRevStickBrakeState& st, int32_t stick, int32_t directi
 }
 
 
-	/// The same, in the first gear: the manoeuvres.
+	/// The same, at the speed of the manoeuvres.
 static int32_t revBrakeFree(CbRevStickBrakeState& st, int32_t stick, int32_t direction, int32_t pedal)
 {
-	return revBrakeWith(kRevBrake, st, stick, direction, pedal, 1);
+	return revBrakeWith(kRevBrake, st, stick, direction, pedal, kManoeuvre);
 }
 
 
@@ -1047,7 +1118,7 @@ void test_rev_stick_brake_the_emergency_threshold_can_be_configured(void)
 }
 
 
-void test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_other_way_at_once(void)
+void test_rev_stick_brake_at_the_speed_of_the_manoeuvres_a_normal_pull_brakes_then_goes_the_other_way_at_once(void)
 {
 	CbRevStickBrakeState st {};
 
@@ -1058,29 +1129,29 @@ void test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_o
 }
 
 
-void test_rev_stick_brake_without_the_hybrid_rule_the_first_gear_needs_the_neutral_too(void)
+void test_rev_stick_brake_without_the_hybrid_rule_the_manoeuvres_need_the_neutral_too(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrakeWith(kRevBrakeNoHybrid, st, kStickFwd, 1, 0, 1);
-	revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 1, 0, 1);
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 0, 0, 1));   // stopped, first gear: held
-	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrakeNoHybrid, st, 0, 0, 0, 1));                      // neutral: released
+	revBrakeWith(kRevBrakeNoHybrid, st, kStickFwd, 1, 0, kManoeuvre);
+	revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 1, 0, kManoeuvre);
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrakeNoHybrid, st, kStickBack, 0, 0, 0));   // stopped, the manoeuvres: held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrakeNoHybrid, st, 0, 0, 0, 0));                      // neutral: released
 }
 
 
-void test_rev_stick_brake_the_gear_that_counts_is_the_one_the_pull_started_in(void)
+void test_rev_stick_brake_the_speed_that_counts_is_the_one_the_pull_started_at(void)
 {
 	CbRevStickBrakeState st {};
 
-	revBrake(st, kStickFwd, 1, 0);                                                    // on the road: high
-	revBrake(st, kStickBack, 1, 0);                                                   // pulled in high: held
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrake, st, kStickBack, 0, 0, 1));   // the gear fell to the first while braking: still held
-	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrake, st, 0, 0, 0, 1));
+	revBrake(st, kStickFwd, 1, 0);                                                    // on the road
+	revBrake(st, kStickBack, 1, 0);                                                   // pulled on the road: held
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeWith(kRevBrake, st, kStickBack, 0, 0, 0));   // the speed fell to a stop while braking: still held
+	TEST_ASSERT_EQUAL_INT32(0, revBrakeWith(kRevBrake, st, 0, 0, 0, 0));
 }
 
 
-void test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral(void)
+void test_rev_stick_brake_at_the_speed_of_the_manoeuvres_the_emergency_brakes_hard_but_never_asks_for_the_neutral(void)
 {
 	CbRevStickBrakeState st {};
 
@@ -1098,7 +1169,7 @@ void test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_
 
 	revBrake(st, kStickFwd, 1, 0);
 	revBrake(st, kStickBack, 1, 0);                                                   // held with the neutral needed
-	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // the first gear comes: still held
+	TEST_ASSERT_EQUAL_INT32(CbusMaxVal, revBrakeFree(st, kStickBack, 0, 0));          // the speed of the manoeuvres comes: still held
 	TEST_ASSERT_EQUAL_INT32(0, revBrakeFree(st, 0, 0, 0));
 }
 
@@ -1110,75 +1181,6 @@ void test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick(
 	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, -32000, 0, 0));                    // standing, extreme stick: just goes
 	revBrake(st, kStickFwd, 1, 0);
 	TEST_ASSERT_EQUAL_INT32(0, revBrake(st, 32000, 1, 0));                     // extreme, but the same way
-}
-
-
-// =============================================================================
-// 10 ter. CB_TWO_SPEED
-// =============================================================================
-
-static const CbTwoSpeedCfg kTwoSpeed {};     // the defaults: low up to 20 %, a hysteresis of 2 %
-
-
-/** One call of the block: the wheels at `speed`. */
-
-static int32_t twoSpeed(CbTwoSpeedState& st, int32_t speed, const CbTwoSpeedCfg& cfg = kTwoSpeed)
-{
-	CbTwoSpeedIo io { .speed = speed, .gear = 0 };
-
-	cb_two_speed_update(cfg, st, io);
-
-	return io.gear;
-}
-
-
-void test_two_speed_starts_in_low_at_rest(void)
-{
-	CbTwoSpeedState st {};
-
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 0));
-}
-
-
-void test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis(void)
-{
-	CbTwoSpeedState st {};
-
-	twoSpeed(st, 0);
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 6500));         // 198 per thousand: below 200
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 6700));         // 204: above, high
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 6500));         // back under 200 but within the hysteresis: stays
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 5900));         // 180, the edge of the hysteresis
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 5800));         // 177: under 200 - 20, low
-}
-
-
-void test_two_speed_reads_the_size_of_the_speed_not_its_sign(void)
-{
-	CbTwoSpeedState st {};
-
-	twoSpeed(st, 0);
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, -20000));       // backwards at 61 %: high
-}
-
-
-void test_two_speed_starts_in_high_when_the_wheels_already_go_fast(void)
-{
-	CbTwoSpeedState st {};
-
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 30000));
-}
-
-
-void test_two_speed_the_limit_comes_from_the_configuration(void)
-{
-	CbTwoSpeedState     st {};
-	const CbTwoSpeedCfg cfg { .lowUpTo = 500u, .hysteresis = 0u };
-
-	twoSpeed(st, 0, cfg);
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 16000, cfg));   // 488 per thousand
-	TEST_ASSERT_EQUAL_INT32(2, twoSpeed(st, 17000, cfg));   // 519
-	TEST_ASSERT_EQUAL_INT32(1, twoSpeed(st, 16000, cfg));   // no hysteresis: back at once
 }
 
 
@@ -1207,13 +1209,20 @@ void setup()
 
 	RUN_TEST(test_or_latches_a_fault_and_rearms_its_side_output);
 	RUN_TEST(test_abs_gives_the_magnitude_and_the_sign);
-	RUN_TEST(test_center_subtracts_its_neutral);
 	RUN_TEST(test_scale_maps_the_input_range_on_the_output_range);
 	RUN_TEST(test_scale_with_an_output_floor);
-	RUN_TEST(test_dir_encodes_the_direction_of_travel);
+	RUN_TEST(test_scale_keeps_the_sign_of_a_signed_value);
+	RUN_TEST(test_scale_never_overflows_on_the_full_ranges);
+	RUN_TEST(test_expo_at_zero_is_linear);
+	RUN_TEST(test_expo_in_full_is_quadratic_and_keeps_the_ends);
+	RUN_TEST(test_expo_softens_the_start_and_keeps_the_end);
+	RUN_TEST(test_expo_is_the_same_on_both_sides);
+	RUN_TEST(test_expo_bounds_its_share_and_follows_its_range);
+	RUN_TEST(test_expo_never_overflows_on_the_full_range);
 
 	RUN_TEST(test_bypass_claims_while_its_condition_holds);
 	RUN_TEST(test_bypass_forces_its_value_on_the_claim);
+	RUN_TEST(test_bypass_forces_a_negative_logical_value);
 	RUN_TEST(test_reset_gives_zero);
 	RUN_TEST(test_in_takes_the_secondary_input_and_out_gives_the_value);
 	RUN_TEST(test_the_pipeline_carries_32_bits);
@@ -1253,10 +1262,10 @@ void setup()
 	RUN_TEST(test_rev_stick_brake_an_extreme_pull_is_a_full_emergency_brake);
 	RUN_TEST(test_rev_stick_brake_the_default_emergency_starts_at_90_percent_of_the_stick);
 	RUN_TEST(test_rev_stick_brake_the_emergency_threshold_can_be_configured);
-	RUN_TEST(test_rev_stick_brake_in_the_first_gear_a_normal_pull_brakes_then_goes_the_other_way_at_once);
-	RUN_TEST(test_rev_stick_brake_without_the_hybrid_rule_the_first_gear_needs_the_neutral_too);
-	RUN_TEST(test_rev_stick_brake_the_gear_that_counts_is_the_one_the_pull_started_in);
-	RUN_TEST(test_rev_stick_brake_in_the_first_gear_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
+	RUN_TEST(test_rev_stick_brake_at_the_speed_of_the_manoeuvres_a_normal_pull_brakes_then_goes_the_other_way_at_once);
+	RUN_TEST(test_rev_stick_brake_without_the_hybrid_rule_the_manoeuvres_need_the_neutral_too);
+	RUN_TEST(test_rev_stick_brake_the_speed_that_counts_is_the_one_the_pull_started_at);
+	RUN_TEST(test_rev_stick_brake_at_the_speed_of_the_manoeuvres_the_emergency_brakes_hard_but_never_asks_for_the_neutral);
 	RUN_TEST(test_rev_stick_brake_the_mode_switched_on_while_held_changes_nothing_until_neutral);
 	RUN_TEST(test_rev_stick_brake_an_emergency_needs_a_moving_machine_against_the_stick);
 	RUN_TEST(test_timeout_writes_the_target_when_the_time_is_over);
@@ -1273,11 +1282,6 @@ void setup()
 	RUN_TEST(test_timeout_across_the_wrap_of_millis);
 	RUN_TEST(test_timeout_lowers_a_lever_that_is_not_a_run_level);
 	RUN_TEST(test_timeout_takes_its_time_and_its_target_from_the_config);
-	RUN_TEST(test_two_speed_starts_in_low_at_rest);
-	RUN_TEST(test_two_speed_goes_high_above_20_percent_and_back_below_the_hysteresis);
-	RUN_TEST(test_two_speed_reads_the_size_of_the_speed_not_its_sign);
-	RUN_TEST(test_two_speed_starts_in_high_when_the_wheels_already_go_fast);
-	RUN_TEST(test_two_speed_the_limit_comes_from_the_configuration);
 
 	UNITY_END();
 }

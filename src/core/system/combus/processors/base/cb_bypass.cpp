@@ -18,7 +18,7 @@
 void cb_bypass_fn(CbProc* proc, int32_t& value, bool& claimed)
 {
 	// inCh = condition channel (digital). Runner pre-reads into inValue.
-	if (proc->inValue != 0u) {
+	if (proc->inValue != 0) {
 		// Optional force value — overwrite on claim.
 		if (proc->cfg != nullptr) {
 			const CbBypassCfg* cfg = static_cast<const CbBypassCfg*>(proc->cfg);

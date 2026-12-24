@@ -1,0 +1,44 @@
+# brake.cbchain — the brake of a machine: a template of the core (HAS_SIM_BRAKE)
+#
+#                  released      half travel     full travel
+#   BRAKE_STICK    0             +/-CbusSide/2   +/-CbusSide
+#   BRAKE_BUS      0             CbusMaxVal/2    CbusMaxVal
+#
+#   body        the pedal
+#                 abs    a movement on either side brakes as much
+#                 scale  one side [0..CbusSide] over the range of BRAKE_BUS [0..CbusMaxVal]
+#   processing  (sim) the greater of the pedal and the brake of a reversal: the throttle stick
+#               pulled against the way the machine goes, held until the neutral above the speed of
+#               the manoeuvres, free below it (cb_rev_stick_brake.h)
+#
+#   It needs the inputs BRAKE_STICK and THROTTLE_STICK, and the buses DIRECTION_BUS and
+#   TRACTION_BUS, written by the traction chain of the machine (the traction module, or a chain of
+#   its own).  A machine type that changes it writes its own brake.cbchain: the closest wins.
+
+chain: brake
+in:  BRAKE_STICK
+out: BRAKE_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_BRAKE]
+
+steps:
+
+  - abs:                         # a movement on either side brakes as much
+      fn: cb_abs_fn
+
+  - scale:                       # one side over the range of BRAKE_BUS
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusSide
+        outMax: CbusMaxVal
+
+processing:
+  requires: [HAS_SIM_PROC]
+  block: cb_rev_stick_brake_update
+  reads:
+    stick: THROTTLE_STICK
+    direction: DIRECTION_BUS
+    pedal: BRAKE_BUS
+    speed: TRACTION_BUS
+  writes:
+    brake: BRAKE_BUS
+  cfg: {}                             # the defaults: emergency at 90 % of the stick, the neutral required above 50 % of the top speed

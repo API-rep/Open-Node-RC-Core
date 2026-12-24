@@ -54,7 +54,7 @@ def test_the_base_of_the_type_writes_no_node_direction(channels):
 
 
 @pytest.mark.parametrize("cid", ["THROTTLE_STICK", "STEERING_STICK", "DUMP_STICK", "BRAKE_STICK",
-                                 "SUBGEAR_SET_BTN", "GEAR_UP_BTN", "GEAR_DOWN_BTN", "CRUISE_UPDATE_BTN", "HORN_BTN",
+                                 "SUBGEAR_SET_BTN", "GEAR_UP_BTN", "GEAR_DOWN_BTN", "CRUISE_UP_BTN", "CRUISE_DOWN_BTN", "HORN_BTN",
                                  "KEY_BTN", "DIRECT_DRIVE_BTN", "CRUISE_TOGGLE_BTN"])
 def test_inputs_are_board_under_has_remote(channels, cid):
     assert (channels[cid].scope, _dir(channels[cid]), set(channels[cid].requires)) ==         ("BOARD", "none", {"HAS_REMOTE"})

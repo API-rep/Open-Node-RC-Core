@@ -31,7 +31,7 @@
 
 // The BASE of the remote is the inputs of the type, and nothing else: no mirror of the buses
 static_assert(static_cast<uint8_t>(AnalogComBusBaseID::CH_COUNT)  == 4u, "the remote holds the 4 sticks of the dumper truck");
-static_assert(static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT) == 8u, "the remote holds the 8 buttons of the dumper truck");
+static_assert(static_cast<uint8_t>(DigitalComBusBaseID::CH_COUNT) == 9u, "the remote holds the 9 buttons of the dumper truck");
 
 
 /** Row 1: the remote holds the inputs of the machine, and no direction between its boards (it is alone). */

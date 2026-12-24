@@ -1,0 +1,67 @@
+# engine.cbchain — the engine and its gearbox: what the sound hears (the traction module)
+#
+#                    released      full stick
+#   THROTTLE_STICK   0             +/-CbusSide
+#   ENGINE_RPM_BUS   the idle      the governor      revolutions per minute, never below the idle
+#   ENGINE_LOAD_BUS  0             CbusMaxVal        the share of the engine that works
+#   GEAR_BUS         1 to N, 0 during a shift
+#   GEAR_CTRL        0 = the automatic, 1 to N = the gear asked by hand
+#
+#   body        (every level) the engine speed and the load follow the stick, at once: the
+#               machine sounds alive at the minimal level too
+#   simulation  (sim) the gearbox and the engine of the drivetrain: the gear follows the speed of
+#               the wheels and the demand, the engine speed follows the gear with its own inertia,
+#               the pull is cut during a shift.  By hand on the road: the gear buttons ask a gear up
+#               or down (refused out of the limits of the engine by hand), held long back to the
+#               automatic; the manual mode lasts through a stop.  The figures marked "sound" in
+#               engine.h wait for the sound module
+#
+#   protected: chain — a machine type sets the configuration (its drivetrain, the range of the
+#   engine speed of the body), not the steps.
+
+chain: engine
+in:  THROTTLE_STICK
+out: ENGINE_RPM_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION]
+protected: chain
+
+steps:
+
+  - abs:                         # a movement on either side asks as much
+      fn: cb_abs_fn
+
+  - throttle:                    # one side over the range of the bus: the load
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusSide
+        outMax: CbusMaxVal
+
+  - load:
+      fn: cb_out_fn
+      out: ENGINE_LOAD_BUS
+
+  - rpm:                         # from the idle to the governor of the engine
+      fn: cb_scale_fn
+      cfg:
+        inMax: CbusMaxVal
+        outMin: 700
+        outMax: 2100
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: engine_update
+  reads:
+    stick: THROTTLE_STICK
+    wheels: TRACTION_BUS
+    cruise: CRUISE_CTRL
+    brake: BRAKE_BUS
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    sub: GEAR_SUB_CTRL
+  writes:
+    rpm: ENGINE_RPM_BUS
+    gear: GEAR_BUS
+    load: ENGINE_LOAD_BUS
+    ctrl: GEAR_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H  # the other fields: the defaults of engine.h

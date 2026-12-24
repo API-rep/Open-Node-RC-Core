@@ -14,7 +14,8 @@ channels:
   theme: core
   value: low
 
-# Gear chosen, by the driver or the automatic selection: 1..N.
+# Gear asked by hand: 0 = the automatic, 1..N = the gear the driver asks (the box keeps it
+# while the engine stays within its limits by hand).  The gear engaged is GEAR_BUS.
 - id: GEAR_CTRL
   infoName: "Gear chosen"
   type: analog

@@ -7,12 +7,12 @@
 
 #include "dashboard_simulation.h"
 #include <core/system/debug/dashboard/dashboard.h>
-#include <struct/simulation_struct.h>
+#include <struct/combus_proc_struct.h>                          // CbChain, CbProc
 #include <machines/config/config.h>                          // Combus definitions
 #include <core/system/combus/processors/motion/cb_ramp.h>    // CbRampCfg, CbRampState
 #include <core/system/combus/processors/base/cb_bypass.h>    // CbBypassCfg
-#include <core/system/combus/processors/modules/gear/gear_struct.h>    // GearProcCfg, GearFsmState
-#include <core/system/combus/combus_res.h>                   // CbusNeutral (RPM computation)
+#include <core/system/combus/combus_res.h>                   // CbusSide, CbusMaxVal
+#include <core/system/combus/combus_access.h>                // combus_get_analog(): the logical value
 #include <machines/system/chain_runner.h>                      // chains_active()
 
 #include <Arduino.h>
@@ -44,6 +44,8 @@ static const char* aCh(AnalogComBusID id)
 		case AnalogComBusID::DIRECTION_BUS:        return "DIRECTION";
 		case AnalogComBusID::BRAKE_BUS:            return "BRAKE";
 		case AnalogComBusID::GEAR_SUB_CTRL:          return "SUBGEAR";
+		case AnalogComBusID::ENGINE_LOAD_BUS:      return "LOAD";
+		case AnalogComBusID::CRUISE_CTRL:          return "CRUISE";
 		case AnalogComBusID::THROTTLE_STICK:       return "THR_STK";
 		default:                                    return "?";
 	}
@@ -100,10 +102,11 @@ static void endValue(const std::optional<std::variant<AnalogComBusID, DigitalCom
 		return;
 	}
 
-	const AnalogComBus& a = s_bus->analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))];
+	const AnalogComBusID id = std::get<AnalogComBusID>(*ch);
+	const int32_t        v  = combus_get_analog(*s_bus, id);              // the logical value, from the zeroAt of its .cb
 
-	if (a.zeroAtNeutral) { snprintf(out, n, "%+d%%", (int)dashPctBipolar(a.value, s_bus->analogBusMaxVal)); }
-	else                 { snprintf(out, n, "%u", (unsigned)a.value); }
+	if (s_bus->analogBus[static_cast<uint8_t>(id)].zeroAtNeutral) { snprintf(out, n, "%+d%%", (int)(v * 100 / CbusSide)); }
+	else                                                           { snprintf(out, n, "%ld", (long)v); }
 }
 
 
@@ -154,35 +157,6 @@ static void render_proc_row(uint8_t idx, const CbProc* proc)
 			      (unsigned)cfg->accelSteps,
 			      (unsigned)cfg->brakeSteps,
 			      (unsigned)pos, (int)pct);
-		}
-	}
-	else if (strcmp(pname, "gear-fsm") == 0 && proc->cfg) {
-		const GearProcCfg*  cfg  = static_cast<const GearProcCfg*>(proc->cfg);
-		const GearFsmState* st   = static_cast<const GearFsmState*>(proc->state);
-		const int8_t        gear = st ? st->gear    : 0;
-		const int8_t        sg   = st ? st->subGear : 0;
-		const uint16_t      ramp = (gear >= 1)
-		                         ? cfg->profile->gear[gear - 1].rampTime : 0u;
-		//  RPM is now fed directly from ENGINE_RPM_BUS (seeded from inCh); read live from bus.
-		const uint16_t rpm = s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::ENGINE_RPM_BUS)].value;
-		const uint16_t maxRpm = cfg->profile->gear[cfg->profile->gearCount - 1].upShift;
-		dLine("  Proc %u : gear-fsm  gear: %d/%d  sub: %d/%d  ramp: %4u ms  rpm: %4u/%u",
-		      (unsigned)idx,
-		      (int)gear, (int)cfg->profile->gearCount,
-		      (int)sg,   (int)cfg->profile->subGearCount,
-		      (unsigned)ramp,
-		      (unsigned)rpm,  (unsigned)maxRpm);
-	}
-	else if (strcmp(pname, "gear-ratio") == 0 && proc->cfg) {
-		const GearProcCfg* cfg  = static_cast<const GearProcCfg*>(proc->cfg);
-		const uint16_t     curG = s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::GEAR_BUS)].value;
-		{
-			char rbuf[48]; int rp = 0;
-			for (uint8_t g = 0u; g < cfg->profile->gearCount && rp < 40; ++g)
-				rp += snprintf(rbuf + rp, sizeof(rbuf) - (size_t)rp,
-				               "G%u:R%-4u  ", g + 1u, (unsigned)cfg->profile->gear[g].gearRatio);
-			dLine("  Proc %u : gear-ratio  G%u active  |  %s",
-			      (unsigned)idx, (unsigned)curG, rbuf);
 		}
 	}
 	else {
@@ -238,6 +212,21 @@ static void render_sim_view()
 		      endName(ch.inCh), inVal,
 		      endName(ch.outCh), outVal,
 		      steps);
+	}
+
+		// The drivetrain, as the sound will hear it: the gear (0 = a shift), the engine speed, the load
+	if (chains_sim_level()) {
+		const auto a   = [](AnalogComBusID id) { return combus_get_analog(*s_bus, id); };   // logical values, from the zeroAt of their .cb
+		const auto pct = [](int32_t v, int32_t full) { return static_cast<int>(v * 100 / full); };
+
+		dMid();
+		dLine("  drivetrain   gear: %ld   rpm: %4ld   load: %3d%%   wheels: %+4d%%   cruise: %+4d%%   sub: %ld",
+		      (long)a(AnalogComBusID::GEAR_BUS),
+		      (long)a(AnalogComBusID::ENGINE_RPM_BUS),
+		      pct(a(AnalogComBusID::ENGINE_LOAD_BUS), CbusMaxVal),
+		      pct(a(AnalogComBusID::TRACTION_BUS), CbusSide),
+		      pct(a(AnalogComBusID::CRUISE_CTRL), CbusSide),
+		      (long)a(AnalogComBusID::GEAR_SUB_CTRL));
 	}
 	dBot();
 }

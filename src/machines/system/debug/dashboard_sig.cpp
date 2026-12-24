@@ -64,8 +64,7 @@ static void sigValFmt(const SigDevice& d, char* out, size_t sz) {
 		uint8_t ch = static_cast<uint8_t>(d.digitalChannel.value());
 		snprintf(out, sz, "%s", s_bus->digitalBus[ch].value ? "ON " : "OFF");
 	} else if (d.analogChannel.has_value()) {
-		uint8_t ch  = static_cast<uint8_t>(d.analogChannel.value());
-		int16_t pct = dashPctOneway(s_bus->analogBus[ch].value, s_bus->analogBusMaxVal);
+		int16_t pct = dashPctOneway(combus_get_raw_analog(*s_bus, d.analogChannel.value()), s_bus->analogBusMaxVal);   // the output reads it raw
 		snprintf(out, sz, "%3d%%", pct);
 	} else {
 		snprintf(out, sz, "---");
@@ -116,7 +115,7 @@ static void render_sig_view() {
 	dMid();
 		// The run level is the analog channel RUNLEVEL.
 		dLine("  RunLevel: %-12s  Sig devices: %u",
-		      dashRunLevelStr((RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value), (unsigned)s_mach->sigDevCount);
+		      dashRunLevelStr((RunLevel)combus_get_analog(*s_bus, AnalogComBusID::RUNLEVEL)), (unsigned)s_mach->sigDevCount);
 	dMid();
 	dLine("  %-2s  %-32s  %-12s  %-6s  %-5s  %s",
 	      "ID", "Name", "Usage", "Chan", "Value", "Drv");

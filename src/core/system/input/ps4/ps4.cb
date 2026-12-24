@@ -13,7 +13,8 @@
 # - BOARD scope: they exist on the board that acquires the commands only, and
 #   never travel.
 # - value: the safe value, written by the backend when the controller is not
-#   connected (neutral, released).
+#   connected (neutral, released): the logical zero of a centred channel, so
+#   `zeroAt: neutral`.  The backend and the mapper read and write them raw.
 # - requires: [HAS_REMOTE_PS4], the PS4 module; it needs HAS_REMOTE (checked by
 #   ps4_backend.h).
 
@@ -30,6 +31,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: PS4_LY
   infoName: "PS4 left stick Y"
@@ -38,6 +40,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: PS4_RX
   infoName: "PS4 right stick X"
@@ -46,6 +49,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: PS4_RY
   infoName: "PS4 right stick Y"
@@ -54,6 +58,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: PS4_L2
   infoName: "PS4 L2 trigger"
@@ -62,6 +67,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 - id: PS4_R2
   infoName: "PS4 R2 trigger"
@@ -70,6 +76,7 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE_PS4]
   value: CbusNeutral
+  zeroAt: neutral
 
 # -----------------------------------------------------------------------------
 # DIGITAL — buttons

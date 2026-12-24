@@ -1,7 +1,9 @@
 # engine_rpm_bus.cb — the engine speed
 #
-# 0 = engine at idle or stopped.  Written by the traction simulation (none for now);
-# read by the sound and the dashboard.
+# In revolutions per minute: never below the idle while the chains run (700 on the D16 of the
+# dumper).  Written by the engine chain: from the stick at the minimal level, from the gearbox
+# at the simulation level.  Read by the traction (the torque), the sound and the dashboard; the
+# sound reads RUNLEVEL to know if the engine runs.
 
 channels:
 

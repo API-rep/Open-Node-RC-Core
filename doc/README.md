@@ -100,7 +100,7 @@ Topics include:
 * [Processing Chains](processing_chains.md) — the behaviour of a machine, subsystem by subsystem
 * [Core Architecture](core_architecture.md)
 * [Board Architecture](board_architecture.md) - Hardware design and responsabity
-* Modules
+* [Modules](../src/core/system/modules/README.md) — the functions of a machine, made of chains that work together: key, failsafe, traction
 * Internal services
 * Software architecture
 * [Development Guidelines](developement/README.md)

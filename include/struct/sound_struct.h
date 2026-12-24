@@ -16,7 +16,7 @@
 #include <defs/machines_defs.h>
 #include <core/system/combus/combus_defs.h>
 
-struct GearShiftProfile;  // forward decl — full type in simulation_struct.h
+struct GearShiftProfile;  // forward decl — full type in core/system/combus/processors/modules/gear/gear_struct.h
 
 
 // =============================================================================

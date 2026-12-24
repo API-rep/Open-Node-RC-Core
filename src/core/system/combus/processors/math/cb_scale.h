@@ -2,16 +2,18 @@
  * @file  cb_scale.h
  * @brief CbProc function — linear domain rescale.
  *
- * @details `cb_scale_fn()` rescales `value` from [0..inMax] to [0..outMax]:
- *   `value = value × outMax / inMax`
- *   No clamping.  cfg = &CbScaleCfg, state = nullptr.
- *   Does NOT set `claimed`.
+ * @details `cb_scale_fn()` rescales the logical `value` from [0..inMax] to [outMin..outMax]:
+ *   `value = outMin + value × (outMax − outMin) / inMax`, on 64 bits.  A negative value
+ *   keeps its sign (a signed stick scales to a signed output, mirrored around outMin).  No
+ *   clamping here: the chain bounds the result when it writes the bus.
+ *   cfg = &CbScaleCfg, state = nullptr.  Does NOT set `claimed`.
  *
- *   Typical use: last proc in a TRACTION_BUS → ENGINE_RPM_BUS pipeline:
+ *   Typical use, the engine of the dumper (engine.cbchain): the stick, its size, then the
+ *   engine speed.
  *   @code
- *     { .fn = cb_center_fn, .cfg = &kCenter }
- *     { .fn = cb_abs_fn,    .cfg = nullptr  }
- *     { .fn = cb_scale_fn,  .cfg = &kScale  }   // maps [0..CbusNeutral] → [0..maxRpm]
+ *     - abs:       { fn: cb_abs_fn }
+ *     - throttle:  { fn: cb_scale_fn, cfg: { inMax: CbusSide, outMax: CbusMaxVal } }
+ *     - rpm:       { fn: cb_scale_fn, cfg: { inMax: CbusMaxVal, outMin: 700, outMax: 2100 } }
  *   @endcode
  *****************************************************************************/
 #pragma once
@@ -32,10 +34,9 @@
  *   cfg = &CbScaleCfg, state = nullptr.
  */
 struct CbScaleCfg {
-	uint16_t inMax;          ///< Input range ceiling (e.g. CbusNeutral after cb_abs_fn).
-	uint16_t outMax;         ///< Output range ceiling (e.g. gear[n-1].upShift — init from profile).
-	uint16_t outMin = 0u;   ///< Output floor when input == 0 (e.g. idle RPM). 0 = original behaviour.
-							 ///<   For traction: set to gear[0].downShift (idle RPM stored in profile).
+	uint16_t inMax;          ///< Input range ceiling (e.g. CbusSide after cb_abs_fn); 0 is taken as 1.
+	uint16_t outMax;         ///< Output range ceiling (e.g. the governor, 2100 rpm).
+	uint16_t outMin = 0u;    ///< Output at an input of 0 (e.g. the idle, 700 rpm).
 };
 
 

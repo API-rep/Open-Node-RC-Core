@@ -1,21 +1,18 @@
-# traction.cbchain — the wheels follow the stick
+# traction.cbchain — the traction of the dumper: the configuration of the traction module
 #
-#                    backwards     released    forwards
-#   THROTTLE_STICK   -CbusSide     0           +CbusSide
-#   TRACTION_BUS     -CbusSide     0           +CbusSide
-#   DIRECTION_BUS    -1            0           +1
-#
-#   body        the stick, signed, is the demand; its sign is the direction
-#   simulation  (sim) the wheels follow the demand, cut by the brake; the direction is the one they go
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The Volvo A60H, and the inertia found on the truck (2026-12-20):
+#   the pull of the empty truck (20 felt right for a loaded one, kept for a simulation of the load),
+#   the engine brake halved twice.
 
 chain: traction
 in:  THROTTLE_STICK
 out: TRACTION_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION]
 
 steps:
 
-  - sign:                        # the way the stick asks: DIRECTION_BUS
+  - sign:
       fn: cb_sign_fn
       out: DIRECTION_BUS
 
@@ -25,13 +22,19 @@ simulation:
   reads:
     demand: TRACTION_BUS
     brake: BRAKE_BUS
+    gear: GEAR_BUS
+    rpm: ENGINE_RPM_BUS
+    cruise: CRUISE_CTRL
+    sub: GEAR_SUB_CTRL
   writes:
     wheels: TRACTION_BUS
     direction: DIRECTION_BUS
   cfg:
+    drivetrain: Drivetrain::VOLVO_A60H
     stopBand: 655
     stepMs: 50
-    accelStep: 328
-    coastStep: 328
-    brakeStep: 3277
+    accelStep: 50                       # 2026-12-24: 40 was slow in the manoeuvres; 20 for a loaded truck
+    coastStep: 110                      # about 15 s from the top speed; 328 (5 s) stopped the truck at a touch of the brake
+    engineBrakePermil: 250              # 1000, then 500, were too strong on the truck
+    brakeStep: 2185                     # about 0.7 s at the full brake (pedal or emergency); the pedal is curved (brake.cbchain)
     massPct: 100

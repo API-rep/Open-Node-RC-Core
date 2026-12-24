@@ -2,9 +2,9 @@
  * @file simulation_presets.h
  * @brief Ready-made GearShiftProfile and CbRampCfg presets.
  *
- * @details All MotionConfig presets have been replaced by the SimDev pipeline
- *   (sim_traction, cb_ramp).  Only the GearShiftProfile (section 3) and
- *   CbRampCfg (section 4) presets are kept here.
+ * @details The MotionConfig presets are gone: the traction of a machine is its chains
+ *   (`.cbchain`) and their blocks.  Only the GearShiftProfile (section 3) and CbRampCfg
+ *   (section 4) presets are kept here.
  *****************************************************************************/
 #pragma once
 
@@ -23,10 +23,12 @@
  * @brief Virtual 6-speed gearbox preset — Volvo D16J engine (A60H ADT).
  *
  * @details Calibrated against the Volvo D16J operating band (~700–2100 RPM).
- *   Assign via `kDumperTruckGearShift` in `dumper_truck_motion.h`.
+ *   Assign via `kDumperTruckGearShift` in `dumper_truck_motion.h`.  Read only by the sound
+ *   profile now (`SOUND_ENABLED`): the gearbox of the dumper is the engine block of the traction
+ *   module (`core/config/drivetrain/` holds the ratios it uses); to be retired with the
+ *   sound rework.
  *
- *   gear[0].downShift = 700 — idle RPM floor (repurposed field; gear_fsm
- *     never downshifts from gear 1 due to the `gear > 1` guard).
+ *   gear[0].downShift = 700 — idle RPM floor (a repurposed field of the old gear FSM).
  *   upShift thresholds from real-vehicle data.
  *   maxRpm = gear[5].upShift = 2100 (D16J ceiling).
  *

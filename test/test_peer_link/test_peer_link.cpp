@@ -1743,8 +1743,8 @@ static void test_peer_row4_foreign_frames_counted(void) {
 // ACCESSORS OF THE LOGICAL VALUE
 // =============================================================================
 
-static constexpr AnalogComBusID kGearId  = AnalogComBusID::TEST_GEAR_BUS;
-static constexpr AnalogComBusID kBrakeId = AnalogComBusID::TEST_BRAKE_BUS;
+static constexpr AnalogComBusID kGearId  = AnalogComBusID::TEST_GEAR_BUS;       // zeroAt: neutral
+static constexpr AnalogComBusID kBrakeId = AnalogComBusID::TEST_THROTTLE_BUS;   // without zeroAt: neutral (the other models of the test are centred)
 
 static uint16_t rawOf(AnalogComBusID id) { return bus.analogBus[static_cast<uint8_t>(id)].value; }
 static void     setRaw(AnalogComBusID id, uint16_t v) { bus.analogBus[static_cast<uint8_t>(id)].value = v; }

@@ -22,7 +22,7 @@
 // 1. INCLUDES
 // =============================================================================
 
-#include <struct/simulation_struct.h>   // CbChain, CbProc
+#include <struct/combus_proc_struct.h>  // CbChain, CbProc
 #include <core/config/machines/combus_types.h>   // AnalogComBusID, DigitalComBusID: their counts size the snapshot
 #include <stddef.h>                                // size_t
 #include <core/system/combus/combus_defs.h>       // ComBus

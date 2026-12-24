@@ -53,7 +53,7 @@ void loop() {
   static RunLevel lastRunLevel = RunLevel::NOT_YET_SET;
 
 	// --- 2. RunLevel change detection ---
-  RunLevel curRunLevel = (RunLevel)comBus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
+  RunLevel curRunLevel = (RunLevel)combus_get_analog(comBus, AnalogComBusID::RUNLEVEL);
 
   bool isNewRunLevel = (curRunLevel != lastRunLevel);
   lastRunLevel = curRunLevel;  // Capture BEFORE switch — prevents mid-loop transitions from masking isNewRunLevel
@@ -86,7 +86,7 @@ void loop() {
 
         // --- 1. Auto-transition to RUNNING ---
         // Write the run level to the analog channel RUNLEVEL.
-        combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)RunLevel::RUNNING);
+        combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, static_cast<int32_t>(RunLevel::RUNNING));
       break;
     }
 
@@ -108,8 +108,7 @@ void loop() {
 
         // --- 1. Process DC Drivers ---
       for (int i = 0; i < machine.dcDevCount; i++) {
-        uint8_t  chIdx    = static_cast<uint8_t>(machine.dcDev[i].comChannel.value());
-        uint16_t busVal   = comBus.analogBus[chIdx].value;  ///< read-only — ComBus is never modified here
+        uint16_t busVal   = combus_get_raw_analog(comBus, machine.dcDev[i].comChannel.value());  ///< raw: the driver's command, read-only
 
         uint16_t motorCmd = busVal;   // link health is monitored by FAILSAFE_SOFT, not here
 

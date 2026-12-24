@@ -6,8 +6,7 @@
 #include "proc_chain.h"
 
 #include <core/system/combus/combus_defs.h>              // ComBus
-#include <core/system/combus/combus_access.h>  // combus_set_raw_analog, combus_set_digital
-#include <core/system/combus/combus_res.h>     // CbusNeutral
+#include <core/system/combus/combus_access.h>  // combus_get_analog, combus_set_analog, combus_logical_of, combus_set_digital
 
 
 // =============================================================================
@@ -19,49 +18,38 @@ using ChanOpt = std::optional<std::variant<AnalogComBusID, DigitalComBusID>>;
 /**
  * @brief Read a channel variant from the bus into a pipeline value.
  *
- * @details A centred channel (`zeroAt: neutral`) is read as its logical value, signed:
- *   0 at the neutral, `-CbusNeutral` to `+CbusSide` at the ends.  Any other channel is
- *   read as it is.
+ * @details The logical value, by the accessor (combus_get_analog()): a centred channel
+ *   (`zeroAt: neutral`) is signed, 0 at the neutral, `-CbusNeutral` to `+CbusSide` at the
+ *   ends; any other channel is read as it is.  A digital channel is 0 or 1.
  */
 
 static int32_t cbRead(const ComBus& bus, const ChanOpt& ch)
 {
-	if (!ch.has_value()) return 0u;
+	if (!ch.has_value()) return 0;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
-		const auto& slot = bus.analogBus[static_cast<uint8_t>(std::get<AnalogComBusID>(*ch))];
-
-			// Check for a centred channel: the chain sees its logical value
-		if (slot.zeroAtNeutral) {
-			return static_cast<int32_t>(slot.value) - static_cast<int32_t>(CbusNeutral);
-		}
-
-		return slot.value;
+		return combus_get_analog(bus, std::get<AnalogComBusID>(*ch));
 	}
 	const uint8_t idx = static_cast<uint8_t>(std::get<DigitalComBusID>(*ch));
-	return bus.digitalBus[idx].value ? 1u : 0u;
+	return bus.digitalBus[idx].value ? 1 : 0;
 }
 
 /**
  * @brief Read a channel variant as it was at the end of the previous loop.
  *
- * @details Same conversion as cbRead(); without a snapshot, the bus itself is read.
+ * @details The same conversion as cbRead(), by the accessor (combus_logical_of()), on the
+ *   raw value of the snapshot; without a snapshot, the bus itself is read.
  */
 
 static int32_t cbReadPrev(const ComBus& bus, const CbSnapshot* prev, const ChanOpt& ch)
 {
 	if (prev == nullptr) return cbRead(bus, ch);
-	if (!ch.has_value()) return 0u;
+	if (!ch.has_value()) return 0;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
-		const uint8_t idx = static_cast<uint8_t>(std::get<AnalogComBusID>(*ch));
+		const AnalogComBusID id = std::get<AnalogComBusID>(*ch);
 
-			// Check for a centred channel: the chain sees its logical value
-		if (bus.analogBus[idx].zeroAtNeutral) {
-			return static_cast<int32_t>(prev->analog[idx]) - static_cast<int32_t>(CbusNeutral);
-		}
-
-		return prev->analog[idx];
+		return combus_logical_of(bus, id, prev->analog[static_cast<uint8_t>(id)]);
 	}
-	return prev->digital[static_cast<uint8_t>(std::get<DigitalComBusID>(*ch))] ? 1u : 0u;
+	return prev->digital[static_cast<uint8_t>(std::get<DigitalComBusID>(*ch))] ? 1 : 0;
 }
 
 /** @brief Write a pipeline value to a channel variant on the bus.
@@ -76,20 +64,11 @@ static void cbWrite(ComBus& bus, const ChanOpt& ch, int32_t value)
 {
 	if (!ch.has_value()) return;
 	if (std::holds_alternative<AnalogComBusID>(*ch)) {
-		const AnalogComBusID id = std::get<AnalogComBusID>(*ch);
-
-			// Check for a centred channel: back from the logical value, the reverse of cbRead
-		if (bus.analogBus[static_cast<uint8_t>(id)].zeroAtNeutral) {
-			value += CbusNeutral;
-		}
-
-			// The bus holds 16 bits unsigned: a value beyond them is held at the nearest end
-		if (value < 0)          { value = 0; }
-		if (value > CbusMaxVal) { value = CbusMaxVal; }
-
-		combus_set_raw_analog(bus, id, static_cast<uint16_t>(value));
+			// The accessor: back from the logical value (the reverse of cbRead), on 64 bits,
+			// held at the nearest end of the 16 raw bits
+		combus_set_analog(bus, std::get<AnalogComBusID>(*ch), value);
 	} else {
-		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0u);
+		combus_set_digital(bus, std::get<DigitalComBusID>(*ch), value != 0);
 	}
 }
 

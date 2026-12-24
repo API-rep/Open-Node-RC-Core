@@ -9,6 +9,7 @@
 #include <combus_chains.h>   // the chains and the blocks of each stage (generated)
 
 #include <core/system/combus/processors/proc_chain.h>  // proc_chain_update(), the snapshot
+#include <core/system/combus/combus_access.h>          // combus_get_analog()
 #include <defs/machines_defs.h>                         // RunLevel
 
 
@@ -79,8 +80,8 @@ void chains_sim_update(ComBus& bus)
 	if (!s_sim) { return; }
 
 		// 2. Not running: no state survives
-	const uint16_t runLevel = bus.analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value;
-	if (runLevel != static_cast<uint16_t>(RunLevel::RUNNING)) {
+	const int32_t runLevel = combus_get_analog(bus, AnalogComBusID::RUNLEVEL);
+	if (runLevel != static_cast<int32_t>(RunLevel::RUNNING)) {
 		combus_simulation_reset();
 	}
 

@@ -90,8 +90,9 @@ static void render_input_view() {
 	// Driven: a command source drives the inputs.
 	const bool busDrivenIn = (driver != nullptr);
 	for (uint8_t i = 0; i < s_analogCh; i++) {
-		uint16_t    raw  = s_bus->analogBus[i].value;
-		int16_t     pct  = dashPctBipolar(raw, s_bus->analogBusMaxVal);
+		const AnalogComBusID id = static_cast<AnalogComBusID>(i);
+		uint16_t    raw  = combus_get_raw_analog(*s_bus, id);
+		int16_t     pct  = dashPctLogical(*s_bus, id);                 // from the zeroAt of its .cb
 		const char* name = s_bus->analogBus[i].infoName ? s_bus->analogBus[i].infoName : "?";
 		dLine("  %2u   %-40.40s  %5u  %+4d%%  %s",
 		      i, name, raw, pct,
@@ -110,7 +111,7 @@ static void render_input_view() {
 	dMid();
 	// The run level is the analog channel RUNLEVEL.
 	dLine("  RunLevel: %-14s  keyOn: %-5s  battLow: %-5s  analogBusMax: %-7u  %u analog + %u digital ch  denied: %u",
-	      dashRunLevelStr((RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value),
+	      dashRunLevelStr((RunLevel)combus_get_analog(*s_bus, AnalogComBusID::RUNLEVEL)),
 	      s_bus->digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_ACTIVE)].value ? "YES" : "NO",
 	      vbat_is_low(0) ? "LOW" : "OK",   // the battery itself: VBAT_FAIL is re-armed after each read
 	      (unsigned)s_bus->analogBusMaxVal, s_analogCh, s_digitalCh, (unsigned)combus_denied_writes());

@@ -41,7 +41,8 @@ MODEL = """channels:
 {extra}"""
 
 
-def _model(id_, type_="analog", value="CbusNeutral", extra=""):
+def _model(id_, type_="analog", value="0", extra=""):
+    """A model; an analog one at its logical zero by default (`zeroAt: start`, 0: test_safe_value.py)."""
     return MODEL.format(id=id_, type=type_, value=value, extra=extra)
 
 
@@ -243,7 +244,7 @@ def test_a_coupler_keeps_its_local_channels_as_complete_definitions(tmp_path):
 @pytest.mark.parametrize("scope", ["BASE", "SYSTEM"])
 def test_a_name_of_the_catalogue_is_not_declared_again(tmp_path, scope):
     extra = "    boardDirection: uplink\n" if scope == "SYSTEM" else ""
-    text = _model("BRAKE_BUS", value=5, extra=extra).replace("scope: BASE", f"scope: {scope}")
+    text = _model("BRAKE_BUS", extra=extra).replace("scope: BASE", f"scope: {scope}")   # the same channel, declared again
     root = _tree(tmp_path, MODELS, mtype="base:\n  - BRAKE_BUS\n", cb={"again.cb": text})
     with pytest.raises(ChannelError, match="BRAKE_BUS"):
         _, _, parsed = discover_and_parse(project_root=root, machine_type="t")

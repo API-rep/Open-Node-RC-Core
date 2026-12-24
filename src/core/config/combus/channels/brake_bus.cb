@@ -2,7 +2,7 @@
 # BASE, analog: broadcast from the main board to the extensions of the node.
 # 
 # - Written by the input module (PS4 controller, L2 trigger), or sent by a remote.
-# - Read by sim_brake (throttle chain), dashboard (debug).
+# - Read by the traction of the machine (its chain), dashboard (debug).
 # - Range: 0..CbusMaxVal (unipolar magnitude).
 # 
 # Theme: core (per machine sensor/generic signal, not module-attributed).

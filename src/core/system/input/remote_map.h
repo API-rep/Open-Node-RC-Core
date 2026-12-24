@@ -39,7 +39,7 @@ inline constexpr uint8_t kRemoteMapMaxDigital = 32u;
 struct RemoteAnalogRoute {
 	AnalogComBusID from;       ///< channel of the source
 	AnalogComBusID to;         ///< input of the type
-	bool           inverted;   ///< value = max - value
+	bool           inverted;   ///< mirrored: around its neutral for a centred input (the neutral stays), on its range otherwise (max - value)
 };
 
 

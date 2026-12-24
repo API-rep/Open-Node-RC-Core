@@ -104,7 +104,7 @@ static void render_drv_view() {
 		else snprintf(bkStr, sizeof(bkStr), "100%%");
 		// The run level is the analog channel RUNLEVEL.
 		dLine("  RunLevel: %-12s  DC devices: %u  Max FW: %-6s  Max BK: %s",
-		      dashRunLevelStr((RunLevel)s_bus->analogBus[static_cast<uint8_t>(AnalogComBusID::RUNLEVEL)].value), s_mach->dcDevCount, fwStr, bkStr);
+		      dashRunLevelStr((RunLevel)combus_get_analog(*s_bus, AnalogComBusID::RUNLEVEL)), s_mach->dcDevCount, fwStr, bkStr);
 	}
 	dMid();
 	dLine("  %-2s  %-32s  %-3s  %-6s  %-5s  %-7s  %s",
@@ -121,7 +121,7 @@ static void render_drv_view() {
 
 		if (d.comChannel.has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(d.comChannel.value());
-			uint16_t raw   = s_bus->analogBus[chIdx].value;
+			uint16_t raw   = combus_get_raw_analog(*s_bus, d.comChannel.value());   // the driver reads it raw
 			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
@@ -273,7 +273,7 @@ static void render_drv_detail() {
 		char cmdStr[8], rawStr[8];
 		if (d.comChannel.has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(d.comChannel.value());
-			uint16_t raw   = s_bus->analogBus[chIdx].value;
+			uint16_t raw   = combus_get_raw_analog(*s_bus, d.comChannel.value());   // the driver reads it raw
 			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);

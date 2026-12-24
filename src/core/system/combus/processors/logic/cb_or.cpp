@@ -19,13 +19,13 @@
 void cb_or_fn(CbProc* proc, int32_t& value, bool& /*claimed*/)
 {
 	// --- 1. Latch the top-level value if the sub-combus reports fault -----
-	if (proc->inValue != 0u) {
-		value = 1u;
+	if (proc->inValue != 0) {
+		value = 1;
 	}
 
 	// --- 2. Always reset the sub-combus to fault (consume + guard) ---------
 	// The runner will commit proc->outValue to proc->outCh after this fn.
-	proc->outValue = 1u;
+	proc->outValue = 1;
 }
 
 // EOF cb_or.cpp

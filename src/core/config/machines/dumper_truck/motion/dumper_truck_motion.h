@@ -4,7 +4,7 @@
  *
  * @details Exposes the gear-shift preset alias for all dumper-truck builds.
  *   `kDumperTruckGearShift` — pointer to `kGearShift_VolvoD16J`.
- *   Traction preset is now handled by the SimDev pipeline (sim_traction).
+ *   The traction is the chain `traction` of the type and its blocks (chains/, blocks/).
  *****************************************************************************/
 #pragma once
 

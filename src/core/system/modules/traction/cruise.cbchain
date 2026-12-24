@@ -1,0 +1,39 @@
+# cruise.cbchain — the cruise control: the speed it holds (the traction module, its cruise control)
+#
+#   CRUISE_CTRL   the speed held, signed, centred: 0 = off
+#
+#   body        none: nothing to hold at the minimal level
+#   simulation  (sim) by hand, on the road and in a sub-gear alike: the cruise button, short, holds
+#               the speed of the moment (off or on), long lets go; up and down move it by a step
+#               (off, they switch it on at the speed of the moment a step away: SET+, SET-).  Never
+#               an old speed resumed.  In a sub-gear the speed held stays under its ceiling.  It lets
+#               go at the brake, the stick against it, the wheels the other way, a stop, out of
+#               RUNNING, and never comes back by itself
+#
+#   Without HAS_SIM_CRUISE the chain does not exist: nobody writes CRUISE_CTRL, at its safe value 0
+#   (off), and the traction reads it so.  protected: chain — a machine type sets the configuration.
+
+chain: cruise
+in:  CRUISE_CTRL
+out: CRUISE_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_CRUISE]
+protected: chain
+
+body: none
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: cruise_update
+  reads:
+    toggle: CRUISE_TOGGLE_BTN
+    up: CRUISE_UP_BTN
+    down: CRUISE_DOWN_BTN
+    stick: THROTTLE_STICK
+    wheels: TRACTION_BUS
+    brake: BRAKE_BUS
+    sub: GEAR_SUB_CTRL
+    level: RUNLEVEL
+  writes:
+    held: CRUISE_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H  # the other fields: the defaults of cruise.h
