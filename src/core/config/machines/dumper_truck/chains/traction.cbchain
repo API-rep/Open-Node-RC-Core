@@ -33,8 +33,8 @@ simulation:
     drivetrain: Drivetrain::VOLVO_A60H
     stopBand: 655
     stepMs: 50
-    accelStep: 40                       # the empty truck; 20 for a loaded one
-    coastStep: 328
+    accelStep: 50                       # 2026-12-24: 40 was slow in the manoeuvres; 20 for a loaded truck
+    coastStep: 110                      # about 15 s from the top speed; 328 (5 s) stopped the truck at a touch of the brake
     engineBrakePermil: 250              # 1000, then 500, were too strong on the truck
-    brakeStep: 3277
+    brakeStep: 2185                     # about 0.7 s at the full brake (pedal or emergency); the pedal is curved (brake.cbchain)
     massPct: 100

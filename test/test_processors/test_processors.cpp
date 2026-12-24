@@ -32,6 +32,7 @@
 #include <core/system/combus/processors/logic/cb_or.h>
 #include <core/system/combus/processors/math/cb_abs.h>
 #include <core/system/combus/processors/math/cb_scale.h>
+#include <core/system/combus/processors/math/cb_expo.h>
 #include <core/system/combus/processors/math/cb_max_of_two.h>
 #include <core/system/combus/processors/math/cb_sign.h>
 #include <core/system/combus/processors/blocks/cb_rev_stick_brake.h>
@@ -333,6 +334,73 @@ void test_scale_never_overflows_on_the_full_ranges(void)
 {
 	CbScaleCfg cfg { .inMax = 65535u, .outMax = 65535u, .outMin = 0u };
 	CbProc     p   { .fn = cb_scale_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 65535), 65535, false, 0);    // 65535 x 65535 does not fit 32 bits: computed on 64
+}
+
+
+void test_expo_at_zero_is_linear(void)
+{
+	CbExpoCfg cfg { .expoPermil = 0u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 12345),  12345,  false, 0);
+	expect(call(p, 0u, 0, -12345), -12345, false, 0);
+}
+
+
+void test_expo_in_full_is_quadratic_and_keeps_the_ends(void)
+{
+	CbExpoCfg cfg { .expoPermil = 1000u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 0),     0,     false, 0);
+	expect(call(p, 0u, 0, 16384),    8192,     false, 0);    // half the travel: a quarter
+	expect(call(p, 0u, 0, CbusSide), CbusSide, false, 0);    // the end stays in place
+}
+
+
+void test_expo_softens_the_start_and_keeps_the_end(void)
+{
+	CbExpoCfg cfg { .expoPermil = 700u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	expect(call(p, 0u, 0, 3277),     1212,     false, 0);    // 10 % of the travel: under 4 %
+	expect(call(p, 0u, 0, CbusSide), CbusSide, false, 0);
+}
+
+
+void test_expo_is_the_same_on_both_sides(void)
+{
+	CbExpoCfg cfg { .expoPermil = 1000u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
+
+	const int32_t side = static_cast<int32_t>(CbusSide);
+
+	expect(call(p, 0u, 0, -16384), -8192, false, 0);   // a stick pulled back: the same curve, signed
+	expect(call(p, 0u, 0, -side),  -side, false, 0);
+}
+
+
+void test_expo_bounds_its_share_and_follows_its_range(void)
+{
+	CbExpoCfg over  { .expoPermil = 2000u };
+	CbProc    p     { .fn = cb_expo_fn, .cfg = &over };
+
+	expect(call(p, 0u, 0, 16384), 8192, false, 0);     // above 1000 ‰: taken as 1000
+
+	CbExpoCfg small { .expoPermil = 1000u, .range = 1000u };
+	CbProc    q     { .fn = cb_expo_fn, .cfg = &small };
+
+	expect(call(q, 0u, 0, 500),  250,  false, 0);      // its own range: half of it gives a quarter
+	expect(call(q, 0u, 0, 1000), 1000, false, 0);
+}
+
+
+void test_expo_never_overflows_on_the_full_range(void)
+{
+	CbExpoCfg cfg { .expoPermil = 500u, .range = 65535u };
+	CbProc    p   { .fn = cb_expo_fn, .cfg = &cfg };
 
 	expect(call(p, 0u, 0, 65535), 65535, false, 0);    // 65535 x 65535 does not fit 32 bits: computed on 64
 }
@@ -1145,6 +1213,12 @@ void setup()
 	RUN_TEST(test_scale_with_an_output_floor);
 	RUN_TEST(test_scale_keeps_the_sign_of_a_signed_value);
 	RUN_TEST(test_scale_never_overflows_on_the_full_ranges);
+	RUN_TEST(test_expo_at_zero_is_linear);
+	RUN_TEST(test_expo_in_full_is_quadratic_and_keeps_the_ends);
+	RUN_TEST(test_expo_softens_the_start_and_keeps_the_end);
+	RUN_TEST(test_expo_is_the_same_on_both_sides);
+	RUN_TEST(test_expo_bounds_its_share_and_follows_its_range);
+	RUN_TEST(test_expo_never_overflows_on_the_full_range);
 
 	RUN_TEST(test_bypass_claims_while_its_condition_holds);
 	RUN_TEST(test_bypass_forces_its_value_on_the_claim);

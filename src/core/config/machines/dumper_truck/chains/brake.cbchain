@@ -6,6 +6,8 @@
 #
 #   body        the pedal
 #                 abs    a movement on either side brakes as much
+#                 curve  a light touch brakes a little, the full travel in full (2026-12-24: a
+#                        linear pedal stopped the truck at a touch)
 #                 scale  one side [0..CbusSide] over the range of BRAKE_BUS [0..CbusMaxVal]
 #   processing  (sim) the greater of the pedal and the brake of a reversal: the throttle stick
 #               pulled against the way the machine goes, held until the neutral above the speed of
@@ -20,6 +22,11 @@ steps:
 
   - abs:                         # a movement on either side brakes as much
       fn: cb_abs_fn
+
+  - curve:                       # quadratic: 10 % of the pedal gives 1 % of the brake, half a quarter (700 was not progressive enough)
+      fn: cb_expo_fn
+      cfg:
+        expoPermil: 1000
 
   - scale:                       # one side over the range of BRAKE_BUS
       fn: cb_scale_fn

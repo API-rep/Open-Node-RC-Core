@@ -18,12 +18,13 @@
 // 1. THE SUB-GEARS
 // =============================================================================
 
-	/// The slow work of the A60H: 20, 40 and 60 % of the top speed, a pull eased in proportion.
+	/// The slow work of the A60H: 20, 30 and 40 % of the top speed, a pull eased in proportion.
+	///   60 % in the third was too fast on the truck (2026-12-24).
 static constexpr SubGearSpec kSubGearsA60H[] = {
 	//  maxSpeed ‰   pull ‰
 	{        200,      300 },
-	{        400,      500 },
-	{        600,      800 },
+	{        300,      500 },
+	{        400,      800 },
 };
 
 static constexpr SubGearSet kSubGearSetA60H = {

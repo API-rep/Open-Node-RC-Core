@@ -74,7 +74,7 @@ Pendant un passage (rapport 0), aucun effort : la machine roule sur son élan. L
 
 ## 4. Les sous-vitesses et le régulateur
 
-**Sous-vitesses** (`subgear_update`, `GEAR_SUB_CTRL`) : SHARE allume le mode (la 1re sous-vitesse) ou l'éteint, **seulement à l'arrêt** ; dans le mode, DROITE et GAUCHE (`GEAR_UP_BTN`, `GEAR_DOWN_BTN`) choisissent la sous-vitesse (1 à 3), à tout moment. Elles plafonnent la vitesse (20, 40, 60 % de la vitesse max) et adoucissent l'effort (30, 50, 80 %). **Le stick s'étale sous le plafond** : le stick à fond donne le plafond, à moitié la moitié du plafond ; toute la course du doigt sert au travail lent, comme une machine hydrostatique. Relâcher le stick ralentit, sans frein. Le plafond borne la vitesse, jamais le pied sur la pédale : la demande de la poussée est le stick lui-même, toute sa course (correction du 2026-12-21 ; avant, le stick à fond ne demandait plus que le plafond, et la 1re sous-vitesse ne gardait que 7,5 % de la poussée au lieu de 30 %).
+**Sous-vitesses** (`subgear_update`, `GEAR_SUB_CTRL`) : SHARE allume le mode (la 1re sous-vitesse) ou l'éteint, **seulement à l'arrêt** ; dans le mode, DROITE et GAUCHE (`GEAR_UP_BTN`, `GEAR_DOWN_BTN`) choisissent la sous-vitesse (1 à 3), à tout moment. Elles plafonnent la vitesse (20, 30, 40 % de la vitesse max) et adoucissent l'effort (30, 50, 80 %). **Le stick s'étale sous le plafond** : le stick à fond donne le plafond, à moitié la moitié du plafond ; toute la course du doigt sert au travail lent, comme une machine hydrostatique. Relâcher le stick ralentit, sans frein. Le plafond borne la vitesse, jamais le pied sur la pédale : la demande de la poussée est le stick lui-même, toute sa course (correction du 2026-12-21 ; avant, le stick à fond ne demandait plus que le plafond, et la 1re sous-vitesse ne gardait que 7,5 % de la poussée au lieu de 30 %).
 
 **Le modèle retenu : celui du dumper** (décision du 2026-12-21). Sur un tombereau articulé, le conducteur dose sa vitesse lente à la pédale ; rien ne la tient tout seul. Le modèle du tracteur agricole (rapports très lents et accélérateur à main qui fixe le régime) a été écarté : il demande des commandes que la manette n'a pas de libres. Essai du 2026-12-21 qui l'a décidé : le maintien d'office de la vitesse atteinte ne faisait que monter. En redescendant de sous-vitesse puis en remontant, le camion réaccélérait seul à l'ancienne vitesse ; et il était impossible de ralentir, puisque le stick tiré est le frein d'inversion, qui coupe tout. La boîte continue de travailler normalement (avec les vrais rapports, la 1re seule ne couvre que 18 % de la vitesse : on ne la force plus). Hors `RUNNING`, le mode est éteint au démarrage suivant.
 
@@ -91,8 +91,9 @@ Les valeurs marquées **son** ne se règlent qu'à l'oreille : elles attendent l
 
 | Réglage | Où | Valeur | Son |
 |---|---|---|---|
-| `accelStep` (6e, couple max) | `traction.cbchain` | 40, le camion à vide (essais du 2026-12-20 : 60 trop vif, 1→2 en 1,1 s ; 20 trop lent à vide, mais juste pour un camion chargé, à garder pour la simulation de charge) | |
-| `coastStep`, `brakeStep`, `massPct` | `traction.cbchain` | 328, 3277, 100 | |
+| `accelStep` (6e, couple max) | `traction.cbchain` | 50, le camion à vide (essais du 2026-12-20 : 60 trop vif, 1→2 en 1,1 s ; 20 trop lent à vide, mais juste pour un camion chargé, à garder pour la simulation de charge) | 2026-12-24 : 40 trop lent en manœuvre, essai à 50 |
+| `coastStep`, `brakeStep`, `massPct` | `traction.cbchain` | 110, 2185, 100 | 2026-12-24 : 328 et 3277 arrêtaient le camion à la moindre touche de L2 (roue libre 5 s). Roue libre maintenant environ 15 s ; frein à fond environ 0,7 s, pédale ou urgence du stick |
+| courbe de la pédale | `brake.cbchain` (dumper) | `cb_expo_fn`, 1000 ‰ | 2026-12-24 : nouveau processor ; quadratique : 10 % de L2 donne 1 % du frein, la moitié un quart, le bout tout le frein (700 ‰ n'était pas assez progressif). L'inversion du stick reste linéaire. Si ça ne suffit pas : une courbe cubique (`power: 3`) |
 | `engineBrakePermil` | `traction.cbchain` | 250, la roue libre augmentée d'un quart en 1re (essais du 2026-12-20 : 1000 puis 500 trop forts) | oui |
 | `policyPermil`, `guardMs` | `EngineCfg` | 500, 1500 ms | |
 | `shiftUpMs`, `shiftDownMs` (le creux) | `EngineCfg` | 400, 250 ms | oui |
@@ -102,7 +103,7 @@ Les valeurs marquées **son** ne se règlent qu'à l'oreille : elles attendent l
 | `longPressMs` (l'appui long : CARRÉ, les flèches) | `CruiseCfg`, `EngineCfg` | 3000 ms, comme la clé | |
 | `stepPermil` (le pas de HAUT et BAS) | `CruiseCfg` | 20 ‰, environ 1 km/h | |
 | `emergencyAt` | `CbRevStickBrakeCfg` | 90 % du stick | |
-| sous-vitesses (plafond, effort) | `config/drivetrain/drivetrains.cpp` | 20/40/60 %, 30/50/80 % | |
+| sous-vitesses (plafond, effort) | `config/drivetrain/drivetrains.cpp` | 20/30/40 %, 30/50/80 % | 2026-12-24 : la 3e à 60 % était trop rapide sur le camion ; la 3e prend la vitesse de l'ancienne 2e |
 
 ## 6. À essayer, et ce qui reste ouvert
 

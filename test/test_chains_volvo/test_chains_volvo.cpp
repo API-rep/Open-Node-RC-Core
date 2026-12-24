@@ -233,7 +233,7 @@ void test_the_brake_goes_from_released_to_full(void)
 
 	setA(AnalogComBusID::BRAKE_STICK, kHalfFwd);
 	loops(1u);
-	TEST_ASSERT_UINT16_WITHIN(2u, 32767u, getA(AnalogComBusID::BRAKE_BUS));
+	TEST_ASSERT_UINT16_WITHIN(8u, 16383u, getA(AnalogComBusID::BRAKE_BUS));       // half the pedal, through its curve: a quarter
 
 	setA(AnalogComBusID::BRAKE_STICK, kFull);
 	loops(1u);
@@ -324,12 +324,12 @@ void test_sim_a_released_stick_lets_the_wheels_roll_to_a_stop(void)
 	reachFullSpeed();
 
 	setA(AnalogComBusID::THROTTLE_STICK, kRest);
-	loops(20u);                                                   // 400 ms of free wheel: 8 steps of 1 %
+	loops(20u);                                                   // 400 ms of free wheel: 8 small steps
 	TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) > kHalfFwd);
 	TEST_ASSERT_TRUE(getA(AnalogComBusID::TRACTION_BUS) < kFull);
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral + 1u, getA(AnalogComBusID::DIRECTION_BUS));
 
-	loops(1000u);
+	loops(1500u);                                                 // 30 s: about 15 s to roll to a stop
 	TEST_ASSERT_EQUAL_UINT16(kRest, getA(AnalogComBusID::TRACTION_BUS));
 	TEST_ASSERT_EQUAL_UINT16(CbusNeutral, getA(AnalogComBusID::DIRECTION_BUS));      // standing: the bus says so
 }
@@ -640,7 +640,7 @@ void test_sim_a_machine_stopped_for_long_goes_the_other_way_at_once(void)
 	pressSimButton();
 	reachFullSpeed();
 	setA(AnalogComBusID::THROTTLE_STICK, kRest);
-	loops(300u);                                                  // rolled to a stop, then stood for a second
+	loops(1000u);                                                 // rolled to a stop (about 15 s), then stood for a while
 
 	setA(AnalogComBusID::THROTTLE_STICK, kBack);
 	loops(3u);
@@ -655,8 +655,8 @@ void test_sim_the_pedal_stops_the_wheels(void)
 	pressSimButton();
 	reachFullSpeed();
 
-	setA(AnalogComBusID::BRAKE_STICK, kFull);                     // the pedal down
-	loops(30u);
+	setA(AnalogComBusID::BRAKE_STICK, kFull);                     // the pedal down: about 1 s from the top speed
+	loops(80u);
 	TEST_ASSERT_UINT16_WITHIN(5u, kRest, getA(AnalogComBusID::TRACTION_BUS));
 }
 
@@ -666,10 +666,10 @@ void test_sim_the_pedal_and_the_reversal_do_not_add_up(void)
 	pressSimButton();
 	reachFullSpeed();
 
-		// The pedal half down: alone it gives half the bus
+		// The pedal half down: alone, through its curve (1000 ‰), a quarter of the bus
 	setA(AnalogComBusID::BRAKE_STICK, kHalfFwd);
 	loops(1u);
-	TEST_ASSERT_UINT16_WITHIN(2u, 32767u, getA(AnalogComBusID::BRAKE_BUS));
+	TEST_ASSERT_UINT16_WITHIN(8u, 16383u, getA(AnalogComBusID::BRAKE_BUS));
 
 		// With a reversal on top: the greater of the two, never more than the bus
 	setA(AnalogComBusID::THROTTLE_STICK, kBack);
@@ -1435,8 +1435,8 @@ void test_the_cruise_block_a_lower_sub_gear_brings_the_speed_held_down_a_higher_
 	const int32_t first = CbusSide * 200 / 1000;                                   // the ceiling of the first sub-gear
 
 	cruise(st, 0, 0, 0, 0, 2);
-	TEST_ASSERT_EQUAL_INT32(12000, cruise(st, 1, 0, 12000, 0, 2));              // held in the second
-	TEST_ASSERT_EQUAL_INT32(first, cruise(st, 0, 0, 12000, 0, 1));              // down to the first: brought under its ceiling
+	TEST_ASSERT_EQUAL_INT32(9000,  cruise(st, 1, 0, 9000, 0, 2));               // held in the second (its ceiling: 30 %, 9830)
+	TEST_ASSERT_EQUAL_INT32(first, cruise(st, 0, 0, 9000, 0, 1));               // down to the first: brought under its ceiling
 	TEST_ASSERT_EQUAL_INT32(first, cruise(st, 0, 0, first, 0, 2));              // back to the second: never raised by itself
 }
 
