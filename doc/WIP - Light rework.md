@@ -4,6 +4,8 @@
 
 Ce document n'est qu'une liste de constats et de décisions à reprendre. Rien n'y est encore fait.
 
+**Décidé par le propriétaire (2026-12-24)** : aucune lumière n'est câblée sur le camion. Les feux sont la tâche d'une **carte externe « son et lumière »**, qui jouera le son et la lumière pour la carte mère. Le chantier commence donc par le matériel : définir cette carte, tester sa liaison UART avec la carte mère, y brancher les LED. **Le module s'écrit de zéro, ou presque** : l'ancien code (avril 2026, décrit ci-dessous) traîne des restes du projet d'origine, le néopixel entre autres ; on ne le ressuscite pas. Le module neuf suit la philosophie du projet, au sens du [README des modules](../src/core/system/modules/README.md) (chaînes, blocs, calculs partagés, parties optionnelles par flag). Les questions d'architecture se discutent avec le propriétaire en cours de route : le pilote des sorties de signal (`sigDev`), la règle R1 face à `SHUTDOWN` (l'ancien `HALT`, devenu l'extinction du nœud : plus rien n'y est piloté). L'ancien `src/sound_module` et les envs `sound_node_*` ne reviennent pas non plus. Les constats ci-dessous restent utiles comme liste de ce qu'un module de feux doit savoir faire, pas comme code à reprendre.
+
 ---
 
 ## 1. Ce qui existe
