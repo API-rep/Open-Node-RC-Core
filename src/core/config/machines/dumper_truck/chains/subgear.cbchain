@@ -1,16 +1,12 @@
-# subgear.cbchain — the sub-gears of the slow work
+# subgear.cbchain — the sub-gears of the dumper: the configuration of the traction module
 #
-#   GEAR_SUB_CTRL   0 = none, 1 to 3: 20, 40 and 60 % of the top speed, a gentler pull
-#
-#   body        none: nothing at the minimal level
-#   simulation  (sim) SHARE switches the mode on (the first sub-gear) or off, only at a stop; RIGHT
-#               and LEFT choose the sub-gear in the mode.  The stick spans the speed up to the ceiling;
-#               the cruise control works by hand, as on the road
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The buttons: SHARE (the mode, at a stop), RIGHT and LEFT.
 
 chain: subgear
 in:  GEAR_SUB_CTRL
 out: GEAR_SUB_CTRL
-requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_SUBGEAR]
 
 body: none
 
@@ -24,3 +20,5 @@ simulation:
     direction: DIRECTION_BUS
   writes:
     sub: GEAR_SUB_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H

@@ -1,23 +1,18 @@
-# traction.cbchain — the wheels follow the stick
+# traction.cbchain — the traction of the dumper: the configuration of the traction module
 #
-#                    backwards     released    forwards
-#   THROTTLE_STICK   -CbusSide     0           +CbusSide
-#   TRACTION_BUS     -CbusSide     0           +CbusSide
-#   DIRECTION_BUS    -1            0           +1
-#
-#   body        the stick, signed, is the demand; its sign is the direction
-#   simulation  (sim) the wheels follow the demand (or the cruise speed), cut by the brake, with the
-#               pull of the engine through its gear (engine.cbchain): a low gear pulls harder, a high
-#               one goes further; capped in a sub-gear; the direction is the one they go
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The Volvo A60H, and the inertia found on the truck (2026-12-20):
+#   the pull of the empty truck (20 felt right for a loaded one, kept for a simulation of the load),
+#   the engine brake halved twice.
 
 chain: traction
 in:  THROTTLE_STICK
 out: TRACTION_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION]
 
 steps:
 
-  - sign:                        # the way the stick asks: DIRECTION_BUS
+  - sign:
       fn: cb_sign_fn
       out: DIRECTION_BUS
 
@@ -35,10 +30,11 @@ simulation:
     wheels: TRACTION_BUS
     direction: DIRECTION_BUS
   cfg:
+    drivetrain: Drivetrain::VOLVO_A60H
     stopBand: 655
     stepMs: 50
-    accelStep: 40                       # the pull of the sixth; about six times more in the first (an empty truck; 20 for a loaded one)
+    accelStep: 40                       # the empty truck; 20 for a loaded one
     coastStep: 328
-    engineBrakePermil: 250              # the free wheel grows by a quarter in the first gear
+    engineBrakePermil: 250              # 1000, then 500, were too strong on the truck
     brakeStep: 3277
     massPct: 100

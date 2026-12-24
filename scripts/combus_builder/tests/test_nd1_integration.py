@@ -44,6 +44,7 @@ NOTE on mocking (Option A — chosen for simplicity):
 """
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import types
@@ -243,6 +244,7 @@ def _load_generate_per_board():
         "__file__": str(hook_path),
         "Any": Any,
         "Path": Path,
+        "re": re,
         "dataclass": dataclass,
         "BuildContextError": BuildContextError,
         "GeneratorError": GeneratorError,

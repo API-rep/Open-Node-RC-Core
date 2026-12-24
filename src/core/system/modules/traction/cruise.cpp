@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cruise.cpp
- * @brief The cruise control of the dumper truck: the speed it holds, at the simulation stage.
+ * @brief The cruise control of the traction module: the speed it holds, at the simulation stage.
  *****************************************************************************/
 
 #include "cruise.h"
@@ -129,7 +129,7 @@ void cruise_update(const CruiseCfg& cfg, CruiseState& state, CruiseIo& io)
 	}
 
 		// 5. Under the ceiling of a sub-gear
-	const SubGearSpec* sub = drivetrain_sub_gear(io.sub);
+	const SubGearSpec* sub = drivetrain_sub_gear(drivetrain_profile(cfg.drivetrain), io.sub);
 
 	if (sub != nullptr) { state.held = cappedAt(state.held, sub->maxSpeedPermil); }
 

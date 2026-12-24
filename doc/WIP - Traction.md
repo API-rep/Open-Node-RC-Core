@@ -7,7 +7,7 @@ Public : le propriétaire, qui corrige les valeurs sur le camion, et les session
 
 ## 1. Les chaînes de la dumper
 
-Une chaîne par sous-système. Le **corps** tourne à tous les niveaux (le `minimal`) ; `processing` et `simulation` au niveau `sim` seulement. Les blocs de la dumper sont dans `core/config/machines/dumper_truck/blocks/`.
+Une chaîne par sous-système. Le **corps** tourne à tous les niveaux (le `minimal`) ; `processing` et `simulation` au niveau `sim` seulement. Les blocs sont ceux du module traction du cœur (`core/system/modules/traction/`) ; la dumper en donne des copies réglées dans ses `chains/`, et garde `sim_switch` dans ses `blocks/`.
 
 | Chaîne | `in` → `out` | Corps (tous niveaux) | `sim` |
 |---|---|---|---|
@@ -102,7 +102,7 @@ Les valeurs marquées **son** ne se règlent qu'à l'oreille : elles attendent l
 | `longPressMs` (l'appui long : CARRÉ, les flèches) | `CruiseCfg`, `EngineCfg` | 3000 ms, comme la clé | |
 | `stepPermil` (le pas de HAUT et BAS) | `CruiseCfg` | 20 ‰, environ 1 km/h | |
 | `emergencyAt` | `CbRevStickBrakeCfg` | 90 % du stick | |
-| sous-vitesses (plafond, effort) | `drivetrain.cpp` | 20/40/60 %, 30/50/80 % | |
+| sous-vitesses (plafond, effort) | `config/drivetrain/drivetrains.cpp` | 20/40/60 %, 30/50/80 % | |
 
 ## 6. À essayer, et ce qui reste ouvert
 
@@ -128,6 +128,14 @@ Les valeurs marquées **son** ne se règlent qu'à l'oreille : elles attendent l
   - **laissé au chantier des feux** : `light_interpreter.cpp` lit encore en brut, mais aucun env ne le compile (WIP Light rework §3.5).
   - **le code mort retiré** : les huit processeurs archivés en `.cbpro.bak` (`cb_gear`, `gear_fsm`, `cb_brake`, `cb_cruise` : les blocs de ce chantier les remplacent), leur affichage dans le dashboard, les états et la config qu'ils étaient seuls à lire dans `gear_struct.h`, le shim `motion_presets.h`. **Laissé au rework du son** : le profil de boîte de l'ancienne simulation, que seul le profil son lit encore (`deferred_features.md`, SoundDevice).
   - Preuves : pytest 1951, les huit suites Unity sur la carte (`test_processors` 75, `test_chains_volvo` 89, `test_runlevel` 39, `test_remote_source` 37, `test_combus_loopback` 103, `test_peer_link` 102, `test_remote_link` 3, `test_one_type` 4), le banc à deux cartes 53/53, un mutant par correction.
+- **La traction devient un module du cœur** (décisions du 2026-12-22, fait le 2026-12-23). Les blocs étaient écrits dans `dumper_truck/blocks/`, pas réutilisables par un autre type :
+  - le code dans `core/system/modules/traction/` (`traction`, `engine`, `cruise`, `subgear`, `drivetrain`), avec sa doc (`README.md`) ; ses chaînes y sont des modèles `protected: chain` ;
+  - les flags : `HAS_SIM_TRACTION` (le module : `traction` et `engine`), `HAS_SIM_CRUISE` et `HAS_SIM_SUBGEAR` (ses sous-modules) ;
+  - la config : une table d'énumération (`enum class Drivetrain` dans `drivetrain.h`, pas dans `include/`, déprécié) ; chaque bloc la reçoit dans sa config (`drivetrain: Drivetrain::VOLVO_A60H`). Les presets à part, dans `core/config/drivetrain/` : `engines/volvo_d16.h`, `gearboxes/allison_6630.h`, et `drivetrains.cpp` qui les assemble avec les sous-vitesses. Si le projet grandit, on remplacera la table par autre chose ;
+  - la dumper garde des copies de ses quatre chaînes, qui ne changent que la config (son profil et ses réglages du camion), et `sim_switch` ;
+  - **le frein d'inversion sort du module** : il vit sans la traction du module pourvu qu'une chaîne écrive `DIRECTION_BUS` et `TRACTION_BUS`. Un modèle passe-partout dans `core/config/combus/chains/brake.cbchain` (flag `HAS_SIM_BRAKE`), la dumper garde le sien ;
+  - le hook lit les en-têtes d'un module qui déclarent un bloc **ou une énumération** (`drivetrain.h` n'a pas de bloc) ; la liste des en-têtes lus par les chaînes est une fonction du hook (`_chain_headers`), que le test singe réutilise pour choisir un autre énumérateur ;
+  - preuves : les chaînes générées par env identiques à celles d'avant le déménagement (Volvo et `test_chains_volvo` : 16 ; `test_processors` et `test_runlevel` : 9 ; aucune ailleurs), pytest 1957 : l'en-tête d'enum lu (son mutant mord) ; la modularité (`test_traction_module.py`, les vraies chaînes du dumper avec les flags de la Volvo : chaque sous-flag allume sa chaîne et rien d'autre, sans `HAS_SIM_TRACTION` aucune chaîne du module, le C++ généré compile ; deux mutants sur les `requires` mordent) ; les huit suites Unity aux mêmes comptes ; un mutant du profil (le A60H sans sous-vitesses : 6 échecs dans `test_chains_volvo`).
 - Le module feux et le module son ne sont pas branchés : ils liront ces bus le jour venu.
 - **Brancher le vrai variateur (ESC) en sortie de la traction** : `TRACTION_BUS` est la commande des roues, il restera à le mener au pilote moteur. **Hors de ce chantier** : il attend d'abord une implémentation matérielle (propriétaire, 2026-12-22). C'était le dernier point de l'ancien `SimDev` (`deferred_features.md`), retiré.
 

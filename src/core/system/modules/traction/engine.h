@@ -1,14 +1,15 @@
 /******************************************************************************
  * @file  engine.h
- * @brief The engine block of the dumper truck: the gearbox, the engine speed, the load.
+ * @brief The engine block of the traction module: the gearbox, the engine speed, the load.
  *
  * @details A block holds the `simulation` stage of the chain `engine`.  It never touches the
  *   bus: the runner fills `EngineIo` from the buses its chain binds, calls `engine_update()`,
  *   then writes the fields back.  The wheels, the cruise speed and the brake are those of the
- *   previous loop (the snapshot); the stick is the one of this loop.
+ *   previous loop (the snapshot); the stick is the one of this loop.  Its figures are the ones of
+ *   the profile its configuration names (`drivetrain`, `drivetrain.h`).
  *
  *   What it tells, and what the sound makes of it:
- *   - the gear engaged, 1 to 6, and 0 while a shift is under way (the clutch is open, the pull
+ *   - the gear engaged, 1 to N, and 0 while a shift is under way (the clutch is open, the pull
  *     is cut): the sound hears the shift, the traction cuts the pull;
  *   - the engine speed in revolutions per minute, never below the idle; it follows its target
  *     with an inertia of its own (`rpmRise`, `rpmFall`): the sound hears the fall of a shift;
@@ -21,11 +22,12 @@
  *   the first gear, without a shift.
  *   By hand, on the road (the arrows choose the sub-gear in a sub-gear): a press of an arrow
  *   goes into the manual mode and asks for the next gear up or down, refused when its engine
- *   speed would leave the limits of the engine by hand (`kHandMinRpm` to `kHandMaxRpm`, wider
- *   than the windows of the policy); the box then keeps the gear asked, never the policy.  The
- *   protection stays above, at the extremes only: beyond the governor a gear up, below
- *   `kHandLabourRpm` a gear down, and the gear asked follows.  Between them the gear is held: the
- *   full stick runs the engine to its governor in the gear asked.  A long press (`longPressMs`, as the key) goes back to the automatic.
+ *   speed would leave the limits of the engine by hand (`EngineSpec::handMinRpm` to
+ *   `handMaxRpm`, wider than the windows of the policy); the box then keeps the gear asked, never
+ *   the policy.  The protection stays above, at the extremes only: beyond the governor a gear up,
+ *   below `handLabourRpm` a gear down, and the gear asked follows.  Between them the gear is held:
+ *   the full stick runs the engine to its governor in the gear asked.  A long press
+ *   (`longPressMs`, as the key) goes back to the automatic.
  *   The manual mode lasts through a stop, in the first gear: a mechanical box.  The gear asked
  *   goes out on `GEAR_CTRL` (0 = automatic).
  *   The engine speed: the one of the gear at the speed of the wheels; at a low speed, the
@@ -38,6 +40,8 @@
 
 #include <stdint.h>
 
+#include "drivetrain.h"   // Drivetrain
+
 
 
 // =============================================================================
@@ -45,10 +49,11 @@
 // =============================================================================
 
 /**
- * @brief The policy of the box, the shifts, the inertia of the engine.
+ * @brief The drivetrain, the policy of the box, the shifts, the inertia of the engine.
  */
 
 struct EngineCfg {
+	Drivetrain drivetrain   = Drivetrain::VOLVO_A60H;   ///< The profile of the engine and of the gearbox (drivetrain.h).
 	uint16_t policyPermil   = 500u;   ///< Among the playable gears: 0 the lowest (pull), 1000 the highest (economy).
 	uint16_t guardMs        = 1500u;  ///< No new choice of the policy within this time after a shift.
 	uint16_t shiftUpMs      = 400u;   ///< The cut of the pull of an upshift. Sound.
@@ -67,7 +72,7 @@ struct EngineCfg {
  */
 
 struct EngineState {
-	int32_t  gear;          ///< The gear engaged, 1 to 6, valid once started.
+	int32_t  gear;          ///< The gear engaged, 1 to N, valid once started.
 	int32_t  shiftTo;       ///< The gear a shift under way goes to.
 	uint32_t shiftStartMs;  ///< Start of the shift under way.
 	uint32_t lastShiftMs;   ///< End of the last shift, valid once `shifted`.
@@ -109,7 +114,7 @@ struct EngineIo {
 // =============================================================================
 
 /**
- * @brief The gearbox, the engine speed and the load of the dumper truck.
+ * @brief The gearbox, the engine speed and the load.
  *
  * @cbblock engine_update  cfg=EngineCfg  state=EngineState  io=EngineIo
  * @reads   stick  wheels  cruise  brake  up  down  sub

@@ -24,8 +24,8 @@
  *
  * @details Calibrated against the Volvo D16J operating band (~700–2100 RPM).
  *   Assign via `kDumperTruckGearShift` in `dumper_truck_motion.h`.  Read only by the sound
- *   profile now (`SOUND_ENABLED`): the gearbox of the dumper is its engine block
- *   (`dumper_truck/blocks/drivetrain.cpp` holds the ratios it uses); to be retired with the
+ *   profile now (`SOUND_ENABLED`): the gearbox of the dumper is the engine block of the traction
+ *   module (`core/config/drivetrain/` holds the ratios it uses); to be retired with the
  *   sound rework.
  *
  *   gear[0].downShift = 700 — idle RPM floor (a repurposed field of the old gear FSM).

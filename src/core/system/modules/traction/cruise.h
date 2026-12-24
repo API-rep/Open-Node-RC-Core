@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  cruise.h
- * @brief The cruise control of the dumper truck: the speed it holds, at the simulation stage.
+ * @brief The cruise control of the traction module: the speed it holds, at the simulation stage.
  *
  * @details A block holds the `simulation` stage of the chain `cruise`.  It never touches the
  *   bus: the runner fills `CruiseIo` from the buses its chain binds, calls `cruise_update()`,
@@ -29,6 +29,8 @@
 
 #include <core/system/combus/combus_res.h>   // CbusMaxVal
 
+#include "drivetrain.h"                      // Drivetrain
+
 
 
 // =============================================================================
@@ -40,6 +42,7 @@
  */
 
 struct CruiseCfg {
+	Drivetrain drivetrain = Drivetrain::VOLVO_A60H;   ///< The profile, for the ceilings of its sub-gears (drivetrain.h).
 	uint16_t stopBand    = 655u;               ///< A speed of this size or less counts as stopped.
 	uint16_t stickBand   = 655u;               ///< A stick of this size or less counts as released: beyond it, against the way held, it lets go.
 	uint16_t cancelBrake = CbusMaxVal / 20u;   ///< A brake from this value lets go (5 % of the bus).

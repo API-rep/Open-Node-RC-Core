@@ -181,11 +181,8 @@ bool remote_map_apply( RemoteMapRam& ram, const RemoteMapTable& table, const Rem
 /**
  * @brief The routing of the table: each input from its channel of the source.
  *
- * @details The inversion is done here, the only computation of the mapper.  A centred input
- *   (`zeroAt: neutral`) is mirrored around its neutral, by the accessors: its neutral stays
- *   its neutral, so a stick at rest stays at rest (the neutral is 32767 and the range 65535:
- *   `max - v` would put it one step aside, and the rest check of the start would never
- *   see it at rest).  Another input is mirrored on its range, 0 against the top.
+ * @details The inversion is the only computation of the mapper.  A centred input is mirrored
+ *   around its neutral, so that a stick at rest stays at rest; another one on its range.
  */
 
 void remote_map_route( const RemoteMapRam& ram, ComBus& bus )

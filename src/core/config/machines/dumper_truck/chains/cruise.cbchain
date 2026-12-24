@@ -1,19 +1,12 @@
-# cruise.cbchain — the cruise control: the speed it holds
+# cruise.cbchain — the cruise control of the dumper: the configuration of the traction module
 #
-#   CRUISE_CTRL   the speed held, signed, centred: 0 = off
-#
-#   body        none: nothing to hold at the minimal level
-#   simulation  (sim) by hand, on the road and in a sub-gear alike: SQUARE short holds the speed
-#               of the moment (off or on), SQUARE long (3 s) lets go; UP and DOWN move it by 2 % (off,
-#               they switch it on at the speed of the moment a step away: SET+, SET-).  Never an old
-#               speed resumed.  In a sub-gear the speed held stays under its ceiling.  It lets go at
-#               the brake, the stick against it, the wheels the other way, a stop, out of RUNNING,
-#               and never comes back by itself
+#   The chain is `protected: chain` in the module (core/system/modules/traction): only the
+#   configuration changes here.  The buttons: SQUARE (short holds, long lets go), UP and DOWN.
 
 chain: cruise
 in:  CRUISE_CTRL
 out: CRUISE_CTRL
-requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_CRUISE]
 
 body: none
 
@@ -31,4 +24,5 @@ simulation:
     level: RUNLEVEL
   writes:
     held: CRUISE_CTRL
-  cfg: {}                        # the defaults: let go from 5 % of the brake, a step of 2 %, a long press of 3 s
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H  # the bands, the step, the long press: the defaults of the module

@@ -22,12 +22,26 @@
 #include <core/system/combus/combus_res.h>
 #include <core/system/combus/processors/cb_time.h>
 #include <machines/system/chain_runner.h>
-#include <core/config/machines/dumper_truck/blocks/traction.h>     // TractionCfg, TractionIo, traction_update()
 #include <core/config/machines/dumper_truck/blocks/sim_switch.h>   // SimSwitchCfg, SimSwitchIo, sim_switch_update()
-#include <core/config/machines/dumper_truck/blocks/drivetrain.h>   // the gears, the torque, the converter
-#include <core/config/machines/dumper_truck/blocks/engine.h>       // EngineCfg, EngineIo, engine_update()
-#include <core/config/machines/dumper_truck/blocks/cruise.h>       // CruiseCfg, CruiseIo, cruise_update()
-#include <core/config/machines/dumper_truck/blocks/subgear.h>      // SubGearState, SubGearIo, subgear_update()
+#include <core/system/modules/traction/traction.h>               // TractionCfg, TractionIo, traction_update()
+#include <core/system/modules/traction/drivetrain.h>             // the gears, the torque, the converter
+#include <core/system/modules/traction/engine.h>                 // EngineCfg, EngineIo, engine_update()
+#include <core/system/modules/traction/cruise.h>                 // CruiseCfg, CruiseIo, cruise_update()
+#include <core/system/modules/traction/subgear.h>                // SubGearCfg, SubGearState, SubGearIo, subgear_update()
+#include <core/config/drivetrain/engines/volvo_d16.h>            // kEngineVolvoD16: the figures under test
+#include <core/config/drivetrain/gearboxes/allison_6630.h>       // kGearboxAllison6630
+
+	/// The drivetrain of the dumper under test: the Volvo A60H, and its figures.
+static const DrivetrainProfile& kA60H = drivetrain_profile(Drivetrain::VOLVO_A60H);
+
+static constexpr int32_t kIdleRpm      = kEngineVolvoD16.idleRpm;
+static constexpr int32_t kPeakRpm      = kEngineVolvoD16.peakRpm;
+static constexpr int32_t kPeakEndRpm   = kEngineVolvoD16.peakEndRpm;
+static constexpr int32_t kRatedRpm     = kEngineVolvoD16.ratedRpm;
+static constexpr int32_t kGovernorRpm  = kEngineVolvoD16.governorRpm;
+static constexpr int32_t kStallRpm     = kEngineVolvoD16.stallRpm;
+static constexpr int32_t kGearCount    = kGearboxAllison6630.gearCount;
+static constexpr int32_t kReverseCount = kGearboxAllison6630.reverseCount;
 #include <defs/machines_defs.h>                                    // RunLevel
 
 
@@ -993,53 +1007,53 @@ void test_the_traction_block_a_sub_gear_caps_the_speed_and_eases_the_pull(void)
 
 void test_the_drivetrain_engine_speed_is_the_wheels_over_the_share_of_the_gear(void)
 {
-	TEST_ASSERT_EQUAL_INT32(kRpmAtTop, drivetrain_rpm(6, CbusSide));           // the top speed in the sixth
-	TEST_ASSERT_EQUAL_INT32(0,         drivetrain_rpm(1, 0));
-	TEST_ASSERT_INT32_WITHIN(2, 1131,  drivetrain_rpm(1, CbusSide / 10));       // 10 % in the first
-	TEST_ASSERT_EQUAL_INT32(drivetrain_rpm(2, 9000), drivetrain_rpm(1, -9000));   // backwards, the gears of their own: R1 is the ratio of the 2nd
+	TEST_ASSERT_EQUAL_INT32(kA60H.rpmAtTop, drivetrain_rpm(kA60H, 6, CbusSide));           // the top speed in the sixth
+	TEST_ASSERT_EQUAL_INT32(0,         drivetrain_rpm(kA60H, 1, 0));
+	TEST_ASSERT_INT32_WITHIN(2, 1131,  drivetrain_rpm(kA60H, 1, CbusSide / 10));       // 10 % in the first
+	TEST_ASSERT_EQUAL_INT32(drivetrain_rpm(kA60H, 2, 9000), drivetrain_rpm(kA60H, 1, -9000));   // backwards, the gears of their own: R1 is the ratio of the 2nd
 }
 
 
 void test_the_drivetrain_torque_follows_the_curve_of_the_d16(void)
 {
-	TEST_ASSERT_EQUAL_INT32(600,  drivetrain_torque_permil(0));                 // below the idle: the idle
-	TEST_ASSERT_EQUAL_INT32(600,  drivetrain_torque_permil(kIdleRpm));
-	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_torque_permil(kPeakRpm));
-	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_torque_permil(kPeakEndRpm));
-	TEST_ASSERT_EQUAL_INT32(850,  drivetrain_torque_permil(kRatedRpm));
-	TEST_ASSERT_EQUAL_INT32(0,    drivetrain_torque_permil(kGovernorRpm));
-	TEST_ASSERT_EQUAL_INT32(0,    drivetrain_torque_permil(3000));
+	TEST_ASSERT_EQUAL_INT32(600,  drivetrain_torque_permil(kA60H, 0));                 // below the idle: the idle
+	TEST_ASSERT_EQUAL_INT32(600,  drivetrain_torque_permil(kA60H, kIdleRpm));
+	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_torque_permil(kA60H, kPeakRpm));
+	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_torque_permil(kA60H, kPeakEndRpm));
+	TEST_ASSERT_EQUAL_INT32(850,  drivetrain_torque_permil(kA60H, kRatedRpm));
+	TEST_ASSERT_EQUAL_INT32(0,    drivetrain_torque_permil(kA60H, kGovernorRpm));
+	TEST_ASSERT_EQUAL_INT32(0,    drivetrain_torque_permil(kA60H, 3000));
 }
 
 
 void test_the_drivetrain_converter_multiplies_at_a_stall_and_couples(void)
 {
-	TEST_ASSERT_EQUAL_INT32(1850, drivetrain_converter_permil(0));
-	TEST_ASSERT_TRUE(drivetrain_converter_permil(1500) < 1850);
-	TEST_ASSERT_TRUE(drivetrain_converter_permil(1500) > 1000);
-	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_converter_permil(kCoupled));
+	TEST_ASSERT_EQUAL_INT32(1850, drivetrain_converter_permil(kA60H, 0));
+	TEST_ASSERT_TRUE(drivetrain_converter_permil(kA60H, 1500) < 1850);
+	TEST_ASSERT_TRUE(drivetrain_converter_permil(kA60H, 1500) > 1000);
+	TEST_ASSERT_EQUAL_INT32(1000, drivetrain_converter_permil(kA60H, kCoupled));
 }
 
 
 void test_the_drivetrain_wants_the_first_at_a_stop_and_the_sixth_at_the_top(void)
 {
-	TEST_ASSERT_EQUAL_INT32(1, drivetrain_wanted_gear(0, 0, 500));
-	TEST_ASSERT_EQUAL_INT32(6, drivetrain_wanted_gear(CbusSide, 500, 500));
+	TEST_ASSERT_EQUAL_INT32(1, drivetrain_wanted_gear(kA60H, 0, 0, 500));
+	TEST_ASSERT_EQUAL_INT32(6, drivetrain_wanted_gear(kA60H, CbusSide, 500, 500));
 }
 
 
 void test_the_drivetrain_backwards_has_two_gears_of_its_own_up_to_55_percent(void)
 {
-	TEST_ASSERT_EQUAL_INT32(kReverseCount, drivetrain_gear_count(-1));
-	TEST_ASSERT_EQUAL_INT32(kGearCount,    drivetrain_gear_count(0));             // at a stop: the forward gears
-	TEST_ASSERT_EQUAL_INT32(2,             drivetrain_wanted_gear(-CbusSide, 500, 500));   // never beyond the second
+	TEST_ASSERT_EQUAL_INT32(kReverseCount, drivetrain_gear_count(kA60H, -1));
+	TEST_ASSERT_EQUAL_INT32(kGearCount,    drivetrain_gear_count(kA60H, 0));             // at a stop: the forward gears
+	TEST_ASSERT_EQUAL_INT32(2,             drivetrain_wanted_gear(kA60H, -CbusSide, 500, 500));   // never beyond the second
 
-	const int32_t top = drivetrain_rpm(2, -CbusSide * 55 / 100);                 // 55 %: the second at the governor
+	const int32_t top = drivetrain_rpm(kA60H, 2, -CbusSide * 55 / 100);                 // 55 %: the second at the governor
 	TEST_ASSERT_INT32_WITHIN(20, kGovernorRpm, top);
 
 	const int32_t up = -CbusSide * 26 / 100;                                       // where the first races, the second still pulls
-	TEST_ASSERT_TRUE(drivetrain_rpm(1, up) >= drivetrain_gear(1, up).upRpm);
-	TEST_ASSERT_TRUE(drivetrain_rpm(2, up) >  drivetrain_gear(2, up).downRpm);
+	TEST_ASSERT_TRUE(drivetrain_rpm(kA60H, 1, up) >= drivetrain_gear(kA60H, 1, up).upRpm);
+	TEST_ASSERT_TRUE(drivetrain_rpm(kA60H, 2, up) >  drivetrain_gear(kA60H, 2, up).downRpm);
 }
 
 
@@ -1047,13 +1061,13 @@ void test_the_drivetrain_policy_picks_among_the_playable_gears(void)
 {
 	const int32_t speed = CbusSide * 22 / 100;                                  // 22 %: the 2nd and the 3rd are playable
 
-	const int32_t low  = drivetrain_wanted_gear(speed, 300, 0);
-	const int32_t mid  = drivetrain_wanted_gear(speed, 300, 500);
-	const int32_t high = drivetrain_wanted_gear(speed, 300, 1000);
+	const int32_t low  = drivetrain_wanted_gear(kA60H, speed, 300, 0);
+	const int32_t mid  = drivetrain_wanted_gear(kA60H, speed, 300, 500);
+	const int32_t high = drivetrain_wanted_gear(kA60H, speed, 300, 1000);
 
 	TEST_ASSERT_TRUE(low < high);
 	TEST_ASSERT_TRUE(low <= mid && mid <= high);
-	TEST_ASSERT_EQUAL_INT32(low, drivetrain_wanted_gear(speed, 950, 1000));     // the kick-down: the lowest, whatever the policy
+	TEST_ASSERT_EQUAL_INT32(low, drivetrain_wanted_gear(kA60H, speed, 950, 1000));     // the kick-down: the lowest, whatever the policy
 }
 
 
@@ -1427,13 +1441,18 @@ void test_the_cruise_block_a_lower_sub_gear_brings_the_speed_held_down_a_higher_
 }
 
 
+/** @brief The sub-gear block config: the A60H profile. */
+
+static const SubGearCfg kSubGear {};
+
+
 /** @brief One call of the sub-gear block. */
 
 static int32_t subGear(SubGearState& st, int32_t mode, int32_t up, int32_t down, int32_t direction = 0)
 {
 	SubGearIo io { .mode = mode, .up = up, .down = down, .direction = direction, .sub = 0 };
 
-	subgear_update(st, io);
+	subgear_update(kSubGear, st, io);
 
 	return io.sub;
 }

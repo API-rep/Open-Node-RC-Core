@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  traction.cpp
- * @brief The traction block of the dumper truck: the wheels, at the simulation stage.
+ * @brief The traction block of the traction module: the wheels, at the simulation stage.
  *****************************************************************************/
 
 #include "traction.h"
@@ -76,13 +76,15 @@ static int32_t step(int32_t speed, int32_t target, int32_t accel, int32_t slow)
 
 static int64_t pullOf(const TractionCfg& cfg, const TractionIo& io, int32_t speed, int32_t asked, const SubGearSpec* sub)
 {
+	const DrivetrainProfile& p = drivetrain_profile(cfg.drivetrain);
+
 	// Check
-	if (io.gear < 1 || io.gear > drivetrain_gear_count(speed)) { return 0; }
+	if (io.gear < 1 || io.gear > drivetrain_gear_count(p, speed)) { return 0; }
 
-	int64_t pull = static_cast<int64_t>(cfg.accelStep) * 1000 / drivetrain_gear(io.gear, speed).ratioPermil;
+	int64_t pull = static_cast<int64_t>(cfg.accelStep) * 1000 / drivetrain_gear(p, io.gear, speed).ratioPermil;
 
-	pull = pull * drivetrain_torque_permil(io.rpm) / 1000;
-	pull = pull * drivetrain_converter_permil(speed) / 1000;
+	pull = pull * drivetrain_torque_permil(p, io.rpm) / 1000;
+	pull = pull * drivetrain_converter_permil(p, speed) / 1000;
 
 	int64_t demand = static_cast<int64_t>(sizeOf(asked)) * 1000 / CbusSide;
 
@@ -98,16 +100,17 @@ static int64_t pullOf(const TractionCfg& cfg, const TractionIo& io, int32_t spee
 
 
 /**
- * @brief The free wheel per step, the engine brake added: the whole of it in the first gear,
- *   nothing in the sixth, none during a shift.
+ * @brief The free wheel per step, the engine brake added: the whole of it at the ratio 0,
+ *   nothing in the top gear, none during a shift.
  */
 
 static int64_t coastOf(const TractionCfg& cfg, const TractionIo& io, int32_t speed)
 {
-	int64_t coast = cfg.coastStep;
+	const DrivetrainProfile& p     = drivetrain_profile(cfg.drivetrain);
+	int64_t                  coast = cfg.coastStep;
 
-	if (io.gear >= 1 && io.gear <= drivetrain_gear_count(speed)) {
-		const int64_t lowness = 1000 - drivetrain_gear(io.gear, speed).ratioPermil;   // 0 in the sixth
+	if (io.gear >= 1 && io.gear <= drivetrain_gear_count(p, speed)) {
+		const int64_t lowness = 1000 - drivetrain_gear(p, io.gear, speed).ratioPermil;   // 0 in the top gear
 
 		coast = coast * (1000 + static_cast<int64_t>(cfg.engineBrakePermil) * lowness / 1000) / 1000;
 	}
@@ -143,7 +146,7 @@ void traction_update(const TractionCfg& cfg, TractionState& state, TractionIo& i
 	const uint32_t now = cb_now_ms();
 
 		// 1. The target
-	const SubGearSpec* sub     = drivetrain_sub_gear(io.sub);
+	const SubGearSpec* sub     = drivetrain_sub_gear(drivetrain_profile(cfg.drivetrain), io.sub);
 	const int32_t      ceiling = (sub != nullptr) ? static_cast<int32_t>(static_cast<int64_t>(CbusSide) * sub->maxSpeedPermil / 1000) : CbusSide;
 
 	int32_t target = static_cast<int32_t>(static_cast<int64_t>(io.demand) * ceiling / CbusSide);   // the stick spans the speed up to the ceiling

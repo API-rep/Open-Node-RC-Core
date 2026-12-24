@@ -531,6 +531,32 @@ def _generate_per_board(
 # Processing chains (.cbchain)
 # =============================================================================
 
+_ENUM_DECL = re.compile(r"^\s*enum\s+class\s+\w+", re.MULTILINE)
+
+
+def _declares_block_or_enum(path: Path) -> bool:
+    """A header of a module the chains need: it declares a block (`@cbblock`) or an enumeration."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return "@cbblock" in text or _ENUM_DECL.search(text) is not None
+
+
+def _chain_headers(src_root: Path, project_dir: Path | None) -> list[Path]:
+    """The headers whose sheets, blocks and enumerations the chains can name."""
+    headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
+    # The blocks of a module of the core live in the module (core/system/modules/<module>/), and so do
+    # the enumerations its configurations name (`drivetrain: Drivetrain::VOLVO_A60H`).
+    modules = Path(src_root) / "core" / "system" / "modules"
+    headers += sorted(p for p in modules.rglob("*.h") if _declares_block_or_enum(p))
+    # The blocks of a machine type or of a machine live in a `blocks/` folder of theirs.
+    for folder in (Path(src_root) / "core" / "config" / "machines", Path(src_root) / "machines"):
+        headers += sorted(p for p in folder.rglob("*.h") if "blocks" in p.relative_to(folder).parts)
+    if project_dir is not None:
+        defs = Path(project_dir) / "include" / "defs" / "machines_defs.h"
+        if defs.is_file():
+            headers.append(defs)
+    return headers
+
+
 def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | None,
                  definitions, out_dir: Path, flags: set[str]) -> int:
     """
@@ -556,18 +582,7 @@ def _emit_chains(src_root: Path, project_dir: Path | None, machine_type: str | N
         _safe_write(Path(out_dir) / "combus_chains.h", render_stages({}))
         return 0
 
-    headers = sorted((Path(src_root) / "core" / "system" / "combus" / "processors").rglob("*.h"))
-    # The blocks of a module of the core live in the module (core/system/modules/<module>/).
-    modules = Path(src_root) / "core" / "system" / "modules"
-    headers += sorted(p for p in modules.rglob("*.h") if "@cbblock" in p.read_text(encoding="utf-8", errors="replace"))
-    # The blocks of a machine type or of a machine live in a `blocks/` folder of theirs.
-    for folder in (Path(src_root) / "core" / "config" / "machines", Path(src_root) / "machines"):
-        headers += sorted(p for p in folder.rglob("*.h") if "blocks" in p.relative_to(folder).parts)
-    if project_dir is not None:
-        defs = Path(project_dir) / "include" / "defs" / "machines_defs.h"
-        if defs.is_file():
-            headers.append(defs)
-    sheet = load_headers(headers)
+    sheet = load_headers(_chain_headers(Path(src_root), project_dir))
     kinds = {d.id: d.type for d in definitions}
     chains = load_chains(chain_paths)
     layers = resolve_layers(chains, Path(src_root), flags, sheet.blocks, definitions)

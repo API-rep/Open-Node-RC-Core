@@ -1,0 +1,33 @@
+# subgear.cbchain — the sub-gears of the slow work (the traction module, its sub-gears)
+#
+#   GEAR_SUB_CTRL   0 = none, 1 to the count of the sub-gears of the drivetrain
+#
+#   body        none: nothing at the minimal level
+#   simulation  (sim) the sub-gear button switches the mode on (the first sub-gear) or off, only at
+#               a stop; the gear buttons choose the sub-gear in the mode.  The stick spans the speed
+#               up to the ceiling; the cruise control works by hand, as on the road
+#
+#   Without HAS_SIM_SUBGEAR the chain does not exist: nobody writes GEAR_SUB_CTRL, at its safe
+#   value 0 (none), and the traction reads it so.  protected: chain — a machine type sets the
+#   configuration.
+
+chain: subgear
+in:  GEAR_SUB_CTRL
+out: GEAR_SUB_CTRL
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_TRACTION, HAS_SIM_SUBGEAR]
+protected: chain
+
+body: none
+
+simulation:
+  requires: [HAS_SIM_PROC]
+  block: subgear_update
+  reads:
+    mode: SUBGEAR_SET_BTN
+    up: GEAR_UP_BTN
+    down: GEAR_DOWN_BTN
+    direction: DIRECTION_BUS
+  writes:
+    sub: GEAR_SUB_CTRL
+  cfg:
+    drivetrain: Drivetrain::VOLVO_A60H

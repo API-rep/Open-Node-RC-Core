@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  traction.h
- * @brief The traction block of the dumper truck: the wheels, at the simulation stage.
+ * @brief The traction block of the traction module: the wheels, at the simulation stage.
  *
  * @details A block holds the whole `simulation` stage of the chain `traction`, run
  *   after the chains of its stage.  It never touches the bus: the runner fills `TractionIo`
@@ -10,7 +10,8 @@
  *   The wheels have inertia, as a heavy machine has.  Their speed moves towards the target,
  *   one step every `stepMs`:
  *   - the target is the demand of the stick, or the speed the cruise control holds when it is
- *     greater in its way; in a sub-gear, capped at its ceiling;
+ *     greater in its way; in a sub-gear the stick spans the speed up to the ceiling of the
+ *     sub-gear (the whole stick: the ceiling), and nothing goes beyond it;
  *   - the brake cuts the target: the bus at its maximum asks for a stop;
  *   - the target asks for more in the same way: the pull, from the engine (`drivetrain.h`).
  *     `accelStep` in the sixth at the peak torque, multiplied by the gear (a low gear pulls
@@ -28,6 +29,8 @@
 
 #include <stdint.h>
 
+#include "drivetrain.h"   // Drivetrain
+
 
 
 // =============================================================================
@@ -35,10 +38,11 @@
 // =============================================================================
 
 /**
- * @brief The inertia of the wheels, in the units of the bus (one side is CbusSide).
+ * @brief The drivetrain, the inertia of the wheels, in the units of the bus (one side is CbusSide).
  */
 
 struct TractionCfg {
+	Drivetrain drivetrain = Drivetrain::VOLVO_A60H;   ///< The profile of the engine and of the gearbox (drivetrain.h).
 	uint16_t stopBand;    ///< A speed of this size or less counts as stopped.
 	uint16_t stepMs;      ///< Period of one step of inertia, in ms.
 	uint16_t accelStep;   ///< Speed gained per step in the sixth, at the peak torque and the full demand.
@@ -67,7 +71,7 @@ struct TractionState {
 struct TractionIo {
 	int32_t demand;      ///< The demand of the stick as the body left it, signed.
 	int32_t brake;       ///< The pedal and the brake of a reversal, in the units of the brake bus.
-	int32_t gear;        ///< The gear engaged, 1 to 6; 0 during a shift (the previous loop).
+	int32_t gear;        ///< The gear engaged, 1 to N; 0 during a shift (the previous loop).
 	int32_t rpm;         ///< The engine speed (the previous loop).
 	int32_t cruise;      ///< The speed the cruise control holds, signed; 0 = off (the previous loop).
 	int32_t sub;         ///< The sub-gear: 0 = none, 1 to 3 (the previous loop).

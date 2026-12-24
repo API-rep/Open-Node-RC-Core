@@ -41,6 +41,8 @@ What a board does is given by functional flags, not by its configuration:
 | `HAS_REMOTE` | acquires the commands: carries the inputs of the machine type (`*_STICK`, `*_BTN`), one board per machine |
 | `HAS_INPUT_PROC` | runs the input chains (buttons → states, run level) |
 | `HAS_SIM_PROC` | runs the simulation chains |
+| `HAS_SIM_TRACTION` | runs the [traction module](../src/core/system/modules/traction/README.md); `HAS_SIM_CRUISE` and `HAS_SIM_SUBGEAR` add its cruise control and its sub-gears |
+| `HAS_SIM_BRAKE` | runs the reversal brake (a template chain of the core) |
 | `HAS_RUNLEVEL_MANAGER` | owns the `RUNLEVEL` channel (one board per machine, the main board by convention) |
 | `HAS_COUPLER_SOCKET_<NAME>`, `HAS_COUPLER_PLUG_<NAME>` | carries a side of a coupler |
 | `HAS_<SOURCE>_FAILSAFE` | writes a failsafe contributor |

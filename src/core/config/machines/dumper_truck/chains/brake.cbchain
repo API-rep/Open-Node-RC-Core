@@ -1,4 +1,4 @@
-# brake.cbchain — the brake of the machine
+# brake.cbchain — the brake of the dumper (it replaces the template of the core, core/config/combus/chains/)
 #
 #                  released      half travel     full travel
 #   BRAKE_STICK    0             +/-CbusSide/2   +/-CbusSide
@@ -14,7 +14,7 @@
 chain: brake
 in:  BRAKE_STICK
 out: BRAKE_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_SIM_BRAKE]
 
 steps:
 
