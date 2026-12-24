@@ -92,7 +92,10 @@ See [Channel Directions](../../src/core/system/combus/channel_directions.md) to 
 
 The value of the channel when nobody writes it, and the one it takes back when its source is lost:
 
-* analog: `CbusNeutral` (`CbusMinVal`, `CbusMaxVal`, an integer or a value of an enumeration such as `RunLevel::IDLE` are accepted, with a warning);
+* analog: its **logical zero**, set by `zeroAt`:
+  * a centred channel (`zeroAt: neutral`: a stick, a speed, a direction) declares `CbusNeutral`;
+  * any other channel (`zeroAt: start`, the default: a brake, an engine speed, a gear, a run level) declares 0. Write it as a number, as `CbusMinVal`, or as an enumeration value equal to 0 (`RunLevel::IDLE`);
+  * any other value breaks the build;
 * digital: `low`: every function and processor is written so that low (off) is its safe state;
 * an alarm of the `failsafe` theme: `fault` (true, so that a missing value means a fault).
 
@@ -102,7 +105,7 @@ A list of build flags, **all required**: `requires: [HAS_FAILSAFE, HAS_FAILSAFE_
 
 ### `zeroAt`
 
-Analog only: fixes the logical zero of the value. `start` (the default) puts it at 0; `neutral` puts it at `CbusNeutral`, so that the value read by the application can be negative (a gear, a steering position).
+Analog only: fixes the logical zero of the value. `start` (the default) puts it at 0; `neutral` puts it at `CbusNeutral`, so that the value read by the application can be negative (a stick, a speed, a steering position). The safe value is this zero (see `value`). `zeroAt` does not change how the value is stored (raw, 16 bits) or sent: the accessors and the chains convert it, and the transport stays raw.
 
 ### `candidate`
 
@@ -119,6 +122,7 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | The build says | What to do |
 |---|---|
 | ``no `value:` `` | add `value:`, the safe value of the channel |
+| `its safe value is its logical zero` | an analog channel declares its logical zero: `CbusNeutral` with `zeroAt: neutral`, 0 otherwise. A centred channel at `CbusNeutral` must write `zeroAt: neutral` |
 | `` `value: high` is refused `` | a true safe value is for an alarm: use `fault` in the `failsafe` theme, or `low` |
 | `` `theme` must be one of ... `` | use a theme of the list, or ask for a new one in the builder |
 | `channel id 'X' is defined in two files` | an `id` is unique: rename one, or remove the duplicate |

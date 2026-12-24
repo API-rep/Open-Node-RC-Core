@@ -141,4 +141,5 @@ A section holds **steps** (processors, generic primitives) or a **block** (logic
 - [Processing Chains](../../../../../doc/processing_chains.md): the concept
 - [ComBus Processors](README.md): the processors, the blocks, the values in a chain
 - [Run level module](../../modules/runlevel/README.md) and [Key module](../../modules/key/README.md): the protected chains of the core
+- [Traction module](../../modules/traction/README.md): protected chains that a machine type copies to set their configuration
 - [ComBus Builder](../../../../../scripts/combus_builder/README.md): where the rules are checked
