@@ -39,4 +39,6 @@ The level was called HALT until 2026-12-18. The name HALT stays free: later, it 
 
 ## The Key and the Delays
 
-The delays are in the default configuration of the module (15 min before sleep). The key is a module of its own (`core/system/modules/key/`): it writes `KEY_ACTIVE`, the request to run, and this chain reads it. A machine without a key has no key module, no idle timeout and no sleep.
+The delays are in the default configuration of the module (15 min before sleep). A machine changes them in its own copy of the chain. `timeoutMs: 0` in the `sleep_timeout` step turns the sleep off: a fixed machine (a conveyor) never falls asleep.
+
+The key is a module of its own (`core/system/modules/key/`): it writes `KEY_ACTIVE`, the request to run, and this chain reads it. Every machine driven by a command source has the key module. A source without a key button still starts the machine: the source manager turns the key for it (see the [key module](../key/README.md)). Without a command source, the steps of the key are left out, and nothing moves the run level from IDLE to STARTING.

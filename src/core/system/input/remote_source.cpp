@@ -141,11 +141,17 @@ static void logChange( const RemoteSources& sources, const bool* alive )
  *      safe values again, the exempt inputs included: nothing of the source reaches
  *      the machine before it drives.  Nothing to find at rest: it drives at once.
  *      A wait that lasts logs the inputs that hold it, every kRemoteHeldLogMs.
- *   4. Log the change of state, or of the source alive, once.
- *   5. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
+ *   4. The key of a source without a key button (autoKey), on a board with a key input: each
+ *      take-over (a new driver, at boot, after a loss, after several sources) presses it for
+ *      kRemoteKeyPulseMs, then releases it: the key module reads a short pulse, a start.  The
+ *      same source that keeps driving never presses it again.  Written after the mapper, and only
+ *      during the pulse (released once at its end): out of the pulse the key keeps what the mapper
+ *      wrote, so a source that has a key button as well keeps it.
+ *   5. Log the change of state, or of the source alive, once.
+ *   6. The contributor NODE_LINK_FAIL, written on every cycle: lost unless exactly one
  *      source drives; a link to another node that is lost counts too, since this manager
  *      is the only writer of the contributor on a board that acquires the commands.
- *   6. INPUTS_SAFE_INIT, written on every cycle: true when every input of the rest list
+ *   7. INPUTS_SAFE_INIT, written on every cycle: true when every input of the rest list
  *      is at its safe value, as this pass leaves them.  The runlevel chain refuses a
  *      start while it is false.
  */
@@ -221,7 +227,35 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 		}
 	}
 
-		// 4. Log the change
+		// 4. The key of a source without a key button: a short pulse at each take-over
+	if (sources.keyInput != nullptr) {
+		const bool autoKey  = (state == RemoteSourceState::ONE) && sources.devs[active].autoKey;
+		const bool tookOver = (state == RemoteSourceState::ONE)
+		                   && (!sources.watch.started || sources.watch.state != RemoteSourceState::ONE
+		                    || sources.watch.active != active);
+
+		if (!autoKey) {
+			sources.watch.keyPulsing = false;
+		} else {
+			const uint32_t now = millis();
+
+			if (tookOver) {
+				sources.watch.keyPulsing = true;
+				sources.watch.keySinceMs = now;
+			}
+				// Only the pulse is written: out of it, the key keeps what the mapper wrote
+			if (sources.watch.keyPulsing) {
+				if ((now - sources.watch.keySinceMs) >= kRemoteKeyPulseMs) {
+					sources.watch.keyPulsing = false;
+					combus_set_digital(bus, *sources.keyInput, false);   // the end of the pulse, once
+				} else {
+					combus_set_digital(bus, *sources.keyInput, true);
+				}
+			}
+		}
+	}
+
+		// 5. Log the change
 	const bool changed = !sources.watch.started
 	                  || state != sources.watch.state
 	                  || (state != RemoteSourceState::NONE && state != RemoteSourceState::SEVERAL
@@ -233,13 +267,13 @@ void remote_sources_update( RemoteSources& sources, ComBus& bus )
 
 	if (changed) { logChange(sources, alive); }
 
-		// 5. Contributor of the loss
+		// 6. Contributor of the loss
 #if defined(HAS_FAILSAFE) && defined(HAS_FAILSAFE_NODE_LINK)
 	const bool lost = (state != RemoteSourceState::ONE) || combus_links_lost(LinkScope::INTER_NODE);
 	combus_set_digital(bus, DigitalComBusID::NODE_LINK_FAIL, lost);
 #endif
 
-		// 6. The inputs at rest: a driver may take the machine
+		// 7. The inputs at rest: a driver may take the machine
 #if defined(HAS_REMOTE)
 	combus_set_digital(bus, DigitalComBusID::INPUTS_SAFE_INIT, inputsAtRest(sources.rest, bus));
 #endif

@@ -14,6 +14,9 @@
  *   at rest (safeAtInit in the .cb) is at its safe value, all at the same time, for
  *   kRemoteRestHoldMs.  Meanwhile, every input keeps its safe value: a command held when
  *   the source comes back never reaches the machine.
+ *   A source without a key button (autoKey) turns the key for the driver: a short pulse on the
+ *   key input (keyInput) each time it takes over, at boot as after a loss, once its inputs are at
+ *   rest.  The machine starts by itself when such a source comes back.
  *   The loss is NODE_LINK_FAIL, which the source manager writes on a HAS_REMOTE board.  The source manager
  *   holds no state of its own: the caller owns the sources and their watch.
  *   Design: src/core/system/input/README.md.
@@ -44,6 +47,7 @@ struct RemoteSourceDev {
 	bool        (*poll)(ComBus& bus, void* ctx);    ///< read the source; true = alive
 	void        (*apply)(ComBus& bus, void* ctx);   ///< mapper: write the inputs from the source
 	void*       ctx;                                ///< state of the module, owned by the caller
+	bool        autoKey = false;                    ///< the source has no key button: the source manager turns the key at each take-over (RemoteSources::keyInput)
 };
 
 
@@ -97,6 +101,10 @@ inline constexpr uint32_t kRemoteRestHoldMs = 100u;
 	/// A source that keeps waiting says what holds it, this often.
 inline constexpr uint32_t kRemoteHeldLogMs = 2000u;
 
+	/// The key a source without a key button turns at each take-over: a short pulse, the one of a
+	/// switch emulated by its source (kKeyEmulatedShortMs of the key module).
+inline constexpr uint32_t kRemoteKeyPulseMs = 60u;
+
 
 /**
  * @brief How many sources are alive, at the last update.
@@ -121,6 +129,8 @@ struct RemoteSourceWatch {
 	bool              atRest  = false;                     ///< WAITING: its inputs were at rest at the last update
 	uint32_t          restSinceMs = 0u;                    ///< WAITING: since when they are at rest
 	uint32_t          heldLogMs   = 0u;                    ///< WAITING: start of the wait, then last log of what holds it
+	bool              keyPulsing  = false;                 ///< ONE: the key of a source without a key button is pressed
+	uint32_t          keySinceMs  = 0u;                    ///< ONE: since when, valid while keyPulsing
 };
 
 
@@ -134,6 +144,7 @@ struct RemoteSources {
 	uint8_t                count  = 0u;
 	RemoteInputs           inputs = {};
 	RemoteInputs           rest   = {};        ///< inputs to find at rest before a source drives; empty = drives at once
+	const DigitalComBusID* keyInput = nullptr; ///< the key input a source without a key button pulses (KEY_BTN); nullptr = no key on this board
 
 		// State
 	RemoteSourceWatch      watch  = {};

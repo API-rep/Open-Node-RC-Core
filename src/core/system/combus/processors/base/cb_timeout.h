@@ -10,7 +10,9 @@
  *     pipeline `value` is `from` (any value when `from` is not given);
  *   - a lever that falls, or a `value` that is no longer `from`, restarts the time from zero;
  *   - nothing counts when `value` is already `to`;
- *   - when `timeoutMs` has passed, `value` becomes `to`.
+ *   - when `timeoutMs` has passed, `value` becomes `to`;
+ *   - `timeoutMs` at 0 turns the timeout off: nothing ever counts (a machine that must never
+ *     fall asleep by itself, a conveyor).
  *
  *   `to` and `from` are plain values.  To name a run level in a config, cast it:
  *   `.to = static_cast<int32_t>(RunLevel::SLEEPING)`.
@@ -39,7 +41,7 @@
  * @brief Config of the timeout: delay, value to write, value it counts in.
  */
 struct CbTimeoutCfg {
-	uint32_t               timeoutMs;                  ///< How long the condition must hold, in ms.
+	uint32_t               timeoutMs;                  ///< How long the condition must hold, in ms.  0 = off: never.
 	int32_t                to;                         ///< The value written when the time is over.
 	std::optional<int32_t> from = std::nullopt;        ///< The value of the chain the time counts in.  nullopt = any.
 };

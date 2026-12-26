@@ -681,6 +681,18 @@ void test_timeout_takes_its_time_and_its_target_from_the_config(void)
 }
 
 
+void test_timeout_at_zero_never_fires(void)
+{
+	const CbTimeoutCfg cfg { .timeoutMs = 0u, .to = static_cast<int32_t>(RunLevel::SLEEPING), .from = static_cast<int32_t>(RunLevel::IDLE) };
+	CbTimeoutState     st {};
+	CbProc p { .inCh = DigitalComBusID{}, .fn = cb_timeout_fn, .cfg = &cfg, .state = &st };
+
+	expect(call(p, 0u,          1, kRlIdle), kRlIdle, false, 0);        // 0 is off, not "at once"
+	expect(call(p, 3600000u,    1, kRlIdle), kRlIdle, false, 0);        // an hour later: still nothing
+	expect(call(p, 4000000000u, 1, kRlIdle), kRlIdle, false, 0);
+}
+
+
 // =============================================================================
 // 5 ter. CB_RUNLEVEL_RELEASE
 // =============================================================================
@@ -1282,6 +1294,7 @@ void setup()
 	RUN_TEST(test_timeout_across_the_wrap_of_millis);
 	RUN_TEST(test_timeout_lowers_a_lever_that_is_not_a_run_level);
 	RUN_TEST(test_timeout_takes_its_time_and_its_target_from_the_config);
+	RUN_TEST(test_timeout_at_zero_never_fires);
 
 	UNITY_END();
 }

@@ -42,7 +42,7 @@ static constexpr uint32_t kKeyEmulatedLongMs  = 300u;
 
 struct CbKeyCfg {
 	uint32_t longPressMs    = 200u;      ///< A pulse that reaches this is a long one.  200 ms: a source that makes its pulses by logic; a human button declares its own.
-	uint32_t idleTimeoutMs  = 120000u;   ///< RUNNING with every input at rest for this time: the pilot cuts the contact (2 min).
+	uint32_t idleTimeoutMs  = 120000u;   ///< RUNNING with every input at rest for this time: the pilot cuts the contact (2 min).  0 = off: the machine never stops by itself (a source without a key button, a fixed machine).
 	uint32_t refusedAfterMs = 100u;      ///< A request the run level has not taken within this time was refused.
 };
 

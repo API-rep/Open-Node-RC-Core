@@ -86,6 +86,8 @@ struct FakeSource {
 	uint16_t throttle = 0u;
 	bool     horn     = false;
 	bool     routesThrottle = true;   ///< false: its table has no row for the throttle
+	bool     routesKey = false;       ///< true: its table has a row for the key (a key button of its own)
+	bool     key       = false;
 	uint16_t polls    = 0u;
 	uint16_t applies  = 0u;
 };
@@ -110,6 +112,7 @@ static void fakeApply( ComBus& bus, void* ctx )
 		                         "the mapper of a source cannot write a BOARD input");
 	}
 	TEST_ASSERT_TRUE(combus_set_digital(bus, DigitalComBusID::HORN_BTN, f->horn));
+	if (f->routesKey) { TEST_ASSERT_TRUE(combus_set_digital(bus, DigitalComBusID::KEY_BTN, f->key)); }
 }
 
 
@@ -545,6 +548,170 @@ void test_row13_nothing_to_find_at_rest_drives_at_once( void )
 
 	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
 	TEST_ASSERT_EQUAL_UINT16(50000u, analog(AnalogComBusID::THROTTLE_STICK));
+}
+
+
+// =============================================================================
+// THE KEY OF A SOURCE WITHOUT A KEY BUTTON  (autoKey: a short pulse at each take-over)
+// =============================================================================
+
+	/// Source a has no key button; source b has one (its own key, never pulsed for it).
+static const RemoteSourceDev kDevsAutoKey[] = {
+	{ "fake_a", fakePoll, fakeApply, &s_a, true  },
+	{ "fake_b", fakePoll, fakeApply, &s_b, false },
+};
+
+static const DigitalComBusID kKeyInput = DigitalComBusID::KEY_BTN;
+
+	/// What the key did while the cycles ran: its rises, and the hours of the last rise and fall.
+struct KeySeen {
+	bool     prev    = false;
+	uint16_t rises   = 0u;
+	uint32_t riseMs  = 0u;
+	uint32_t fallMs  = 0u;
+};
+
+static KeySeen s_key;
+
+	/** The board of these rows: a key input, the throttle and the horn to find at rest, a at rest. */
+static void autoKeyBoard( void )
+{
+	s_sources.devs     = kDevsAutoKey;
+	s_sources.keyInput = &kKeyInput;
+	restOnThrottleAndHorn();
+	s_a.throttle = CbusNeutral;
+	s_a.horn     = false;
+	s_b.throttle = CbusNeutral;
+	s_key        = {};
+	combus_set_digital(comBus, DigitalComBusID::KEY_BTN, false);   // setUp moved it: a pressed key must come from the source manager
+}
+
+	/** Cycles during `ms` milliseconds, watching the key. */
+static void keyCyclesFor( uint32_t ms )
+{
+	for (const uint32_t t0 = millis(); (millis() - t0) < ms; ) {
+		cycle();
+
+		const bool k = digital(DigitalComBusID::KEY_BTN);
+		if (k && !s_key.prev)  { ++s_key.rises; s_key.riseMs = millis(); }
+		if (!k && s_key.prev)  { s_key.fallMs = millis(); }
+		s_key.prev = k;
+
+		delay(2u);
+	}
+}
+
+
+void test_auto_key_a_take_over_turns_the_key_once_with_a_short_pulse( void )
+{
+	autoKeyBoard();
+	s_a.alive = true;
+	keyCyclesFor(kRemoteRestHoldMs + 300u);
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, s_key.rises, "a source without a key button must turn the key once when it takes over");
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::KEY_BTN), "the key must be released after the pulse");
+
+	const uint32_t pulse = s_key.fallMs - s_key.riseMs;
+	TEST_ASSERT_TRUE_MESSAGE(pulse >= kRemoteKeyPulseMs - 5u && pulse <= kRemoteKeyPulseMs + 20u, "the pulse is not a short one");
+
+		// Driving on: the key is never turned again
+	keyCyclesFor(500u);
+	TEST_ASSERT_EQUAL_UINT16(1u, s_key.rises);
+}
+
+
+void test_auto_key_waits_for_the_inputs_at_rest( void )
+{
+	autoKeyBoard();
+	s_a.throttle = 50000u;                // a stick held at boot
+	s_a.alive    = true;
+	keyCyclesFor(kRemoteRestHoldMs * 3u);
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::WAITING), static_cast<int>(state()));
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, s_key.rises, "the key was turned with an input held");
+
+	s_a.throttle = CbusNeutral;           // released: the machine starts by itself
+	keyCyclesFor(kRemoteRestHoldMs + 100u);
+	TEST_ASSERT_EQUAL_UINT16(1u, s_key.rises);
+}
+
+
+void test_auto_key_turns_the_key_again_when_the_source_comes_back( void )
+{
+	autoKeyBoard();
+	s_a.alive = true;
+	keyCyclesFor(kRemoteRestHoldMs + 100u);
+	TEST_ASSERT_EQUAL_UINT16(1u, s_key.rises);
+
+	s_a.alive = false;                    // lost
+	keyCyclesFor(100u);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::KEY_BTN));
+
+	s_a.alive = true;                     // back, at rest: the machine starts again
+	keyCyclesFor(kRemoteRestHoldMs + 100u);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(2u, s_key.rises, "the source came back: the key must be turned again");
+}
+
+
+void test_auto_key_is_never_turned_for_a_source_with_its_key_button( void )
+{
+	autoKeyBoard();
+	s_b.alive = true;                     // b has its own key button
+	keyCyclesFor(kRemoteRestHoldMs + 200u);
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_EQUAL_UINT16(0u, s_key.rises);
+}
+
+
+void test_auto_key_is_never_turned_on_a_board_without_a_key_input( void )
+{
+	autoKeyBoard();
+	s_sources.keyInput = nullptr;         // no key on this board
+	s_a.alive = true;
+	keyCyclesFor(kRemoteRestHoldMs + 200u);
+
+	TEST_ASSERT_EQUAL(static_cast<int>(RemoteSourceState::ONE), static_cast<int>(state()));
+	TEST_ASSERT_EQUAL_UINT16(0u, s_key.rises);
+}
+
+
+void test_auto_key_a_lost_source_stops_the_pulse( void )
+{
+	autoKeyBoard();
+	s_a.alive = true;
+		// Cycle up to the take-over: the key pressed (bounded, never more than the hold and a margin)
+	for (const uint32_t t0 = millis(); !digital(DigitalComBusID::KEY_BTN) && (millis() - t0) < kRemoteRestHoldMs + 100u; ) {
+		cycle();
+		delay(2u);
+	}
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::KEY_BTN), "the take-over did not press the key");
+	TEST_ASSERT_TRUE(s_sources.watch.keyPulsing);
+
+	s_a.alive = false;                    // lost in the middle of the pulse
+	cycle();
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::KEY_BTN), "a lost source must release the key at once");
+	TEST_ASSERT_FALSE(s_sources.watch.keyPulsing);
+}
+
+
+void test_auto_key_leaves_the_key_button_of_the_source_alone_out_of_the_pulse( void )
+{
+	autoKeyBoard();
+	s_a.routesKey = true;                 // a has a key button too (the PS4 of the trial)
+	s_a.alive     = true;
+	keyCyclesFor(kRemoteRestHoldMs + 200u);
+	TEST_ASSERT_EQUAL_UINT16(1u, s_key.rises);                    // the pulse of the take-over
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::KEY_BTN));
+
+	s_a.key = true;                       // the driver presses its own key button
+	cycle();
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::KEY_BTN), "the source manager masked the key button of the source");
+
+	s_a.key = false;
+	cycle();
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::KEY_BTN));
 }
 
 
@@ -1304,6 +1471,13 @@ void setup()
 	RUN_TEST(test_row11_an_exempt_input_may_be_held);
 	RUN_TEST(test_row12_each_way_to_become_the_driver_waits);
 	RUN_TEST(test_row13_nothing_to_find_at_rest_drives_at_once);
+	RUN_TEST(test_auto_key_a_take_over_turns_the_key_once_with_a_short_pulse);
+	RUN_TEST(test_auto_key_waits_for_the_inputs_at_rest);
+	RUN_TEST(test_auto_key_turns_the_key_again_when_the_source_comes_back);
+	RUN_TEST(test_auto_key_is_never_turned_for_a_source_with_its_key_button);
+	RUN_TEST(test_auto_key_is_never_turned_on_a_board_without_a_key_input);
+	RUN_TEST(test_auto_key_a_lost_source_stops_the_pulse);
+	RUN_TEST(test_auto_key_leaves_the_key_button_of_the_source_alone_out_of_the_pulse);
 	RUN_TEST(test_row14_the_fact_follows_the_inputs);
 	RUN_TEST(test_row15_an_exempt_input_does_not_count);
 

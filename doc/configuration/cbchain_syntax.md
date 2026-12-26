@@ -89,7 +89,7 @@ steps:
   - sign:                        # the name of the step, unique in the chain
       fn: cb_sign_fn             # the processor
       out: DIRECTION_BUS         # a side output (optional)
-      requires: [HAS_IGNIT_KEY]  # flags of its own (optional)
+      requires: [HAS_REMOTE]     # flags of its own (optional)
       cfg:                       # its configuration, when the processor has one
         level: RunLevel::SHUTDOWN
 ```
@@ -175,7 +175,7 @@ The run-level and key chains of the core are `protected: chain`: a machine tunes
 chain: key
 in:  KEY_ACTIVE
 out: KEY_ACTIVE
-requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_IGNIT_KEY, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_REMOTE]
 
 block: cb_key_update
 reads:

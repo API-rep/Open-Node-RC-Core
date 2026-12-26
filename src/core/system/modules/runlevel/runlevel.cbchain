@@ -7,10 +7,11 @@
 #   shutdown_hold  SHUTDOWN reached → the chain is claimed: nothing behind runs, only a hardware
 #                  reset leaves it.
 #   failsafe       (HAS_FAILSAFE) FAILSAFE_HARD → SHUTDOWN, and the chain is claimed.
-#   start          (HAS_IGNIT_KEY) KEY_ACTIVE rises → STARTING, from any level (it wakes SLEEPING).
-#   stop           (HAS_IGNIT_KEY) KEY_ACTIVE falls → TURNING_OFF, from RUNNING only.
+#   start          (HAS_REMOTE) KEY_ACTIVE rises → STARTING, from any level (it wakes SLEEPING).
+#   stop           (HAS_REMOTE) KEY_ACTIVE falls → TURNING_OFF, from RUNNING only.
 #   safe_init      (HAS_REMOTE) a start with an input held (INPUTS_SAFE_INIT false) goes back to IDLE.
-#   sleep_timeout  (HAS_IGNIT_KEY) IDLE for 15 min → SLEEPING; without a key nothing could wake it.
+#   sleep_timeout  (HAS_REMOTE) IDLE for 15 min → SLEEPING; 0 = never.  Without a command source
+#                  nothing could turn the key and wake it.
 #   failsafe_soft  (HAS_FAILSAFE) FAILSAFE_SOFT → IDLE on every loop, last: over what the key wrote.
 #
 #   KEY_ACTIVE comes from the key module (core/system/modules/key), FAILSAFE_* from the failsafe
@@ -51,7 +52,7 @@ steps:
   - start:                       # KEY_ACTIVE rises: STARTING, from any level
       fn: cb_runlevel_once_fn
       in: KEY_ACTIVE
-      requires: [HAS_IGNIT_KEY]
+      requires: [HAS_REMOTE]
       cfg:
         high: RunLevel::STARTING
         low: null
@@ -60,7 +61,7 @@ steps:
   - stop:                        # KEY_ACTIVE falls: TURNING_OFF, from RUNNING only
       fn: cb_runlevel_once_fn
       in: KEY_ACTIVE
-      requires: [HAS_IGNIT_KEY]
+      requires: [HAS_REMOTE]
       cfg:
         high: null
         low: RunLevel::TURNING_OFF
@@ -79,7 +80,7 @@ steps:
 
   - sleep_timeout:               # IDLE for 15 min: SLEEPING
       fn: cb_timeout_fn
-      requires: [HAS_IGNIT_KEY]
+      requires: [HAS_REMOTE]
       cfg:
         timeoutMs: 900000
         to: RunLevel::SLEEPING
