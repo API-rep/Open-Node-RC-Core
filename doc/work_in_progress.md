@@ -11,6 +11,7 @@ A closed work site leaves a frozen archive in [archives/](archives/), in French:
 * [Common channels](<archives/2026-12 - Common channels.md>) — closed on 2026-12-07
 * [ComBus processors](<archives/2026-12 - ComBus processors.md>) — the processors, the chains and the run level; closed on 2026-12-19
 * [Traction](<archives/2026-12 - Traction.md>) — the traction module and the simulation chain; closed on 2026-12-24
+* [Key source](<archives/2026-12 - Key source.md>) — the key belongs to the source: the automatic key, the delays at 0; closed on 2026-12-26
 
 * [Master](<WIP - Master.md>) — entry point of the work sites
 * [Light rework](<WIP - Light rework.md>) — state of the light module and the rules decided for it
