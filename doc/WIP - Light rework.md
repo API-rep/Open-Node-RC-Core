@@ -1,82 +1,246 @@
 # WIP - Light rework
 
-État des lieux du module de feux, relevé pendant le ComBus link rework (lot « sécurité », S3, brique 2, le 2026-10-27). Le propriétaire a décidé de laisser les feux à un rework à part : le sujet n'est pas critique pour le link rework, et une partie du code pourrait migrer vers des processors `CbProc`.
+Cahier des charges du **module de feux**, à écrire avant tout code. Ouvert le 2026-10-27 comme simple état des lieux (ComBus link rework, lot « sécurité », S3, brique 2) ; repris comme cahier des charges le 2026-12-26, après la clôture de la traction et de la clé.
+Public : le propriétaire, qui décide, et les sessions de travail.
 
-Ce document n'est qu'une liste de constats et de décisions à reprendre. Rien n'y est encore fait.
+**Principe** : le module s'écrit **de zéro, ou presque**. L'ancien code (avril 2026, `src/core/system/light/`) traîne des restes du projet d'origine, le néopixel entre autres ; on ne le ressuscite pas. Il sert seulement de liste de besoins (annexe A). Le module neuf suit la philosophie du projet, au sens du [README des modules](../src/core/system/modules/README.md) : des chaînes, des blocs, des calculs partagés, des parties optionnelles par flag, une config par machine. L'ancien `src/sound_module` et les envs `sound_node_*` ne reviennent pas non plus.
 
-**Décidé par le propriétaire (2026-12-24)** : aucune lumière n'est câblée sur le camion. Les feux sont la tâche d'une **carte externe « son et lumière »**, qui jouera le son et la lumière pour la carte mère. Le chantier commence donc par le matériel : définir cette carte, tester sa liaison UART avec la carte mère, y brancher les LED. **Le module s'écrit de zéro, ou presque** : l'ancien code (avril 2026, décrit ci-dessous) traîne des restes du projet d'origine, le néopixel entre autres ; on ne le ressuscite pas. Le module neuf suit la philosophie du projet, au sens du [README des modules](../src/core/system/modules/README.md) (chaînes, blocs, calculs partagés, parties optionnelles par flag). Les questions d'architecture se discutent avec le propriétaire en cours de route : le pilote des sorties de signal (`sigDev`), la règle R1 face à `SHUTDOWN` (l'ancien `HALT`, devenu l'extinction du nœud : plus rien n'y est piloté). L'ancien `src/sound_module` et les envs `sound_node_*` ne reviennent pas non plus. Les constats ci-dessous restent utiles comme liste de ce qu'un module de feux doit savoir faire, pas comme code à reprendre.
-
----
-
-## 1. Ce qui existe
-
-Environ 1 800 lignes, dans `src/core/system/light/` et `src/core/config/machines/dumper_truck/light/` :
-
-- **Modèle en deux couches.** Une table de masques par runlevel (`kRunLevelMask`, `dumper_truck_lights.h`) et un masque calculé à chaque cycle depuis le bus (`light_interpreter.cpp`). Un canal s'allume si l'un des deux le demande (« wired-OR », `light_core.cpp`).
-- **Types de canaux** (`light_core.cpp`) : feu simple PWM avec effet xénon, clignotant avec feu de position latéral, feu arrière (position + stop), gyrophare, atténuation pendant le démarrage. Un *null-guard* éteint tout quand le masque du runlevel vaut 0 (`SLEEPING`, `RESET`).
-- **Sortie matérielle.** `light_init()` (`light.cpp`) réserve les sorties PWM d'après la board config (`LightPort`, `include/struct/machines_struct.h`) ; `light_servo_beacon` pilote un gyrophare à servo.
-- **Barre néopixel** : cinq animations reprises de l'ancien code (`neopixel/neopixel_modes.cpp`).
-- **Config complète d'un dumper** : `dumper_truck_lights.h` (canaux de LED, clignotants, néopixel, table par runlevel) et `light.cb` (`LIGHTS`, `INDICATOR_LEFT`, `INDICATOR_RIGHT`, `HAZARDS`, `BRAKING`).
-
-Dernier vrai travail : avril 2026 (`light_core.cpp`, 2026-04-26). Depuis, seulement des renommages mécaniques.
+Les points se tranchent un par un, avec le propriétaire, dans l'ordre du §1. Chaque décision est datée.
 
 ---
 
-## 2. Pourquoi il ne tourne pas
+## 1. Les questions, et où on en est
 
-| # | Constat | Où |
+| # | Question | État |
 |---|---|---|
-| 1 | Rien ne l'appelle : ni `light_init()`, ni `light_interp_update()`, ni `light_core_update()` n'ont d'appelant ; aucune board ne déclare de `LightPort` | `src/machines/` |
-| 2 | Rien ne le compile : aucun env ne définit `LIGHT_ENABLE` ; l'env `machines` exclut `neopixel/` | `platformio.ini` (`build_src_filter` de `[env:machines]`) |
-| 3 | `light_interpreter.h` utilise `ComBus` sans l'inclure (`'ComBus' does not name a type`) | `light_interpreter.h:47` |
-| 4 | L'interpréteur lit trois channels qui n'existent plus : `LOW_BEAM` (remplacé par `LIGHTS` dans `light.cb`), `HIGH_BEAM`, `ROOF_LIGHT` | `light_interpreter.cpp:42, 47, 88` |
+| 1 | Le matériel : qui pilote les sorties des feux | **décidé** (2026-12-26), §2 |
+| 2 | Le partage des rôles : qui calcule l'état d'un feu, qui fait le rendu ; comment le module parle à ses sorties | **décidé** (2026-12-26), §3 |
+| 2 bis | L'activation : un module compilé partout et latent, activé au boot s'il trouve ses sorties ; port déclaré ou scan | **décidé** (2026-12-26), §3 bis |
+| 2 ter | L'attelage : une remorque, ses feux | **décidé** (2026-12-26), §3 ter |
+| 2 quater | La norme des feux : un jeu de canaux au catalogue, une base et des surcouches | **décidé** (2026-12-26), §3 quater |
+| 3 | Le contenu de la norme : la base « 13 broches » et les surcouches | **décidé** (2026-12-26), §3 quater |
+| 3 bis | Les feux du dumper, le rendu, le matériel des sorties | **décidé** (2026-12-26), §3 quinquies |
+| 4 | La commande : les boutons, les modes, ce qui est automatique (stop, recul, warnings) | **décidé** (2026-12-26), §3 sexies, boutons de la PS4 compris |
+| 5 | Le comportement à chaque run level, dont R1 face à `SHUTDOWN` | **décidé** (2026-12-26), §3 septies |
+| 6 | Les effets et leurs réglages : clignotement, xénon, fondus | **décidé** (2026-12-26), §3 octies |
+| 7 | La preuve : ce qu'on teste sans le matériel, puis avec | **décidé** (2026-12-26), §3 octies |
 
-Les constats 3 et 4 ont été vérifiés le 2026-10-27 par une compilation d'essai (`LIGHT_ENABLE` ajouté à l'env `test_runlevel`, retiré ensuite) :
+## 2. Le matériel (décidé le 2026-12-26)
 
-```text
-src/core/system/light/light_interpreter.h:47:32: error: 'ComBus' does not name a type
-src/core/system/light/light_interpreter.cpp:42:84: error: 'HIGH_BEAM' is not a member of 'DigitalComBusID'
-src/core/system/light/light_interpreter.cpp:47:84: error: 'ROOF_LIGHT' is not a member of 'DigitalComBusID'
-src/core/system/light/light_interpreter.cpp:88:60: error: 'LOW_BEAM' is not a member of 'DigitalComBusID'
+Les feux d'une machine se pilotent de **trois façons**. Le module doit les accepter toutes ; la config de la machine choisit.
+
+| Cas | Qui pilote les sorties | Pour | Contre |
+|---|---|---|---|
+| A | **le processeur de la carte mère**, sur ses propres IO | rien à ajouter, pas de lien | souvent limité par le nombre d'IO libres |
+| B | **le processeur d'une carte d'extension** (le futur « sound module », son et lumière), sur ses propres IO | beaucoup d'IO, le son et la lumière ensemble | une carte de plus, un lien de carte |
+| C | **un module externe**, branché à la carte mère ou à une carte d'extension par un bus (I2C, série…) | ajoute des sorties à n'importe quelle carte | un composant et un bus de plus |
+
+**Le cas C a deux formes :**
+- **un expandeur d'IO** (type MCP23017, en I2C) : un composant passif, que la carte qui le porte pilote registre par registre ;
+- **une puce programmée pour cette tâche** (un ATtiny, ou une autre) : son firmware est compilé depuis le projet, comme celui d'une carte. Avantage : un backend uniforme, puisque le firmware de la puce s'adapte. Dans ce cas, **le principe du lien entre cartes est à réutiliser** (le lien, son contrat, sa perte et ses valeurs sûres), plutôt qu'un protocole à part.
+
+**Ce que ça impose au module :**
+- le même module de feux doit tourner sur la carte mère comme sur une carte d'extension (A et B) ;
+- ses sorties ne sont pas forcément des IO du processeur qui le fait tourner (C) : il lui faut une couche de sortie abstraite (question 2) ;
+- la perte d'un lien (B, ou C avec une puce programmée) doit amener les feux à un état sûr connu, comme toute perte de lien du projet.
+
+## 3. Le partage des rôles (décidé le 2026-12-26)
+
+**Le module de feux tourne sur la carte (`BOARD`) qui porte ses sorties**, ou leur backend : la carte mère dans le cas A, la carte d'extension dans les cas B et C (la carte sur laquelle le module externe est branché). Il y fait **tout le processing** : l'intention (quel feu, quand) et le rendu (quel effet, quel rythme).
+
+```
+carte mère          commandes, run level, traction  ─► BASE et SYSTEM, diffusés
+   │ lien de carte
+carte auxiliaire    module de feux : l'intention ET le rendu  ─► sigDev
+   │ I2C / série
+module lumière      sorties seules : un expandeur, ou une puce qui applique des niveaux
 ```
 
----
+- **La carte mère ne fait rien de spécifique aux feux** : elle publie l'état de la machine. La carte des feux a déjà tout ce qu'il lui faut, sans rien ajouter : le `BASE` (`BRAKE_BUS`, `DIRECTION_BUS`, `TRACTION_BUS`, les canaux de feux…) est diffusé de la carte mère vers les extensions, et les canaux `SYSTEM` (`RUNLEVEL`, `FAILSAFE_*`) entre les cartes du nœud. C'est le principe du projet : un consommateur lit à l'aveugle.
+- **Le module externe n'est jamais qu'une sortie** : un expandeur recopie des états ; une puce programmée reçoit des niveaux de sortie par un lien du projet. Écarté : calculer l'intention sur la carte des commandes et le rendu ailleurs (le module serait coupé en deux, et la diffusion le rend inutile).
+- **La couche de sortie** : une chaîne de feux nomme une sortie, sans savoir si c'est une broche du processeur, une sortie d'un MCP23017 ou un canal d'une puce programmée. Le pilote des sorties de signal (`sigDev`), qui n'existe pas encore (WIP Master §4), est le candidat naturel : il servirait aussi au klaxon et à la coupure d'alimentation (`POWER_SW`).
+- **Les effets avec une puce programmée** (décidé le 2026-12-26 ; la question ne vaut que pour une puce qui ajoute des sorties à une carte, pas pour le Volvo, dont la carte auxiliaire allume ses LED sur ses propres IO). Les effets se calculent **sur la carte qui fait tourner le module** ; la puce reçoit des **niveaux de sortie** à la cadence du lien (16 sorties d'un octet à 50 Hz : presque rien). La puce garde **un firmware unique**, sans config de machine : toute la config des feux reste à un endroit. Une seule aide, générique, dans la puce : **un lissage** d'une trame à la suivante (à 50 Hz, un fondu de 60 ms ne ferait que trois marches). Exception : le néopixel (§3 quinquies), dont la puce pilote elle-même les LED adressables, à partir des consignes RGB.
 
-## 3. Défauts de fond
+## 3 bis. L'activation (décidé le 2026-12-26)
 
-1. **Warning de batterie basse permanent.** L'interpréteur lit `VBAT_FAIL` (`light_interpreter.cpp:55, 64`). C'est un contributeur du failsafe : la chaîne dure le remet à `true` après chaque lecture (preuve de vie, `src/core/system/modules/failsafe/README.md` §4), et les feux passent après elle. Les warnings clignoteraient donc en permanence.
-2. **Tout s'éteint en `HALT`.** `kRunLevelMask` a 7 cases (`RunLevel::COUNT`) mais 6 valeurs écrites (`dumper_truck_lights.h:91-98`) : la case `HALT` vaut 0, le *null-guard* éteint tout, warnings compris.
-3. **Lecture hors du tableau.** `light_interpreter.cpp:59-61` indexe `mod.runLevelMask[rl]` sans borne haute : une valeur de `RUNLEVEL` ≥ `COUNT` lit hors du tableau. Une valeur négative (32767 converti en `int8_t` donne -1) prend la case `IDLE`.
-4. **`hazardsWhile5thWheelOpen`** est marqué TBD (`light_state.h:239`).
-5. **Les lectures directes du bus** (relevé du 2026-12-22, audit des accesseurs du chantier Traction). `light_interpreter.cpp` lit `RUNLEVEL` en brut (`analogBus[…].value`) et teste la marche arrière en comparant `TRACTION_BUS` à la moitié de la plage. C'est juste aujourd'hui, mais le reste du code passe maintenant par les accesseurs (`combus_get_analog` : la valeur logique, d'après le `zeroAt` du `.cb` ; en arrière quand elle est < 0). Pas corrigé alors : aucun env ne définit `LIGHT_ENABLE`, le module n'est compilé nulle part, une modification n'aurait pas pu être prouvée. À faire avec ce rework.
+**Le module de feux est compilé par défaut, mais latent, sur chaque carte** (idée du propriétaire). Ses chaînes tournent même sans sorties : elles calculent l'état des feux, et `sigDev` jette les écritures vers une sortie absente. Il n'y a donc pas de mécanisme « module actif / inactif » dans le moteur des chaînes : ce qui se décide au boot, c'est **quels backends de sortie sont présents**. Un drapeau d'état (« feux présents »), publié au boot, servira au tableau de bord et plus tard à la télécommande.
 
----
+**La détection, selon le backend :**
+- **cas A, les IO de la carte** : rien à sonder, les sorties sont présentes par déclaration dans la config de la carte ;
+- **un IC sans firmware** (un expandeur type MCP23017) : **un port déclaré** dans la config de la carte (un bus I2C et ses adresses possibles). Au boot, une requête I2C : une réponse vaut présence, et le module s'active sur ce backend. Faible comme identité (un autre composant peut répondre à la même adresse), suffisant pour un composant passif ;
+- **un IC compilé du projet** (un ATtiny…) : d'abord un port déclaré, comme l'expandeur, et la poignée de main du lien du projet, qui donne une identité forte (le MD5 du contrat dit la compatibilité). **Plus tard** (idée du propriétaire) : **un scan des IO, de type découverte**, que ces puces rendent possible (elles savent répondre et se décrire) : une plus-value du projet, sur un matériel propre à son environnement. Écarté pour l'instant : un scan aveugle des ports (des octets envoyés sur un UART inconnu, une broche qui sert à autre chose).
 
-## 4. Règles validées pendant le link rework, à appliquer ici
+**Au boot seulement** : brancher à chaud reste risqué électriquement (« à chaud, ça reste chaud »), et une réinitialisation en marche complique tout. Une puce sur un lien du projet profite déjà de la reconnexion des liens après une perte.
 
-Tableau validé le 2026-10-27 (règles R1 à R3 de la brique 2 de S3, reportées) :
+**La config des feux reste celle de la machine**, compilée : la détection active des sorties, elle ne décrit pas les feux. Un module plus petit que prévu laisse ses sorties manquantes muettes ; avec une puce programmée, le MD5 du contrat l'aurait refusé.
 
-- **R1. En `HALT`, les warnings clignotent**, comme sur un véhicule en panne : la case `HALT` de `kRunLevelMask` reçoit `IND_L | IND_R`, et seulement ça. Le *null-guard* ne s'applique plus ; les feux commandés restent possibles (ils ne mettent rien en mouvement).
-- **R2. Les feux ne lisent plus `VBAT_FAIL`.** Batterie basse → `FAILSAFE_HARD` → `HALT` → warnings par R1. Il reste `forcedHazard = hazard`. Règle générale : on ne lit jamais un contributeur du failsafe, seulement les agrégats `FAILSAFE_HARD` / `FAILSAFE_SOFT` ou le runlevel.
-- **R3. Une valeur hors de l'énumération** (négative ou ≥ `COUNT`) prend la case `HALT`.
+## 3 ter. L'attelage (décidé le 2026-12-26)
 
-| # | Situation | Attendu |
+**Une remorque attelée est un autre nœud**, pas une carte d'extension du camion. La règle du §3 s'applique chez elle : **son module de feux tourne sur la carte de la remorque qui porte ses sorties**. Le camion ne calcule rien pour les feux de la remorque.
+
+- **Ce qui passe par l'attelage** : un coupler est déjà la norme d'un lien, comme une prise standard ([test_coupler.cb](../src/core/config/couplers/test_coupler/test_coupler.cb)) : ses canaux sont des modèles `BASE` du catalogue, choisis dans le `.coupler` avec leur sens (`nodeDirection`) ; un canal que le type de la remorque ne connaît pas est injecté chez elle, à sa valeur sûre. Pour les feux, c'est la **prise 7 ou 13 broches** d'une vraie remorque, en ComBus : le coupler déclare les canaux qui passent du camion vers la remorque (`LIGHTS_BUS`, `INDICATOR_*`, `HAZARDS_BUS`, `BRAKE_BUS`, `DIRECTION_BUS` pour le recul) ; la remorque en fait le rendu avec son propre module.
+- **La sécurité** : le lien d'attelage a déjà sa perte et ses valeurs sûres. Si la remorque perd le camion, ses canaux de feux retombent à leur valeur sûre, et son propre failsafe décide (la question 5).
+- **Une remorque passive** (sans processeur, des LED câblées par la prise) n'est pas un nœud : ses feux sont des **sorties du module de feux du camion** (sa carte mère ou sa carte d'extension), déclarées dans `sigDev` comme n'importe quelle LED du camion. La prise n'est alors qu'un connecteur de fils.
+
+## 3 quater. La norme des feux (décidé le 2026-12-26)
+
+**Idée du propriétaire** : définir les feux d'un véhicule par une **norme**, comme la prise 7 ou 13 broches d'une remorque, écrite une fois et reprise par chaque type, au lieu de redéfinir le jeu de feux à chaque machine.
+
+- **Un jeu de canaux nommé au catalogue** (une liste de modèles `BASE`), avec deux utilisateurs : le `.mtype` d'un type, pour ses propres feux, et le coupler d'une remorque, pour sa prise. Le module de feux du camion et celui de la remorque lisent ainsi le même jeu. Écarté : un coupler fictif pour les feux du véhicule (un coupler porte un attelage, un état « attelé », un contrat de lien : du poids mort sans lien). Le builder ne sait pas encore reprendre un jeu entier (un `.mtype` liste ses modèles un par un) : une petite évolution du catalogue.
+- **La norme porte les commandes, jamais les états des lampes** : les commandes des feux (`LIGHTS_BUS`, `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`, `HAZARDS_BUS`…) et l'état de la machine utile aux feux (`BRAKE_BUS`, `DIRECTION_BUS`, déjà au `BASE`). Chaque module de feux en déduit lui-même le stop et le recul. Cohérent avec le §3 : la carte mère ne calcule rien pour les feux, et une remorque nœud reste autonome.
+- **Une base commune et des surcouches optionnelles** : la base (la « prise 13 broches ») est la **compatibilité minimale**, toujours entière ; les surcouches (gyrophare, feux de travail…) sont des jeux optionnels, pris ou non selon le type. Un canal sans lecteur reste à sa valeur sûre.
+- **Les options côté attelage** (propriétaire) : elles sont déclarées sur la carte mère, et incorporées au jeu de canaux de son côté du lien ; la remorque les prend en charge ou non.
+- **Le `BASE` reste le contrat d'un type** : une machine précise ne choisit pas ses canaux, seulement les feux qu'elle câble (sa config de sorties, `sigDev`). Un gyrophare non câblé laisse son canal sans sortie.
+
+**Deux principes** (propriétaire, 2026-12-26) :
+- **idéologique** : la base est compatible avec la prise 13 broches du monde réel (ISO 11446), une norme compréhensible de tous ;
+- **architectural** : d'autres bus optionnels se greffent au lien, pour une délégation complète des traitements au module concerné, sur la carte mère ou sur une extension.
+
+**La base** (compatibilité minimale, toujours entière), en commandes :
+
+| Canal | Ce qu'il dit | Existe ? | Broche équivalente |
+|---|---|---|---|
+| `LIGHTS_BUS` | feux de position | oui | position G et D |
+| `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS` | clignotants | oui | clignotants |
+| `HAZARDS_BUS` | warnings | oui | (les deux clignotants) |
+| `FOG_REAR_BUS` | antibrouillard arrière | à créer | antibrouillard |
+| `BRAKE_BUS` | le frein ; le module en déduit le stop | oui (traction) | stop |
+| `DIRECTION_BUS` | le sens ; le module en déduit le recul | oui (traction) | recul |
+
+L'alimentation après contact est le run level (diffusé entre les cartes d'un nœud ; pour une remorque, voir la question 5) ; la détection est l'état « attelé », qui existe déjà dans le coupler.
+
+**Les surcouches**, toutes déclarables sur le lien d'attelage (propriétaire) : `light_front` (codes, phares, appel de phares), `light_beacon` (le gyrophare), `light_work` (les feux de travail), `light_cab` (l'éclairage de la cabine : propre au tracteur, mais gérable par le module de feux et de son, donc déclaré aussi sur le lien).
+
+**Le sens des bus** :
+- **la base** : son sens est fixé par défaut par la norme (du véhicule tracteur vers la remorque), selon la convention de sens en vigueur ;
+- **les surcouches** : leur sens est donné par la config de la machine, selon d'où vient la commande (de la télécommande, calculée d'après d'autres bus, etc.).
+
+**La négociation des options sur l'attelage** (décidé le 2026-12-26). Le problème : un lien vérifie à la poignée de main que les deux côtés ont le même contrat (MD5) ; une option d'un seul côté le ferait refuser, et casserait la compatibilité minimale. Ce qui existe : les **canaux candidats** du lien entre nœuds ([handshake/README.md](../src/core/system/combus/protocol/handshake/README.md), « Candidate Channels ») : des canaux ajoutés après les stables ; si les deux bouts ont les mêmes candidats, le lien passe tout (mode *next*), sinon les stables seuls (mode *stable*), les candidats restant à leur valeur par défaut ; la négociation choisit le mode, jamais le contrat, et ne fait jamais tomber le lien. Décidé, en deux temps :
+- **d'abord, les options de l'attelage sont les candidats du lien** : rien à écrire dans le protocole, la base est garantie. La limite, documentée : c'est tout ou rien (un camion à quatre options et une remorque à deux retombent sur la base seule) ; règle simple : une remorque qui veut une option les prend toutes ;
+- **plus tard, si le besoin se fait sentir, des options en groupes** : chaque surcouche avec sa propre empreinte, la poignée de main annonce la liste des groupes, le lien passe leur intersection. Une évolution du protocole, à faire avec le chantier des transports ou de l'attelage. Elle sépare aussi deux usages que les candidats mêlent aujourd'hui : les options et les changements de version d'un firmware.
+
+## 3 quinquies. Les feux du dumper et le rendu (décidé le 2026-12-26)
+
+**Le Volvo prend les quatre surcouches** (`light_front`, `light_beacon`, `light_work`, `light_cab`), rendues par sa carte auxiliaire de son et de lumière : sa carte mère est déjà bien prise. Un cas d'école deux en un : le module sur une extension, et le contrat d'attelage complet.
+
+**Les signaux en numérique, les traitements en analogique** : les commandes de la norme restent numériques (« position », « stop »…). Les niveaux sont du rendu, réglés dans la config des sorties de la carte des feux : une même LED rouge à 30 % pour la position et à 100 % pour le stop, la sortie prenant le niveau le plus fort des commandes qui la concernent. Un canal analogique ne se justifierait que pour une commande qui porte elle-même un niveau (un variateur), aucune aujourd'hui.
+
+**L'exception : la centrale clignotante sur la carte mère**, sous des conditions strictes de timing. Comme sur un vrai camion (la centrale est dans le tracteur, la prise 13 broches porte le clignotement lui-même), un seul générateur de rythme : le camion, sa carte auxiliaire et la remorque sont synchronisés par construction.
+- `INDICATOR_LEFT_BUS` et `INDICATOR_RIGHT_BUS` portent **le rythme**, pas la demande ; `HAZARDS_BUS` reste la commande, et la centrale allume les deux clignotants ;
+- un seul générateur, sur la carte mère ; un front arrive avec au plus une trame de retard (quelques dizaines de ms, invisible à 1,5 Hz) ; à la perte du lien, la valeur sûre éteint le clignotant ;
+- c'est **le seul traitement de feux de la carte mère** : tout le reste suit le §3.
+- À préciser à la question 6 : la période, et ce que « strict » demande au lien (sa période d'émission face à la période du clignotant).
+
+**L'effet xénon** : oui, un petit bloc d'effet à l'allumage (une montée et un scintillement) sur la carte des feux.
+
+**Le néopixel : par le cas C**, une puce programmée qui pilote elle-même les LED adressables et reçoit les consignes RGB par un lien du projet : le timing des WS2812 (à la microseconde, coupé par les interruptions du Bluetooth de l'ESP32) y est réglé par construction. C'est l'idée générale d'un firmware plutôt qu'une puce propriétaire : la maintenance est plus facile à long terme. Écarté pour l'instant : les WS2812 pilotées par la carte qui fait aussi tourner le Bluetooth (l'instabilité de l'ancien module).
+
+**Le matériel : un firmware compilé uniquement** (propriétaire). Le prix d'une puce programmable et celui d'un pilote PWM passif (PCA9685) sont proches ; les LED adressables imposent de toute façon une puce de commande sur une remorque ; et les remorques auront besoin du Wi-Fi (ESP-NOW). On simplifie donc le concept : **le cas C ne garde que la puce programmée**, et cette puce sera un ESP32, comme pour le module son actuel. Les expandeurs passifs (MCP23017, qui ne fait de toute façon que allumé / éteint, PCA9685) sortent du concept ; le §3 bis garde leur détection par port déclaré comme piste, pour le jour où il en faudrait un.
+
+**La capacité des sorties** (remarque du propriétaire) : chaque sortie déclarée dans `sigDev` porte sa capacité, `onoff` (allumé / éteint seulement) ou `pwm` (niveaux, fondus, xénon) ; chaque feu de la config de la machine dit ce qu'il demande (position et stop sur une même LED : `pwm` ; xénon : `pwm` ; un voyant : `onoff`). Les canaux de la norme restent numériques : c'est la sortie qui a une capacité, pas le bus. La vérification :
+- **à la compilation** pour les sorties de la carte elle-même (sa config est connue au build) : un ESP32 a 16 canaux PWM (LEDC), déjà en partie pris par les moteurs et les servos ; plus de feux `pwm` que de canaux libres refuse le build, avec un message clair ;
+- **au boot** pour une puce programmée : sa poignée de main décrit ses sorties et leurs capacités ; une demande impossible est refusée ou signalée, comme un contrat qui ne colle pas.
+
+## 3 sexies. La commande (décidé le 2026-12-26)
+
+**Deux sources pour un canal de la norme** (propriétaire) :
+- **piloté par la télécommande** : une entrée du pilote (un `_BTN`) arrive par la source de commandes, et une chaîne de la carte mère en fait le canal de la norme ;
+- **émulé** : une chaîne calcule le canal à partir d'autres bus, sans le pilote (la centrale clignotante, un clignotant automatique au braquage, un gyrophare quand la benne bouge…).
+
+Dans les deux cas, c'est une chaîne, seule autrice de son bus : un modèle de chaîne au cœur, qu'une machine remplace par sa propre copie (le remplacement par couche). Une commande peut combiner les deux : le bouton du clignotant (télécommande) entre dans la centrale clignotante (émulée), qui écrit le rythme.
+
+**Les feux comme indicateurs d'état** (propriétaire) : oui, les feux peuvent signaler certains états de la machine (une faute, le démarrage…). Ce sont des entrées de plus du module de feux, lues sur la carte des feux dans les canaux `SYSTEM` diffusés (`RUNLEVEL`, `FAILSAFE_HARD`, `FAILSAFE_SOFT`), jamais dans un contributeur (R2). Le détail de ce qu'ils montrent, et leur priorité sur les commandes, est la question 5.
+
+**Les boutons de la PS4 du dumper** (décidé le 2026-12-26). Pris : les deux sticks de gauche, le stick droit en vertical (la benne), L2, ROND, TRIANGLE, OPTIONS, SHARE, les quatre flèches, CARRÉ. Libres : CROIX, L1, R1, le pavé tactile, R2 (gâchette analogique), le stick droit en horizontal, PS. Écartés : L3 et R3 (appuyer sur un stick le fait bouger : la leçon du régulateur), PS (un appui long éteint la manette).
+
+| Bouton | Appui court | Appui long |
 |---|---|---|
-| 1 | `HALT`, rien de commandé | warnings qui clignotent |
-| 2 | `HALT`, `LIGHTS` commandé | warnings + codes |
-| 3 | `RUNNING`, batterie saine | pas de warnings |
-| 4 | `RUNNING`, `HAZARDS` commandé | warnings |
-| 5 | `RUNLEVEL` = 32767 (-1 une fois converti) | case `HALT` |
-| 6 | `RUNLEVEL` = 100 | case `HALT` |
-| 7 | `IDLE`, `RUNNING`, `SLEEPING` | inchangés |
+| L1 / R1 | clignotant gauche / droit (marche ou arrêt) | — |
+| L1 + R1 ensemble | warnings (marche ou arrêt) | — |
+| CROIX | cycle des feux : éteint → position → croisement → éteint | feux de route (marche ou arrêt) |
+| Pavé tactile | gyrophare (marche ou arrêt) | feux de travail (marche ou arrêt) |
 
-Une version Unity de ce tableau a été écrite (env `test_runlevel`, interpréteur réel et table réelle du dumper) puis retirée, faute de pouvoir compiler le module. Elle se retrouve dans l'historique de la session du 2026-10-27 ; à réécrire au premier build du module.
+L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick droit horizontal restent libres pour plus tard.
+
+**Les automatismes du dumper** (émulés) :
+- le stop et le recul, déduits de `BRAKE_BUS` et de `DIRECTION_BUS` par le module de feux ;
+- **le clignotant qui s'annule** quand la direction revient au centre après un virage, comme une vraie commande ;
+- **l'éclairage de cabine** allumé avec les feux de position ;
+- le gyrophare reste manuel (sur un vrai tombereau, il est souvent allumé en permanence) ; les feux de travail automatiques quand la benne bouge, écartés pour commencer (un feu qui s'allume seul peut surprendre), à réessayer sur le camion.
+
+## 3 septies. Le run level et les états (décidé le 2026-12-26)
+
+**Les feux à chaque niveau** :
+
+| Niveau | Feux |
+|---|---|
+| `IDLE` (contact coupé) | tout éteint ; les feux de position laissés allumés par le pilote, comme un véhicule garé, sont un choix de la config de la machine |
+| `STARTING` | un signal de démarrage (l'ancien code atténuait les feux pendant le démarreur, comme la chute de tension d'un vrai camion) |
+| `RUNNING` | les commandes et les automatismes, normalement |
+| `TURNING_OFF` | comme `RUNNING`, le temps de l'arrêt |
+| `SLEEPING` | tout éteint |
+| `SHUTDOWN` | **tout éteint** |
+
+**En `SHUTDOWN`, tout s'éteint par diffusion** (propriétaire ; R1 abandonnée). Un clignotement laisserait croire que toutes les parties du véhicule restent alimentées : c'est trompeur. La carte des feux reçoit `RUNLEVEL` = `SHUTDOWN` par la diffusion `SYSTEM`, ou perd le lien avec la carte mère, une faute dure qui éteint aussi son nœud : le même résultat, sans rythme de secours à écrire.
+
+**Les warnings sont réservés à la faute douce** (`FAILSAFE_SOFT`) : elle renvoie la machine en `IDLE`, arrêtée mais vivante, le sens même des warnings (« véhicule arrêté, attention »). La carte mère tourne encore : la centrale clignotante (§3 quinquies) en fait le rythme et le diffuse.
+
+**La priorité**, du plus fort au plus faible :
+1. `SHUTDOWN` : tout éteint, quoi que demandent les commandes ;
+2. la faute douce : les warnings, par-dessus les clignotants du pilote ; le reste suit le niveau (`IDLE`) ;
+3. le niveau (le tableau ci-dessus) ;
+4. les commandes du pilote et les automatismes.
+
+**R3 suit** : un run level hors de l'énumération prend la case la plus sûre, désormais « tout éteint ».
+
+## 3 octies. Les effets et la preuve (décidé le 2026-12-26)
+
+**Les réglages par défaut** (propriétaire) : les valeurs ci-dessous sont les réglages par défaut des blocs du module, **personnalisables par la config d'un type ou d'une machine** (la config de sa chaîne, comme les autres réglages du projet).
+
+| Effet | Par défaut | Note |
+|---|---|---|
+| Clignotant | 1,5 Hz (90 par minute, la norme routière), rapport 50 % | |
+| Timing de la centrale | le lien émet au moins 4 trames par demi-période du clignotant (une trame toutes les 80 ms au plus à 1,5 Hz), vérifié au build | la condition stricte de l'exception (§3 quinquies) : un front qui arrive en retard, et variable, rendrait le clignotant irrégulier. Les liens actuels tournent bien plus vite : un garde-fou |
+| Niveaux | position 30 %, stop 100 %, croisement 60 %, route 100 % | à essayer sur le matériel |
+| Xénon | à l'allumage, un flash bref, puis une montée en environ 1 s, avec un léger scintillement | |
+| Fondu (incandescence) | 50 à 100 ms à l'allumage et à l'extinction | |
+| Signal de démarrage | les feux atténués à 50 % pendant `STARTING` | |
+
+**Le gyrophare : un modèle extensible**, deux types :
+- **« motif »** : des LED rendues par le module (le double flash de deux LED déphasées, une rotation sur plusieurs LED) ;
+- **« externe »** : un appareil du commerce qui fait son propre effet. Le module ne lui envoie que son **alimentation** (une sortie allumé / éteint) et son **mode** (des impulsions sur une sortie servo, une impulsion par mode suivant). L'appareil part de son mode 1 à la mise sous tension ; le module compte les impulsions pour arriver au mode voulu. `sigDev` a donc une troisième capacité de sortie, `servo` (la bibliothèque ServoCore existe). Le gyrophare du Volvo est de ce type ; il n'utilise aujourd'hui que son mode 1, et s'allume au boot avec l'alimentation : la sortie d'alimentation suffit pour commencer.
+
+**La preuve** :
+1. **sans le matériel**, sur la carte de test : les chaînes de la norme (la centrale clignotante, les automatismes, la priorité des états) et le module de feux en simulation, une suite Unity comme `test_chains_volvo` ;
+2. **avec la carte auxiliaire** : la liaison avec la carte mère, la détection au boot, le rendu réel des LED ;
+3. **avec une remorque** : pas possible aujourd'hui. Si besoin, le module son sera configuré en remorque temporaire pour les essais de l'attelage et de la négociation des options.
+
+## 4. Règles déjà validées, et ce qui reste à revoir
+
+Validées pendant le link rework (2026-10-27), toujours justes :
+- **R2. Les feux ne lisent jamais un contributeur du failsafe** (`VBAT_FAIL`) : seulement les agrégats `FAILSAFE_HARD`, `FAILSAFE_SOFT`, ou le run level. Raison : un contributeur est remis à vrai après chaque lecture (preuve de vie) ; les warnings clignoteraient en permanence.
+- **R3. Une valeur hors de l'énumération du run level** (négative, ou ≥ `COUNT`) prend la case la plus sûre.
+
+Abandonnée (question 5, 2026-12-26) :
+- **R1** disait « en `HALT`, les warnings clignotent, comme sur un véhicule en panne ». `HALT` est devenu **`SHUTDOWN`, l'extinction du nœud** (2026-12-18), et un clignotement y serait trompeur : en `SHUTDOWN`, tout s'éteint ; les warnings vont à la faute douce (§3 septies).
+
+Les canaux existants :
+- **dans le catalogue** ([light.cb](../src/core/config/combus/channels/light.cb)), en `BASE` : `LIGHTS_BUS`, `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`, `HAZARDS_BUS`. Aucune chaîne ne les écrit aujourd'hui ;
+- **dans le dumper** : `BRAKING` (`SYSTEM`), attendu d'un « futur module motion ». Sans doute à retirer : la traction publie déjà `BRAKE_BUS` (le frein) et `DIRECTION_BUS` (le sens), qui suffisent pour le stop et le recul (question 4).
+
+Le « Light module v2 » de [deferred_features.md](deferred_features.md) §5 (une table de descripteurs par LED, un masque de run level par LED) date d'avant les chaînes, les blocs et les modules : l'idée de la table reste, sa forme sera celle du module.
 
 ---
 
-## 5. Pistes pour le rework
+## Annexe A. L'ancien module (avril 2026) : la liste de ce qu'il savait faire
 
-- Décider ce qui migre vers des processors `CbProc` (masques par runlevel, interpréteur) et ce qui reste du pilotage matériel (`light_core`, `statusLED`, néopixel).
-- Channels manquants : feux de route, gyrophare, appel de phares (`flasher`, TBD) ; à déclarer dans `light.cb` (change le MD5 `BASE` du dumper).
-- Brancher l'appel dans la boucle, déclarer un `LightPort` dans une board config, poser `LIGHT_ENABLE` dans un env.
-- Thème `light` : flag de traitement `HAS_LIGHT_PROC` (règle des thèmes, archive [ComBus processors](<archives/2026-12 - ComBus processors.md>)).
+À lire comme une liste de besoins, pas comme du code à reprendre. Environ 1 800 lignes, dans `src/core/system/light/` et `src/core/config/machines/dumper_truck/light/` :
+- **deux couches** : une table de masques par run level (`kRunLevelMask`) et un masque calculé depuis le bus à chaque cycle (`light_interpreter.cpp`) ; un canal s'allume si l'un des deux le demande ;
+- **les types de feux** (`light_core.cpp`) : feu simple PWM avec effet xénon, clignotant avec feu de position latéral, feu arrière (position et stop), gyrophare, atténuation pendant le démarrage ; tout s'éteint quand le masque du run level vaut 0 ;
+- **la sortie matérielle** : `light_init()` réserve les sorties PWM d'après la config de la carte (`LightPort`) ; un gyrophare à servo (`light_servo_beacon`) ;
+- **une barre néopixel** : cinq animations reprises du projet d'origine ;
+- **la config d'un dumper** : `dumper_truck_lights.h` (les canaux de LED, les clignotants, le néopixel, la table par run level).
+
+Il ne tournait pas : rien ne l'appelait, rien ne le compilait (aucun env ne définit `LIGHT_ENABLE`), et il lisait trois canaux disparus (`LOW_BEAM`, `HIGH_BEAM`, `ROOF_LIGHT`). Ses défauts de fond : les warnings permanents (lecture de `VBAT_FAIL`, d'où R2), tout éteint en `HALT` (d'où R1), une lecture hors du tableau des run levels (d'où R3), un `hazardsWhile5thWheelOpen` jamais fini, des lectures directes du bus au lieu des accesseurs.
+
+<!-- EOF WIP - Light rework.md -->

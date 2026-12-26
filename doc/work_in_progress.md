@@ -14,6 +14,6 @@ A closed work site leaves a frozen archive in [archives/](archives/), in French:
 * [Key source](<archives/2026-12 - Key source.md>) — the key belongs to the source: the automatic key, the delays at 0; closed on 2026-12-26
 
 * [Master](<WIP - Master.md>) — entry point of the work sites
-* [Light rework](<WIP - Light rework.md>) — state of the light module and the rules decided for it
+* [Light rework](<WIP - Light rework.md>) — the specification of the light module, decided point by point
 * [Remote firmware](<WIP - Remote firmware.md>) — the firmware of the remote: what exists, what remains to build
 * [Node transports](<WIP - Node transports.md>) — ESP-NOW first, then I2C and CAN; several peers on a link; the `SYSTEM` contract between boards
