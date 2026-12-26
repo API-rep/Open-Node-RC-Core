@@ -23,6 +23,7 @@
 #include <core/system/combus/combus_access.h>                     // combus_get_analog()
 #include <core/system/input/ps4/ps4_backend.h>                    // ps4_backend_begin(), ps4_backend_sample_age_ms(), ps4_backend_refresh()
 #include <core/config/machines/dumper_truck/inputs/ps4_map.h>     // kPs4TypeMap, ps4_instance_map()
+#include <core/system/modules/key/cb_key.h>                       // kKeyEmulatedShortMs
 
 
 
@@ -78,11 +79,16 @@ static const RemoteInputs kRestInputs = {
 	{ combus::peer::kRemoteDigitalRestInputs, combus::peer::kRemoteDigitalRestInputCount },
 };
 
+	/// The key a source without a key button turns at each take-over (none here: the PS4 has TRIANGLE).
+static const DigitalComBusID kKeyInput = DigitalComBusID::KEY_BTN;
+static_assert(kRemoteKeyPulseMs == kKeyEmulatedShortMs, "the key of a source without a key button must be a short pulse of the key module");
+
 static RemoteSources s_sources = {
-	.devs   = kSources,
-	.count  = static_cast<uint8_t>(std::size(kSources)),
-	.inputs = kInputs,
-	.rest   = kRestInputs,
+	.devs     = kSources,
+	.count    = static_cast<uint8_t>(std::size(kSources)),
+	.inputs   = kInputs,
+	.rest     = kRestInputs,
+	.keyInput = &kKeyInput,
 };
 
 
@@ -103,7 +109,6 @@ void input_sources_begin( void )
 	/// The runlevel chain refuses a start while an input is held: a press of the key says which one.
 static void logRefusedStart( const ComBus& bus )
 {
-#if defined(HAS_IGNIT_KEY)
 	static bool s_keyWasPressed = false;
 
 	const bool     pressed  = bus.digitalBus[static_cast<uint8_t>(DigitalComBusID::KEY_BTN)].value;
@@ -117,9 +122,6 @@ static void logRefusedStart( const ComBus& bus )
 	}
 
 	s_keyWasPressed = pressed;
-#else
-	(void)bus;
-#endif
 }
 
 

@@ -14,7 +14,7 @@ Rules validated by the owner:
     computed by the chains of a machine type live under
     core/config/machines/<type>/processors/, not in the generic core;
     the exception is KEY_ACTIVE, the request of the key, which belongs to the key module
-    (core/system/modules/key/key_active.cb, requires HAS_IGNIT_KEY), generic to every machine.
+    (core/system/modules/key/key_active.cb, requires HAS_INPUT_PROC and HAS_REMOTE), generic to every machine.
 """
 
 from __future__ import annotations
@@ -94,7 +94,7 @@ def test_generic_core_holds_no_dumper_channel():
 
 
 @pytest.mark.parametrize("cid,requires,theme", [
-    ("KEY_ACTIVE", {"HAS_INPUT_PROC", "HAS_IGNIT_KEY"}, "input"),
+    ("KEY_ACTIVE", {"HAS_INPUT_PROC", "HAS_REMOTE"}, "input"),
 ])
 def test_computed_states_are_produced_by_their_processing_board(channels, cid, requires, theme):
     """Only the board that runs the chain declares the channel uplink: the others get it by diffusion."""

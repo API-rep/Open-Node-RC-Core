@@ -399,7 +399,7 @@ def _run_synthetic(seed: int, tmp: Path):
 TYPE_DIR, TYPE_FLAG = "dumper_truck", "MACHINE_TYPE_DUMPER_TRUCK"
 MACHINE = "MACHINE_VOLVO_A60H_BRUDER"          # the machine whose own chains (its key) join the stack
 POOL = ["HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE", "HAS_RUNLEVEL_MANAGER", "HAS_INPUT_PROC", "HAS_SIM_PROC",
-        "HAS_IGNIT_KEY", "HAS_POWER_SWITCH", "HAS_FAILSAFE_VBAT", "HAS_FAILSAFE_BOARD_LINK"]
+        "HAS_POWER_SWITCH", "HAS_FAILSAFE_VBAT", "HAS_FAILSAFE_BOARD_LINK"]
 MONKEY_MACHINE = "machines/config/machines/monkey/chains"
 MONKEY_TYPE = "core/config/machines/monkey_type/chains"
 _HOOK = None

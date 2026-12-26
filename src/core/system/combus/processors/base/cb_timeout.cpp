@@ -15,6 +15,12 @@ void cb_timeout_fn(CbProc* proc, int32_t& value, bool& /*claimed*/) {
 	const auto* cfg   = static_cast<const CbTimeoutCfg*>(proc->cfg);
 	auto*       state = static_cast<CbTimeoutState*>(proc->state);
 
+		// Check: 0 is no timeout at all
+	if (cfg->timeoutMs == 0u) {
+		state->counting = false;
+		return;
+	}
+
 		// Check the window: the value (`from`, or any), what there is left to do, and the lever
 	const bool inValue = !cfg->from.has_value() || value == cfg->from.value();
 

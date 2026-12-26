@@ -31,7 +31,7 @@ TYPE_DIR = "dumper_truck"
 # The flags of the env volvo_A60H_bruder, without the parts of the traction module.
 VOLVO = {"IS_MACHINE", "IS_MAINBOARD", "MACHINE_TYPE_DUMPER_TRUCK", "MACHINE_VOLVO_A60H_BRUDER",
          "HAS_REMOTE", "HAS_REMOTE_PS4", "HAS_FAILSAFE", "HAS_FAILSAFE_VBAT", "HAS_FAILSAFE_BOARD_LINK",
-         "HAS_FAILSAFE_NODE_LINK", "HAS_RUNLEVEL_MANAGER", "HAS_IGNIT_KEY", "HAS_INPUT_PROC", "HAS_SIM_PROC",
+         "HAS_FAILSAFE_NODE_LINK", "HAS_RUNLEVEL_MANAGER", "HAS_INPUT_PROC", "HAS_SIM_PROC",
          "HAS_SIM_BRAKE"}
 
 # Present with the module whatever its sub-flags: the stages of its two chains of the core.

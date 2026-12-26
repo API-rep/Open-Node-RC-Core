@@ -14,7 +14,7 @@
 chain: key
 in:  KEY_ACTIVE
 out: KEY_ACTIVE
-requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_IGNIT_KEY, HAS_REMOTE]
+requires: [HAS_INPUT_PROC, HAS_RUNLEVEL_MANAGER, HAS_REMOTE]
 protected: chain
 
 block: cb_key_update

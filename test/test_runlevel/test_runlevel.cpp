@@ -699,6 +699,33 @@ void test_idle_timeout_does_not_leave_shutdown(void) {
     TEST_ASSERT_EQUAL(static_cast<int>(RunLevel::SHUTDOWN), rl());
 }
 
+  /** One call of the key block alone, at the hour `s_nowMs`; returns KEY_ACTIVE. */
+static int32_t keyCall(const CbKeyCfg& cfg, CbKeyState& st, int32_t button, RunLevel level, int32_t atRest) {
+    CbKeyIo io { .button = button, .level = static_cast<int32_t>(level), .atRest = atRest, .active = 0 };
+    cb_key_update(cfg, st, io);
+    return io.active;
+}
+
+void test_idle_timeout_at_zero_never_cuts_the_contact(void) {
+    const CbKeyCfg cfg { .idleTimeoutMs = 0u };
+    CbKeyState     st {};
+
+    keyCall(cfg, st, 1, RunLevel::IDLE, 1);                       // a short pulse
+    s_nowMs += kKeyEmulatedShortMs;
+    keyCall(cfg, st, 0, RunLevel::IDLE, 1);                       // released: requested
+    s_nowMs += kLoopMs;
+    TEST_ASSERT_EQUAL_INT32(1, keyCall(cfg, st, 0, RunLevel::RUNNING, 1));   // the run level took it: on
+
+    for (int i = 0; i < 10; i++) {                                // 20 min at rest
+        s_nowMs += kIdleMs;
+        TEST_ASSERT_EQUAL_INT32_MESSAGE(1, keyCall(cfg, st, 0, RunLevel::RUNNING, 1),
+                                        "idleTimeoutMs = 0 must never cut the contact");
+    }
+
+    s_nowMs += kLoopMs;
+    TEST_ASSERT_EQUAL_INT32(0, keyCall(cfg, st, 0, RunLevel::IDLE, 1));      // the machine stops: consumed, as before
+}
+
 
 // =============================================================================
 // THE POWER SWITCH  (HAS_POWER_SWITCH: POWER_SW raised in SHUTDOWN)
@@ -848,6 +875,7 @@ void setup() {
     RUN_TEST(test_idle_timeout_an_input_held_keeps_the_machine_running);
     RUN_TEST(test_idle_timeout_a_start_after_a_long_rest_does_not_fall_back_at_once);
     RUN_TEST(test_idle_timeout_does_not_leave_shutdown);
+    RUN_TEST(test_idle_timeout_at_zero_never_cuts_the_contact);
 
     UNITY_END();
 }

@@ -38,6 +38,8 @@ A source that is not alive keeps its hands off the inputs: the source manager wr
 
 **The start.** The same check guards the start by the key. The source manager publishes it on every cycle, `INPUTS_SAFE_INIT`: true when every input of the list is at its safe value. The runlevel chain of the machine sends a start back to `IDLE` while it is false; the start never comes back by itself, the driver releases and presses again. It is the position of the commands, not their health: during a loss the inputs are at their safe value, and it is true.
 
+**A source without a key button.** A basic RC receiver has no key button, but it must still start the machine. Such a source declares `autoKey` in its `RemoteSourceDev`, and the board gives the key input to the source manager (`keyInput`, `KEY_BTN` on the dumper truck). Each time this source takes over, once its inputs are at rest, the source manager presses the key for it: a short pulse of 60 ms, written after the mapper. The machine starts as with a real key. When the source comes back after a loss, it takes over again and the machine starts again by itself. The same source that keeps driving never presses the key again. The key module explains the rest ([key module](../modules/key/README.md)).
+
 **The loss.** On a board that compiles a source module, the source manager writes `NODE_LINK_FAIL`: no source, or several. It also folds in the loss of the other links to another node (`combus_links_lost()`). On any other board, the link supervisor writes it, as before.
 
 **In the loop**, the source manager runs right after the reception of the links, before the failsafe and the processing chains: they always read the inputs of this cycle.

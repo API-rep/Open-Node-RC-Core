@@ -5,14 +5,15 @@
 #   board that acquires the commands (HAS_REMOTE): see inputs/input.cb.
 #   Read by the key module (src/core/system/modules/key/): a short pulse asks to run, a long one to stop.
 # - The request it produces, KEY_ACTIVE, belongs to the run-level module, not to the type:
-#   src/core/system/modules/runlevel/key_active.cb (SYSTEM, requires HAS_IGNIT_KEY).
+#   src/core/system/modules/key/key_active.cb (SYSTEM, requires HAS_INPUT_PROC and HAS_REMOTE).
+#   A source without a key button gets the key turned by the source manager (autoKey).
 #
 # INTENTION (2026-12-17, to read before touching the remote): KEY_BTN is declared here
-#   on HAS_REMOTE only, so every machine carries it in the remote link, key or not.  The target is
-#   `requires: [HAS_REMOTE, HAS_IGNIT_KEY]`, with the remote inheriting the flags of the machine it
-#   drives (physical button, menu option, channel in the frame of the link).  That needs the
-#   profile of a driven machine on the remote side first: see doc/WIP - Remote firmware.md, section 6.
-#   The buttons will then migrate to their module (as KEY_ACTIVE did), with a creation guard.
+#   on HAS_REMOTE only, so every machine carries it in the remote link.  Since 2026-12-24 every
+#   machine driven by a command source has the key module (no HAS_IGNIT_KEY any more): whether the
+#   key is a button is a matter of the source.  The buttons may still migrate to their module (as
+#   KEY_ACTIVE did), with the profile of a driven machine on the remote side: see
+#   doc/WIP - Remote firmware.md, section 6.
 # - safeAtInit: false: the key is pressed precisely to start, so it never has to
 #   be found at rest (src/core/system/input/inputs_safe_init.cb).
 #

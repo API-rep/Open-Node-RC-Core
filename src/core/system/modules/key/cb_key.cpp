@@ -86,8 +86,8 @@ static void nextState(const CbKeyCfg& cfg, CbKeyState& st, KeyPulse pulse, const
 				st.state = kOff;
 				break;
 			}
-				// The pilot has left every input at rest: he cuts the contact
-			if (io.atRest != 0 && io.level == static_cast<int32_t>(RunLevel::RUNNING)) {
+				// The pilot has left every input at rest: he cuts the contact (0: never)
+			if (cfg.idleTimeoutMs != 0u && io.atRest != 0 && io.level == static_cast<int32_t>(RunLevel::RUNNING)) {
 				if (!st.resting) {
 					st.resting = true;
 					st.restMs  = now;
