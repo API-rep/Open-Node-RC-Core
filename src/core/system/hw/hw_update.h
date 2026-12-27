@@ -74,6 +74,18 @@ inline constexpr HwRunLevelPolicy kHwMotorPolicy = {{
 }};
 
 
+	/// A light: alive at every level but sleep and shutdown (the priority of the states is in the
+	/// chains of the lights: what a light shows at each level is their choice, not this policy's).
+inline constexpr HwRunLevelPolicy kHwLightPolicy = {{
+	HwDevMode::DRIVEN,     // IDLE: the parking lights, the warnings of a soft fault
+	HwDevMode::DRIVEN,     // STARTING
+	HwDevMode::DRIVEN,     // RUNNING
+	HwDevMode::DRIVEN,     // TURNING_OFF
+	HwDevMode::SLEEP,      // SLEEPING: everything off
+	HwDevMode::SLEEP,      // SHUTDOWN: everything off
+}};
+
+
 /**
  * @brief The policy of a DC device, from its type.
  *

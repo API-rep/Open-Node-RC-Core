@@ -25,9 +25,9 @@ static RunLevel s_lastLevel = RunLevel::NOT_YET_SET;
 // 2. API
 // =============================================================================
 
-const HwRunLevelPolicy& hw_dc_policy(DcDevType /*type*/)
+const HwRunLevelPolicy& hw_dc_policy(DcDevType type)
 {
-	return kHwMotorPolicy;   // every DC device is a motor or an actuator today
+	return (type == DcDevType::LIGHT) ? kHwLightPolicy : kHwMotorPolicy;
 }
 
 

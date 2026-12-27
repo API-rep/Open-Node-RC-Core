@@ -8,8 +8,14 @@
  *   - `SLEEP`:            stop, sleep, disable;
  *   - `STANDBY`:          stop, wakeup, disable;
  *   - `ARMED`, `DRIVEN`:  stop, wakeup, enable;
- *   - applied from its bus: the raw bus mapped on −100..+100 percent, inverted by `polInv`, then run.
- *   A device without a bus is never run.
+ *   - applied from its bus, by the signal of the device:
+ *     - a motor (`PWM_TWO_WAY_NEUTRAL_CENTER`): the raw bus mapped on −100..+100 percent, inverted
+ *       by `polInv`;
+ *     - a level (`PWM_ONE_WAY`): the logical value of its analog channel on 0..100 percent;
+ *     - on or off (`ON_OFF`): 100 when its digital channel is true or its analog channel above 0,
+ *       else 0.
+ *   A device without a bus is never run.  How a run reaches the hardware (a PWM duty, a bare
+ *   output) is the business of the verbs.
  *
  *   The verbs are a table of functions: the real one drives the DcMotorCore objects
  *   (`drv_dev_backend()`), a test gives a fake one.
@@ -58,5 +64,23 @@ struct DcDrvOps {
  */
 
 const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
+
+
+/**
+ * @brief What is wrong with a DC device, or nullptr when it is right.
+ *
+ * @details Checked at boot by checkDrvHwConfig(), after the clones inherit their fields:
+ *   - exactly one channel: analog (`comChannel`) or digital (`digitalChannel`);
+ *   - a digital channel only for an `ON_OFF` device;
+ *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;
+ *   - its port delivers its signal (`DriverPort::caps`).  Only the capability of the port counts,
+ *     never its family: a DC device on a port of another family is an exception the future norm
+ *     of the ports will allow.
+ *
+ * @param dev  The device, its clone fields inherited.
+ * @return The problem, as a short text for the log; nullptr when the device is right.
+ */
+
+const char* dc_dev_problem(const DcDevice& dev);
 
 // EOF dc_backend.h

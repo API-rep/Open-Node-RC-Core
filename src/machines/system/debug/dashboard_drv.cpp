@@ -31,6 +31,7 @@ static const char* drvSignalStr(DcDrvSignal s) {
 		case DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER: return "PWM_BIPOLAR";
 		case DcDrvSignal::PWM_ONE_WAY:                return "PWM_ONE_WAY";
 		case DcDrvSignal::SERVO_SIG_NEUTRAL_CENTER:   return "SERVO_SIG";
+		case DcDrvSignal::ON_OFF:                     return "ON_OFF";
 		case DcDrvSignal::UNDEFINED:              return "---";
 		default:                                  return "---";
 	}
@@ -41,6 +42,7 @@ static const char* devTypeStr(DcDevType t) {
 		case DcDevType::DC_MOTOR:   return "DC motor";
 		case DcDevType::DC_ACTUATOR: return "DC actuator";
 		case DcDevType::SOLENOID:   return "Solenoid";
+		case DcDevType::LIGHT:      return "Light";
 		case DcDevType::UNDEFINED:  return "---";
 		default:                    return "---";
 	}
@@ -127,6 +129,11 @@ static void render_drv_view() {
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			dLine("  %2d  %-32.32s  %2u   %6u  %+4d%%  %-7s  %s",
 			      d.ID, name, chIdx, raw, pct, d.polInv ? "INV" : "---", pwmStr);
+		} else if (d.digitalChannel.has_value()) {
+			uint8_t chIdx = static_cast<uint8_t>(d.digitalChannel.value());
+			bool    on    = s_bus->digitalBus[chIdx].value;
+			dLine("  %2d  %-32.32s  d%-2u  %6s  %4s   %-7s  %s",
+			      d.ID, name, chIdx, on ? "ON" : "OFF", on ? "100%" : "0%", d.polInv ? "INV" : "---", "on/off");
 		} else {
 			dLine("  %2d  %-32.32s  --     --    --%   %-7s  %s  (clone)",
 			      d.ID, name, d.polInv ? "INV" : "---", pwmStr);
@@ -214,6 +221,8 @@ static void render_drv_detail() {
 			uint8_t ch = static_cast<uint8_t>(d.comChannel.value());
 			if (d.pwmFreq) snprintf(chStr, sizeof(chStr), "ch%u @ %u Hz", ch, (unsigned)*d.pwmFreq);
 			else           snprintf(chStr, sizeof(chStr), "ch%u", ch);
+		} else if (d.digitalChannel.has_value()) {
+			snprintf(chStr, sizeof(chStr), "digital ch%u", static_cast<unsigned>(d.digitalChannel.value()));
 		} else {
 			snprintf(chStr, sizeof(chStr), "---");
 		}

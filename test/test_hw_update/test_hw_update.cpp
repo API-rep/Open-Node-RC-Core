@@ -344,6 +344,164 @@ void test_a_device_is_applied_only_in_driven_and_on_every_loop(void)
 }
 
 
+// =============================================================================
+// THE LIGHTS AND THE ON/OFF OUTPUTS (part 2)
+// =============================================================================
+
+	/// A LED with levels on BRAKE_BUS (a channel at zero at its start), an on/off output on the
+	/// digital HORN_BUS, an on/off LED on the analog BRAKE_BUS.
+static DcDevice s_lightDevs[] = {
+	{ .ID = 0, .infoName = "level LED",  .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
+	{ .ID = 1, .infoName = "horn relay", .drvPort = nullptr, .DevType = DcDevType::SOLENOID,
+	  .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS },
+	{ .ID = 2, .infoName = "on/off LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::ON_OFF, .comChannel = AnalogComBusID::BRAKE_BUS },
+};
+
+static EnvCfg s_lights = { .infoName = "lights", .dcDev = s_lightDevs, .dcDevCount = 3u, .srvDev = nullptr, .srvDevCount = 0u };
+
+	/** Boot the light machine on the DC backend and the fake verbs, at IDLE (a light is DRIVEN there). */
+static void bootLights(void)
+{
+	HwBackends backends;
+	backends.dc = &dc_backend(s_lights, kFake);
+	hw_update_init(s_lights, backends);
+	clearCalls();
+}
+
+static void lightsLoop(void) { setLevel(RunLevel::IDLE); hw_update(s_lights, comBus); }
+
+
+void test_a_light_is_driven_at_idle_and_off_in_sleep_and_shutdown(void)
+{
+	bootLights();
+	lightsLoop();
+	expectCalls(0u, "swer", "a light at IDLE: entered DRIVEN, then applied");
+
+	clearCalls();
+	setLevel(RunLevel::SLEEPING);
+	hw_update(s_lights, comBus);
+	expectCalls(0u, "sSd", "a light in SLEEPING: off");
+
+	clearCalls();
+	setLevel(RunLevel::SHUTDOWN);
+	hw_update(s_lights, comBus);
+	expectCalls(0u, "sSd", "a light in SHUTDOWN: off");
+
+	bootOnGeneric();                                  // the policy, on the generic backend
+	const RunLevel driven[] = { RunLevel::IDLE, RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF };
+	for (RunLevel level : driven) {
+		TEST_ASSERT_EQUAL(static_cast<int>(HwDevMode::DRIVEN), static_cast<int>(hw_dc_policy(DcDevType::LIGHT).mode[static_cast<uint8_t>(level)]));
+	}
+}
+
+
+void test_a_one_way_level_is_the_logical_bus_on_zero_to_one_hundred(void)
+{
+	bootLights();
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 0);
+	lightsLoop();
+	TEST_ASSERT_EQUAL_FLOAT(0.0f, lastSpeed(0u));
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal));
+	lightsLoop();
+	TEST_ASSERT_EQUAL_FLOAT(100.0f, lastSpeed(0u));
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal / 2u));
+	lightsLoop();
+	TEST_ASSERT_FLOAT_WITHIN(1.0f, 50.0f, lastSpeed(0u));
+}
+
+
+void test_an_on_off_output_follows_its_digital_channel(void)
+{
+	bootLights();
+	setLevel(RunLevel::RUNNING);                      // a SOLENOID keeps the policy of a motor: driven in RUNNING only
+
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, true);
+	hw_update(s_lights, comBus);
+	TEST_ASSERT_EQUAL_FLOAT(100.0f, lastSpeed(1u));
+
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, false);
+	hw_update(s_lights, comBus);
+	TEST_ASSERT_EQUAL_FLOAT(0.0f, lastSpeed(1u));
+
+	clearCalls();
+	setLevel(RunLevel::IDLE);
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, true);
+	hw_update(s_lights, comBus);
+	expectCalls(1u, "swd", "a SOLENOID at IDLE: STANDBY, never driven");
+}
+
+
+void test_an_on_off_output_on_an_analog_channel_is_on_above_zero(void)
+{
+	bootLights();
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 1);
+	lightsLoop();
+	TEST_ASSERT_EQUAL_FLOAT(100.0f, lastSpeed(2u));
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 0);
+	lightsLoop();
+	TEST_ASSERT_EQUAL_FLOAT(0.0f, lastSpeed(2u));
+}
+
+
+
+// =============================================================================
+// THE CHECK OF A DC DEVICE AT BOOT (dc_dev_problem)
+// =============================================================================
+
+	/// A H-bridge (the default capability), a MOSFET on a PWM pin, a bare output.
+static const DriverPort kHBridge = { .ID = 0, .infoName = "H-bridge", .pwmPin = 5 };
+static const DriverPort kMosfet  = { .ID = 1, .infoName = "MOSFET",   .pwmPin = 6, .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF };
+static const DriverPort kBare    = { .ID = 2, .infoName = "bare",     .pwmPin = 7, .caps = PortCap::ON_OFF };
+
+
+void test_the_check_accepts_the_right_devices(void)
+{
+	const DcDevice motor  = { .ID = 0, .infoName = "motor",  .drvPort = &kHBridge, .DevType = DcDevType::DC_MOTOR,
+	                          .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
+	const DcDevice level  = { .ID = 1, .infoName = "level",  .drvPort = &kMosfet,  .DevType = DcDevType::LIGHT,
+	                          .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS };
+	const DcDevice relay  = { .ID = 2, .infoName = "relay",  .drvPort = &kBare,    .DevType = DcDevType::SOLENOID,
+	                          .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS };
+	const DcDevice onoff  = { .ID = 3, .infoName = "on/off", .drvPort = &kBare,    .DevType = DcDevType::LIGHT,
+	                          .signal = DcDrvSignal::ON_OFF, .comChannel = AnalogComBusID::BRAKE_BUS };
+
+	TEST_ASSERT_NULL(dc_dev_problem(motor));
+	TEST_ASSERT_NULL(dc_dev_problem(level));
+	TEST_ASSERT_NULL(dc_dev_problem(relay));
+	TEST_ASSERT_NULL(dc_dev_problem(onoff));
+}
+
+
+void test_the_check_refuses_the_wrong_devices(void)
+{
+	const DcDevice both    = { .ID = 0, .infoName = "both",    .drvPort = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF,
+	                           .comChannel = AnalogComBusID::BRAKE_BUS, .digitalChannel = DigitalComBusID::HORN_BUS };
+	const DcDevice none    = { .ID = 1, .infoName = "none",    .drvPort = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF };
+	const DcDevice digital = { .ID = 2, .infoName = "digital", .drvPort = &kMosfet, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
+	                           .digitalChannel = DigitalComBusID::HORN_BUS };
+	const DcDevice twoWay  = { .ID = 3, .infoName = "light",   .drvPort = &kHBridge, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
+	                           .comChannel = AnalogComBusID::BRAKE_BUS };
+	const DcDevice levelOnBare = { .ID = 4, .infoName = "level", .drvPort = &kBare, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
+	                               .comChannel = AnalogComBusID::BRAKE_BUS };
+	const DcDevice motorOnMosfet = { .ID = 5, .infoName = "motor", .drvPort = &kMosfet, .DevType = DcDevType::DC_MOTOR,
+	                                 .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
+
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(both),          "two channels");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(none),          "no channel");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(digital),       "a digital channel on a level");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(twoWay),        "a light two ways");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(levelOnBare),   "levels on a bare output");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(motorOnMosfet), "a motor on a MOSFET");
+}
+
+
 void setup() {
 	delay(2000u);
 	UNITY_BEGIN();
@@ -361,6 +519,12 @@ void setup() {
 	RUN_TEST(test_no_device_and_no_backend_never_crash);
 	RUN_TEST(test_the_policy_of_a_motor_gives_each_level_its_mode);
 	RUN_TEST(test_a_device_is_applied_only_in_driven_and_on_every_loop);
+	RUN_TEST(test_a_light_is_driven_at_idle_and_off_in_sleep_and_shutdown);
+	RUN_TEST(test_a_one_way_level_is_the_logical_bus_on_zero_to_one_hundred);
+	RUN_TEST(test_an_on_off_output_follows_its_digital_channel);
+	RUN_TEST(test_an_on_off_output_on_an_analog_channel_is_on_above_zero);
+	RUN_TEST(test_the_check_accepts_the_right_devices);
+	RUN_TEST(test_the_check_refuses_the_wrong_devices);
 
 	UNITY_END();
 }

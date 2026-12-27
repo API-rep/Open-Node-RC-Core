@@ -56,6 +56,7 @@ typedef struct {
   std::optional<uint8_t> enPin;
   std::optional<uint8_t> slpPin;
   std::optional<uint8_t> fltPin;
+  uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
 } DriverPort;
 
 
@@ -123,6 +124,7 @@ typedef struct {
   std::optional<float> maxFwSpeed;              ///< maximum forward speed (0 to 100% - Defaut 100%)
   std::optional<float> maxBackSpeed;            ///< maximum backward speed (0 to 100% - Defaut 100%)
   const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
+  std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (the horn, POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
 } DcDevice;
 
 
