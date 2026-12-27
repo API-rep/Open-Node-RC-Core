@@ -81,6 +81,7 @@ static void applyParentConfig(const EnvCfg& config)
 				if (!child->pwmFreq)                           child->pwmFreq      = parent->pwmFreq;
 				if (!child->maxFwSpeed)                        child->maxFwSpeed   = parent->maxFwSpeed;
 				if (!child->maxBackSpeed)                      child->maxBackSpeed = parent->maxBackSpeed;
+				if (child->policy == nullptr)                  child->policy       = parent->policy;
 
 				parentIsFound = true;
 				break;

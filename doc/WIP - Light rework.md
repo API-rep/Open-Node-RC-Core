@@ -237,11 +237,13 @@ L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick
 
 **Une dette à retirer à la clôture** : `PATCH_MOTORS_FORCE_SLEEP`, le patch de diagnostic qui laisse tous les moteurs endormis, est gardé dans la politique des moteurs (`RUNNING` en `SLEEP`) ; à supprimer une fois le `hwUpdate` prouvé sur le camion (propriétaire : « ça sent le bricolage »).
 
-**L'étape (a) du chantier** devient :
-1. `hwUpdate`, avec la politique de run level par type de device, à comportement identique pour les moteurs et les servos ;
-2. la capacité sur `DriverPort`, `DcDevType::LIGHT` et le backend GPIO ;
-3. la table des `LightDev` et leur liaison au boot ;
-4. premiers utilisateurs : le klaxon et `POWER_SW`.
+**L'étape (a) du chantier**, faite le 2026-12-27 :
+1. `hwUpdate`, avec la politique de run level par type de device, à comportement identique pour les moteurs (commit `6c576fd`, essai du camion : rien ne change) ;
+2. la capacité des ports (`PortCap` : `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`, un masque, sans lien avec la famille du port), `DcDevType::LIGHT`, `DcDrvSignal::ON_OFF` et la sortie GPIO simple, un canal numérique optionnel (`digitalChannel`) pour un device `ON_OFF` commandé par un bus numérique (commit `74cf27a`, non-régression du camion) ;
+3. le remplacement de la politique par device (`DcDevice::policy`), avec `kHwAlwaysPolicy` (piloté à tous les niveaux, `SHUTDOWN` compris) ;
+4. **`POWER_SW`** : un modèle commenté dans la config du Volvo (un `DcDevice` `ON_OFF`, `kHwAlwaysPolicy`, sur un `DriverPort` posé sur la broche d'un connecteur servo à 3 broches, provisoire en attendant la norme des ports). Pas câblé sur le camion : il n'est pas utilisé aujourd'hui, et le rail servo n'y est pas alimenté.
+
+Déplacé à l'étape (d) : **la table des `LightDev`** et leur liaison au boot. Sans le module de feux qui la lit, elle ne ferait rien et ne se testerait que contre elle-même. Retiré de (a) : **le klaxon**, immatériel sur le Volvo (du son seulement) : il relève du module son (WIP Master §3 bis, `SigDevice`).
 
 ## 4. Règles déjà validées, et ce qui reste à revoir
 

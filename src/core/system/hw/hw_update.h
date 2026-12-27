@@ -86,14 +86,37 @@ inline constexpr HwRunLevelPolicy kHwLightPolicy = {{
 }};
 
 
+	/// Driven at every level, SHUTDOWN included: a device that must act when everything else stops
+	/// (the power switch POWER_SW, which cuts the power in SHUTDOWN).  Given to a device as its own
+	/// policy (`DcDevice::policy`), never by a type.
+inline constexpr HwRunLevelPolicy kHwAlwaysPolicy = {{
+	HwDevMode::DRIVEN,     // IDLE
+	HwDevMode::DRIVEN,     // STARTING
+	HwDevMode::DRIVEN,     // RUNNING
+	HwDevMode::DRIVEN,     // TURNING_OFF
+	HwDevMode::DRIVEN,     // SLEEPING
+	HwDevMode::DRIVEN,     // SHUTDOWN
+}};
+
+
 /**
- * @brief The policy of a DC device, from its type.
+ * @brief The policy of a DC device type.
  *
  * @param type  The type of the device.
  * @return The policy of that type.
  */
 
 const HwRunLevelPolicy& hw_dc_policy(DcDevType type);
+
+
+/**
+ * @brief The policy of a DC device: its own one (`DcDevice::policy`), else the one of its type.
+ *
+ * @param dev  The device.
+ * @return The policy it follows.
+ */
+
+const HwRunLevelPolicy& hw_dc_policy_of(const DcDevice& dev);
 
 
 

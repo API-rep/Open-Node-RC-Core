@@ -31,6 +31,12 @@ const HwRunLevelPolicy& hw_dc_policy(DcDevType type)
 }
 
 
+const HwRunLevelPolicy& hw_dc_policy_of(const DcDevice& dev)
+{
+	return (dev.policy != nullptr) ? *dev.policy : hw_dc_policy(dev.DevType);
+}
+
+
 /**
  * @brief Boot: every device enters `SLEEP`.
  *
@@ -80,13 +86,13 @@ void hw_update(const EnvCfg& config, const ComBus& bus)
 		// 2. A new run level: enter the modes
 	if (isNew) {
 		for (uint8_t i = 0u; i < config.dcDevCount; ++i) {
-			s_backends.dc->enter(i, hw_dc_policy(config.dcDev[i].DevType).mode[at]);
+			s_backends.dc->enter(i, hw_dc_policy_of(config.dcDev[i]).mode[at]);
 		}
 	}
 
 		// 3. The devices driven from their bus
 	for (uint8_t i = 0u; i < config.dcDevCount; ++i) {
-		if (hw_dc_policy(config.dcDev[i].DevType).mode[at] == HwDevMode::DRIVEN) {
+		if (hw_dc_policy_of(config.dcDev[i]).mode[at] == HwDevMode::DRIVEN) {
 			s_backends.dc->apply(i, bus);
 		}
 	}

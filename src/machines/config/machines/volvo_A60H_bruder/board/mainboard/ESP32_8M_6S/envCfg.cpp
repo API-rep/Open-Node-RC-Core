@@ -111,6 +111,27 @@
       .comChannel = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .parentID   = STEERING
     },
+
+  //  TEMPLATE  POWER_SW, the power switch: a relay on a 3-pin connector (signal, VCC, GND), raised
+  //  TEMPLATE  in SHUTDOWN to cut the power.  Not wired on the truck yet (2026-12-27).  To use it:
+  //  TEMPLATE  - in the board config (ESP32_8M_6S.cpp), a DriverPort on the pin of a free servo
+  //  TEMPLATE    connector, on/off only.  A DC device on a port of another family: provisional, until
+  //  TEMPLATE    the norm of the ports (doc/WIP - Master.md, §3 bis) gives a logical port:
+  //  TEMPLATE      { .ID = DRV_PORT_PWR, .infoName = "PWR (SRV-1A)", .pwmPin = 19, .caps = PortCap::ON_OFF },
+  //  TEMPLATE  - here, the device below, a value POWER_SWITCH in the enum of envCfg.h, and
+  //  TEMPLATE    -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
+  //  TEMPLATE  The servo rail must be powered, or the relay powered elsewhere.
+  //  TEMPLATE {
+  //  TEMPLATE   .ID             = POWER_SWITCH,
+  //  TEMPLATE   .infoName       = "power switch",
+  //  TEMPLATE   .drvPort        = &drvPortArray[DRV_PORT_PWR],
+  //  TEMPLATE   .DevType        = DcDevType::SOLENOID,
+  //  TEMPLATE   .usage          = DevUsage::SIG_SOLENOID,
+  //  TEMPLATE   .signal         = DcDrvSignal::ON_OFF,
+  //  TEMPLATE   .polInv         = false,                      ///< true: a relay board active low
+  //  TEMPLATE   .digitalChannel = DigitalComBusID::POWER_SW,
+  //  TEMPLATE   .policy         = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE },
   };
   
   

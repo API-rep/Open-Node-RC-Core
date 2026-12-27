@@ -357,9 +357,11 @@ static DcDevice s_lightDevs[] = {
 	  .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS },
 	{ .ID = 2, .infoName = "on/off LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::ON_OFF, .comChannel = AnalogComBusID::BRAKE_BUS },
+	{ .ID = 3, .infoName = "power switch", .drvPort = nullptr, .DevType = DcDevType::SOLENOID,
+	  .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS, .policy = &kHwAlwaysPolicy },
 };
 
-static EnvCfg s_lights = { .infoName = "lights", .dcDev = s_lightDevs, .dcDevCount = 3u, .srvDev = nullptr, .srvDevCount = 0u };
+static EnvCfg s_lights = { .infoName = "lights", .dcDev = s_lightDevs, .dcDevCount = 4u, .srvDev = nullptr, .srvDevCount = 0u };
 
 	/** Boot the light machine on the DC backend and the fake verbs, at IDLE (a light is DRIVEN there). */
 static void bootLights(void)
@@ -452,6 +454,32 @@ void test_an_on_off_output_on_an_analog_channel_is_on_above_zero(void)
 
 
 // =============================================================================
+// THE POLICY OF A DEVICE OVER THE ONE OF ITS TYPE (part 3)
+// =============================================================================
+
+void test_a_device_policy_overrides_the_policy_of_its_type(void)
+{
+	TEST_ASSERT_EQUAL_PTR_MESSAGE(&kHwMotorPolicy,  &hw_dc_policy_of(s_lightDevs[1]), "no policy of its own: the one of its type");
+	TEST_ASSERT_EQUAL_PTR_MESSAGE(&kHwAlwaysPolicy, &hw_dc_policy_of(s_lightDevs[3]), "its own policy");
+
+	bootLights();
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, true);
+
+	setLevel(RunLevel::SHUTDOWN);
+	hw_update(s_lights, comBus);
+	expectCalls(3u, "swer", "the power switch in SHUTDOWN: driven, it acts");
+	expectCalls(1u, "sSd",  "a SOLENOID of the same type, without a policy of its own: asleep");
+	TEST_ASSERT_EQUAL_FLOAT(100.0f, lastSpeed(3u));
+
+	clearCalls();
+	setLevel(RunLevel::SLEEPING);
+	hw_update(s_lights, comBus);
+	expectCalls(3u, "swer", "SLEEPING: still driven");
+}
+
+
+
+// =============================================================================
 // THE CHECK OF A DC DEVICE AT BOOT (dc_dev_problem)
 // =============================================================================
 
@@ -523,6 +551,7 @@ void setup() {
 	RUN_TEST(test_a_one_way_level_is_the_logical_bus_on_zero_to_one_hundred);
 	RUN_TEST(test_an_on_off_output_follows_its_digital_channel);
 	RUN_TEST(test_an_on_off_output_on_an_analog_channel_is_on_above_zero);
+	RUN_TEST(test_a_device_policy_overrides_the_policy_of_its_type);
 	RUN_TEST(test_the_check_accepts_the_right_devices);
 	RUN_TEST(test_the_check_refuses_the_wrong_devices);
 

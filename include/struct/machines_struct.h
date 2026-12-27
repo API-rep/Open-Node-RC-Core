@@ -21,6 +21,9 @@
 enum class AnalogComBusID  : uint8_t;
 enum class DigitalComBusID : uint8_t;
 
+// Forward declaration only — the run-level policy of a device (core/system/hw/hw_update.h).
+struct HwRunLevelPolicy;
+
 /**
  * @brief DC driver module structure
  * Contain configuration of DC driver module feature
@@ -124,7 +127,8 @@ typedef struct {
   std::optional<float> maxFwSpeed;              ///< maximum forward speed (0 to 100% - Defaut 100%)
   std::optional<float> maxBackSpeed;            ///< maximum backward speed (0 to 100% - Defaut 100%)
   const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
-  std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (the horn, POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
+  std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
+  const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
 } DcDevice;
 
 
