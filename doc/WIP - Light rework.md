@@ -20,6 +20,7 @@ Les points se tranchent un par un, avec le propriétaire, dans l'ordre du §1. C
 | 2 quater | La norme des feux : un jeu de canaux au catalogue, une base et des surcouches | **décidé** (2026-12-26), §3 quater |
 | 3 | Le contenu de la norme : la base « 13 broches » et les surcouches | **décidé** (2026-12-26), §3 quater |
 | 3 bis | Les feux du dumper, le rendu, le matériel des sorties | **décidé** (2026-12-26), §3 quinquies |
+| 3 ter | Les sorties : `LightDev`, devices fonctionnels, capacité par port, `hwUpdate` | **décidé** (2026-12-27), §3 nonies |
 | 4 | La commande : les boutons, les modes, ce qui est automatique (stop, recul, warnings) | **décidé** (2026-12-26), §3 sexies, boutons de la PS4 compris |
 | 5 | Le comportement à chaque run level, dont R1 face à `SHUTDOWN` | **décidé** (2026-12-26), §3 septies |
 | 6 | Les effets et leurs réglages : clignotement, xénon, fondus | **décidé** (2026-12-26), §3 octies |
@@ -51,19 +52,19 @@ Les feux d'une machine se pilotent de **trois façons**. Le module doit les acce
 ```
 carte mère          commandes, run level, traction  ─► BASE et SYSTEM, diffusés
    │ lien de carte
-carte auxiliaire    module de feux : l'intention ET le rendu  ─► sigDev
+carte auxiliaire    module de feux : l'intention ET le rendu  ─► LightDev ─► devices (§3 nonies)
    │ I2C / série
 module lumière      sorties seules : un expandeur, ou une puce qui applique des niveaux
 ```
 
 - **La carte mère ne fait rien de spécifique aux feux** : elle publie l'état de la machine. La carte des feux a déjà tout ce qu'il lui faut, sans rien ajouter : le `BASE` (`BRAKE_BUS`, `DIRECTION_BUS`, `TRACTION_BUS`, les canaux de feux…) est diffusé de la carte mère vers les extensions, et les canaux `SYSTEM` (`RUNLEVEL`, `FAILSAFE_*`) entre les cartes du nœud. C'est le principe du projet : un consommateur lit à l'aveugle.
 - **Le module externe n'est jamais qu'une sortie** : un expandeur recopie des états ; une puce programmée reçoit des niveaux de sortie par un lien du projet. Écarté : calculer l'intention sur la carte des commandes et le rendu ailleurs (le module serait coupé en deux, et la diffusion le rend inutile).
-- **La couche de sortie** : une chaîne de feux nomme une sortie, sans savoir si c'est une broche du processeur, une sortie d'un MCP23017 ou un canal d'une puce programmée. Le pilote des sorties de signal (`sigDev`), qui n'existe pas encore (WIP Master §4), est le candidat naturel : il servirait aussi au klaxon et à la coupure d'alimentation (`POWER_SW`).
+- **La couche de sortie** : une chaîne de feux nomme un feu, sans savoir si c'est une broche du processeur ou un canal d'une puce programmée. C'est la table des `LightDev`, reliée aux devices fonctionnels du projet (§3 nonies).
 - **Les effets avec une puce programmée** (décidé le 2026-12-26 ; la question ne vaut que pour une puce qui ajoute des sorties à une carte, pas pour le Volvo, dont la carte auxiliaire allume ses LED sur ses propres IO). Les effets se calculent **sur la carte qui fait tourner le module** ; la puce reçoit des **niveaux de sortie** à la cadence du lien (16 sorties d'un octet à 50 Hz : presque rien). La puce garde **un firmware unique**, sans config de machine : toute la config des feux reste à un endroit. Une seule aide, générique, dans la puce : **un lissage** d'une trame à la suivante (à 50 Hz, un fondu de 60 ms ne ferait que trois marches). Exception : le néopixel (§3 quinquies), dont la puce pilote elle-même les LED adressables, à partir des consignes RGB.
 
 ## 3 bis. L'activation (décidé le 2026-12-26)
 
-**Le module de feux est compilé par défaut, mais latent, sur chaque carte** (idée du propriétaire). Ses chaînes tournent même sans sorties : elles calculent l'état des feux, et `sigDev` jette les écritures vers une sortie absente. Il n'y a donc pas de mécanisme « module actif / inactif » dans le moteur des chaînes : ce qui se décide au boot, c'est **quels backends de sortie sont présents**. Un drapeau d'état (« feux présents »), publié au boot, servira au tableau de bord et plus tard à la télécommande.
+**Le module de feux est compilé par défaut, mais latent, sur chaque carte** (idée du propriétaire). Ses chaînes tournent même sans sorties : elles calculent l'état des feux, et un `LightDev` sans device relié au boot ne pilote rien. Il n'y a donc pas de mécanisme « module actif / inactif » dans le moteur des chaînes : ce qui se décide au boot, c'est **quels backends de sortie sont présents**. Un drapeau d'état (« feux présents »), publié au boot, servira au tableau de bord et plus tard à la télécommande.
 
 **La détection, selon le backend :**
 - **cas A, les IO de la carte** : rien à sonder, les sorties sont présentes par déclaration dans la config de la carte ;
@@ -80,7 +81,7 @@ module lumière      sorties seules : un expandeur, ou une puce qui applique des
 
 - **Ce qui passe par l'attelage** : un coupler est déjà la norme d'un lien, comme une prise standard ([test_coupler.cb](../src/core/config/couplers/test_coupler/test_coupler.cb)) : ses canaux sont des modèles `BASE` du catalogue, choisis dans le `.coupler` avec leur sens (`nodeDirection`) ; un canal que le type de la remorque ne connaît pas est injecté chez elle, à sa valeur sûre. Pour les feux, c'est la **prise 7 ou 13 broches** d'une vraie remorque, en ComBus : le coupler déclare les canaux qui passent du camion vers la remorque (`LIGHTS_BUS`, `INDICATOR_*`, `HAZARDS_BUS`, `BRAKE_BUS`, `DIRECTION_BUS` pour le recul) ; la remorque en fait le rendu avec son propre module.
 - **La sécurité** : le lien d'attelage a déjà sa perte et ses valeurs sûres. Si la remorque perd le camion, ses canaux de feux retombent à leur valeur sûre, et son propre failsafe décide (la question 5).
-- **Une remorque passive** (sans processeur, des LED câblées par la prise) n'est pas un nœud : ses feux sont des **sorties du module de feux du camion** (sa carte mère ou sa carte d'extension), déclarées dans `sigDev` comme n'importe quelle LED du camion. La prise n'est alors qu'un connecteur de fils.
+- **Une remorque passive** (sans processeur, des LED câblées par la prise) n'est pas un nœud : ses feux sont des **sorties du module de feux du camion** (sa carte mère ou sa carte d'extension), des `LightDev` du camion comme n'importe quelle LED du camion. La prise n'est alors qu'un connecteur de fils.
 
 ## 3 quater. La norme des feux (décidé le 2026-12-26)
 
@@ -90,7 +91,7 @@ module lumière      sorties seules : un expandeur, ou une puce qui applique des
 - **La norme porte les commandes, jamais les états des lampes** : les commandes des feux (`LIGHTS_BUS`, `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`, `HAZARDS_BUS`…) et l'état de la machine utile aux feux (`BRAKE_BUS`, `DIRECTION_BUS`, déjà au `BASE`). Chaque module de feux en déduit lui-même le stop et le recul. Cohérent avec le §3 : la carte mère ne calcule rien pour les feux, et une remorque nœud reste autonome.
 - **Une base commune et des surcouches optionnelles** : la base (la « prise 13 broches ») est la **compatibilité minimale**, toujours entière ; les surcouches (gyrophare, feux de travail…) sont des jeux optionnels, pris ou non selon le type. Un canal sans lecteur reste à sa valeur sûre.
 - **Les options côté attelage** (propriétaire) : elles sont déclarées sur la carte mère, et incorporées au jeu de canaux de son côté du lien ; la remorque les prend en charge ou non.
-- **Le `BASE` reste le contrat d'un type** : une machine précise ne choisit pas ses canaux, seulement les feux qu'elle câble (sa config de sorties, `sigDev`). Un gyrophare non câblé laisse son canal sans sortie.
+- **Le `BASE` reste le contrat d'un type** : une machine précise ne choisit pas ses canaux, seulement les feux qu'elle câble (ses `LightDev`, §3 nonies). Un gyrophare non câblé laisse son canal sans sortie.
 
 **Deux principes** (propriétaire, 2026-12-26) :
 - **idéologique** : la base est compatible avec la prise 13 broches du monde réel (ISO 11446), une norme compréhensible de tous ;
@@ -137,9 +138,7 @@ L'alimentation après contact est le run level (diffusé entre les cartes d'un n
 
 **Le matériel : un firmware compilé uniquement** (propriétaire). Le prix d'une puce programmable et celui d'un pilote PWM passif (PCA9685) sont proches ; les LED adressables imposent de toute façon une puce de commande sur une remorque ; et les remorques auront besoin du Wi-Fi (ESP-NOW). On simplifie donc le concept : **le cas C ne garde que la puce programmée**, et cette puce sera un ESP32, comme pour le module son actuel. Les expandeurs passifs (MCP23017, qui ne fait de toute façon que allumé / éteint, PCA9685) sortent du concept ; le §3 bis garde leur détection par port déclaré comme piste, pour le jour où il en faudrait un.
 
-**La capacité des sorties** (remarque du propriétaire) : chaque sortie déclarée dans `sigDev` porte sa capacité, `onoff` (allumé / éteint seulement) ou `pwm` (niveaux, fondus, xénon) ; chaque feu de la config de la machine dit ce qu'il demande (position et stop sur une même LED : `pwm` ; xénon : `pwm` ; un voyant : `onoff`). Les canaux de la norme restent numériques : c'est la sortie qui a une capacité, pas le bus. La vérification :
-- **à la compilation** pour les sorties de la carte elle-même (sa config est connue au build) : un ESP32 a 16 canaux PWM (LEDC), déjà en partie pris par les moteurs et les servos ; plus de feux `pwm` que de canaux libres refuse le build, avec un message clair ;
-- **au boot** pour une puce programmée : sa poignée de main décrit ses sorties et leurs capacités ; une demande impossible est refusée ou signalée, comme un contrat qui ne colle pas.
+**La capacité des sorties** (remarque du propriétaire) : c'est le **port** qui a une capacité, `ONOFF` (allumé / éteint seulement) ou `PWM` (niveaux, fondus, xénon), et chaque feu dit ce qu'il demande (position et stop sur une même LED : `PWM` ; xénon : `PWM` ; un voyant : `ONOFF`). Les canaux de la norme restent numériques : ni le bus ni le device n'ont de capacité, seulement le port. Le détail et la vérification : §3 nonies.
 
 ## 3 sexies. La commande (décidé le 2026-12-26)
 
@@ -208,12 +207,37 @@ L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick
 
 **Le gyrophare : un modèle extensible**, deux types :
 - **« motif »** : des LED rendues par le module (le double flash de deux LED déphasées, une rotation sur plusieurs LED) ;
-- **« externe »** : un appareil du commerce qui fait son propre effet. Le module ne lui envoie que son **alimentation** (une sortie allumé / éteint) et son **mode** (des impulsions sur une sortie servo, une impulsion par mode suivant). L'appareil part de son mode 1 à la mise sous tension ; le module compte les impulsions pour arriver au mode voulu. `sigDev` a donc une troisième capacité de sortie, `servo` (la bibliothèque ServoCore existe). Le gyrophare du Volvo est de ce type ; il n'utilise aujourd'hui que son mode 1, et s'allume au boot avec l'alimentation : la sortie d'alimentation suffit pour commencer.
+- **« externe »** : un appareil du commerce qui fait son propre effet. Le module ne lui envoie que son **alimentation** (une sortie allumé / éteint) et son **mode** (des impulsions sur une sortie servo, une impulsion par mode suivant). L'appareil part de son mode 1 à la mise sous tension ; le module compte les impulsions pour arriver au mode voulu. Il est donc un `SrvDevice` sur un `ServoPort`, la pile des servos du projet (la bibliothèque ServoCore), relié à son `LightDev` (§3 nonies). Le gyrophare du Volvo est de ce type ; il n'utilise aujourd'hui que son mode 1, et s'allume au boot avec l'alimentation : la sortie d'alimentation suffit pour commencer.
 
 **La preuve** :
 1. **sans le matériel**, sur la carte de test : les chaînes de la norme (la centrale clignotante, les automatismes, la priorité des états) et le module de feux en simulation, une suite Unity comme `test_chains_volvo` ;
 2. **avec la carte auxiliaire** : la liaison avec la carte mère, la détection au boot, le rendu réel des LED ;
 3. **avec une remorque** : pas possible aujourd'hui. Si besoin, le module son sera configuré en remorque temporaire pour les essais de l'attelage et de la négociation des options.
+
+## 3 nonies. Les sorties : `LightDev` et devices fonctionnels (décidé le 2026-12-27)
+
+**Le constat** : `SigDevice` (`sigDev`), que ce WIP et le WIP Master prenaient pour un pilote de sorties, n'en est pas un : c'est une **étiquette de rôle** sur un canal (« ce canal est le klaxon »), sans port, créée pour l'ancien interpréteur du son ([sig_dev.h](../src/core/system/hw/dev/sig_dev.h)). Il reste tel quel jusqu'au rework du son. Le projet range déjà son matériel en **couples port / device** : `DriverPort` / `DcDevice` (un moteur), `ServoPort` / `SrvDevice` (un servo) ; le port est ce que la carte offre, le device ce que la machine y branche, avec le canal qui le commande.
+
+**Les feux sont des `DcDevice`** (idée du propriétaire) : un `DcDevice` est une charge en courant continu, pas seulement un moteur. Le modèle l'avait prévu : `DcDevType::SOLENOID`, `DcDrvSignal::PWM_ONE_WAY` (unidirectionnel, sans broche de sens), `DevUsage::SIG_LIGHT`, `SIG_HORN`, `SIG_BEACON` ; et un `DriverPort` réduit à sa broche PWM se décrit déjà. Ce qui s'ajoute :
+- `DcDevType::LIGHT` ;
+- pour une LED à niveaux, DcMotorCore en unidirectionnel (`attach(pwm, -1)`), qui fait même le fondu matériel (`accelToSpeed`, le fondu des LEDC de l'ESP32), sa zone morte (`setMargin`) mise à zéro ;
+- pour une sortie allumé / éteint (un relais, le klaxon, `POWER_SW`, une LED sans niveau), **un backend GPIO simple** : DcMotorCore prendrait un des 16 canaux LEDC, que les moteurs et les servos se partagent ;
+- le gyrophare « externe » à impulsions est un `SrvDevice` sur un `ServoPort` (la pile des servos) ; le néopixel passe par une puce programmée (§3 quinquies).
+
+**La capacité est une propriété du port** : derrière un même connecteur, il peut y avoir un pont en H (`BIDIR_PWM`, un moteur), un MOSFET sur une broche PWM (`PWM`, une LED) ou un MOSFET ou un relais sur une broche simple (`ONOFF`). La config de la carte dit ce que chaque port sait faire ; le device dit ce qu'il demande ; **l'init vérifie l'accord et choisit le backend**, au boot, comme `checkDrvHwConfig()` pour les moteurs (la règle du projet : pas de `static_assert` sur la config, une alerte ou un blocage au boot). Un seul `DcDevice`, donc : son traitement dépend du port relié, pas d'une sorte de device. Une sortie PWM de trop fait échouer sa demande à PwmBroker, et le boot le dit.
+
+**Les `LightDev` : la vue par feux** (idée du propriétaire : ne pas disperser les feux selon leur technologie). La config des feux de la machine est **une seule table**, une ligne par feu : son rôle (stop, clignotant gauche…), ce qu'il demande (`ONOFF`, `PWM`), ses réglages d'effet (niveau, fondu, xénon) et **sa liaison au device fonctionnel** qui le réalise (un `DcDevice`, un `SrvDevice`, plus tard un canal de puce programmée). La liaison se fait **au boot, une fois** (capacité vérifiée), sans coût en marche. Le passage du niveau réutilise le mécanisme des moteurs : le module écrit le niveau de chaque feu dans un canal `BOARD` qui lui est propre, et le `DcDevice` de la LED a ce canal pour `comChannel`. Le module ne connaît que ses `LightDev` ; la technologie reste rangée avec les moteurs et les servos (registre des broches, PwmBroker, conflits).
+- **Plus tard, avec le builder de configuration YAML** (WIP Master §3) : les feux décrits une seule fois en YAML, et le builder génère la table des `LightDev` et les devices fonctionnels ; la vérification de capacité passe alors au build. La table des `LightDev` est exactement ce que le builder produira : rien ne sera jeté.
+
+**Le `hwUpdate`** (idée du propriétaire) : l'application des devices sort de `main()`. Aujourd'hui, `main()` applique tous les `dcDev` en `RUNNING` seulement, et les arrête, endort ou désactive dans tous les autres niveaux ; il convertit le bus en vitesse signée (−100 à +100), ce qui ferait sortir à 0 une LED à mi-niveau. Un seul `hwUpdate` parcourt les devices et applique à chacun son backend, sa conversion (signée centrée pour un moteur, de 0 à 100 % pour une LED, numérique pour un relais) et **sa politique de run level** (un moteur en `RUNNING` seulement ; un feu à tous les niveaux sauf `SHUTDOWN`, la priorité des états étant dans les chaînes de feux ; `POWER_SW` justement en `SHUTDOWN`). `main()` ne garde que les transitions du run level, à comportement identique pour les moteurs et les servos.
+
+**Pensé pour la future norme matérielle** (propriétaire) : les feux se font maintenant, mais dans l'optique de la normalisation des ports (WIP Master §3 bis, le gros rework matériel, sans doute l'hiver prochain), pour en faciliter la migration. Concrètement : la capacité est portée par le port, les devices et les `LightDev` désignent leurs ports par un identifiant qui pourra devenir un nom logique de port (`DC_OUT_3`), et rien dans le module de feux ne dépend d'une broche.
+
+**L'étape (a) du chantier** devient :
+1. `hwUpdate`, avec la politique de run level par type de device, à comportement identique pour les moteurs et les servos ;
+2. la capacité sur `DriverPort`, `DcDevType::LIGHT` et le backend GPIO ;
+3. la table des `LightDev` et leur liaison au boot ;
+4. premiers utilisateurs : le klaxon et `POWER_SW`.
 
 ## 4. Règles déjà validées, et ce qui reste à revoir
 

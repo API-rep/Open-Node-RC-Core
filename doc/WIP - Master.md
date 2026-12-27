@@ -11,7 +11,7 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Le chantier suivant est les feux** ([WIP Light rework](<WIP - Light rework.md>)) : une carte externe « son et lumière » reliée à la carte mère par UART, un module écrit de zéro (décisions du propriétaire du 2026-12-24).
+**Le chantier suivant est les feux** ([WIP Light rework](<WIP - Light rework.md>)) : une carte externe « son et lumière » reliée à la carte mère par UART, un module écrit de zéro (décisions du propriétaire du 2026-12-24) ; cahier des charges décidé le 2026-12-26 et 27. C'est un petit écart de la roadmap principale (la télécommande), fait dans l'optique de la future norme matérielle (§3 bis).
 
 **La clé, propriété de la source, est close et archivée** : [archive du chantier](<archives/2026-12 - Key source.md>) (la clé automatique d'une source sans bouton, le 0 qui désactive les délais, `HAS_IGNIT_KEY` retiré). Branche `key-source`, validation interne verte et essais du camion validés le 2026-12-26 ; tag `test/key-source-2026-12-26`.
 
@@ -81,6 +81,16 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
 - la table des liens d'une carte (`comLinks[]`, aujourd'hui dans son `envCfg.h`) et le paramétrage des `ComDev` du cœur ;
 - **`doc/board_architecture.md` à remanier** avec ce rework (décision du propriétaire, 2026-11-11) : le document n'est pas vraiment défini ; il trouvera sa place dans la section configuration YAML et dans la section flags du script. Laissé en l'état d'ici là (catégorie, arbre de configuration, fonctions d'une carte, `PERIPH_` réservé, relevés sur le code).
 
+## 3 bis. Futur rework sans WIP : la norme matérielle
+
+Un gros chantier, sans doute l'hiver prochain (décision du propriétaire, 2026-12-27), à mener avec le builder de configuration YAML (§3) et la conception des cartes des machines (roadmap). Les feux en sont un petit écart, fait maintenant dans cette optique pour en faciliter la migration (WIP Light rework §3 nonies). Idées à y reprendre :
+
+- **Des ports normés, comme des connecteurs** : le port d'une carte fait office de connecteur normé (par exemple un JST PH à 2 broches pour les `DcDevice`, à 3 broches pour les `SrvDevice`, à 4 broches pour la communication). Un port porte sa **norme de connecteur** (le nombre de broches, le brochage) et sa **capacité**, qui vient de l'électronique de la carte (`BIDIR_PWM`, `PWM`, `ONOFF`, `SERVO`, `UART`…), et pourra porter son courant maximal. Plusieurs types de devices sont mappables sur un port. Le principe est celui des connecteurs Grove.
+- **Un mappage entre ports logiques et physiques** : la machine ne cite que des ports logiques (`DC_OUT_3`) ; chaque carte relie ses ports logiques à ses broches et à son électronique. Une config de machine devient portable d'une carte à l'autre (une révision de carte, une carte auxiliaire) ; le registre des broches (`PinReg`) continue d'empêcher les conflits.
+- **Des tables de comportement au run level** (propriétaire) : par device (un feu), par thème (les moteurs qui se mettent en veille) et par type de port. Sans doute le même principe de couches que les configs actuelles (un défaut au cœur, remplacé par le type puis par la machine).
+- **L'harmonisation des noms** relevée le 2026-12-27 : `DcDevice` sur un `DriverPort` mais `SrvDevice` sur un `ServoPort` (les préfixes `Dc`/`Drv`, `Srv`/`Servo`), les suffixes `Device` et `Dev`, `Cfg` et `Config`, `SrvDevArray` et `dcDevArray`, et `ComPort` qui n'est pas un port décrit mais l'interface de transport.
+- **`SigDevice`** : une étiquette de rôle pour l'ancien son, à revoir avec le rework du son (la renommer en ce qu'elle est, ou la retirer).
+
 ## 4. En attente, sans chantier
 
 - **Logs qui n'attendent jamais, affichés seulement pour un lecteur** (idée du propriétaire, 2026-11-28 ; cause mesurée au levier 0, voir l'[archive du link rework](<archives/2026-12 - ComBus link rework.md>) §5). Aujourd'hui, `sys_log_*()` écrit chaque ligne sur l'USB série et la boucle attend qu'elle parte : ~9 ms par ligne à 115 200 bauds, des saccades de 11 à 23 ms à chaque changement d'état d'un lien, et ce même sans personne au bout du câble.
@@ -102,7 +112,7 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
   - **Réglage de pilote** : pas de bus BASE (BASE est le contrat du type de machine). Aujourd'hui un champ de `cfg` constexpr (`maneuver` du frein) ; plus tard un canal BOARD de rôle `_PREF` (`BRAKE_MANEUVER_PREF`), écrit par la source, valeur sûre quand personne ne l'écrit. Le canal : la « live config » ([WIP Remote firmware](<WIP - Remote firmware.md>) §6).
 - **Processors et niveau d'exécution : ce qui reste** (fait le 2026-12-19, voir l'[archive](<archives/2026-12 - ComBus processors.md>)) :
   - **le failsafe en `.cbchain`** : `in: none` et les `requires` par étape existent ; reste le cas des deux écrivains d'un contributeur (la source en C++ et `cb_or_fn`, qui le réarme), à voir à l'écriture ;
-  - **le pilote des sorties de signal** : les `sigDev` ne sont pilotés par personne ; tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel. Il servira au klaxon, aux feux… ;
+  - **le pilote des sorties simples** : tant qu'il manque, `POWER_SW` est sur le bus sans effet matériel, comme le klaxon. Repris par le chantier des feux (WIP Light rework §3 nonies : les feux, le klaxon et `POWER_SW` deviennent des `DcDevice`, avec un backend GPIO et un `hwUpdate`). Note : `SigDevice` (`sigDev`) n'était pas ce pilote, mais une étiquette de rôle pour l'ancien son ;
   - **la garde de l'extinction volontaire**, refusée tant qu'un nœud est attelé ;
   - **les drapeaux de traitement** : `HAS_INPUT_PROC` ne change rien (il est partout avec `HAS_REMOTE`) et disparaît ; `HAS_SIM_PROC` devient un interrupteur du builder (défini : il génère les sections `simulation` ; absent : le traitement seul), renommé `HAS_PROC_SIM` ;
   - **la vue 6 du tableau de bord** : l'organiser par étage, niveau et thème, et y montrer les blocs (seul leur nombre l'est) ;
