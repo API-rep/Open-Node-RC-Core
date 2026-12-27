@@ -1,0 +1,136 @@
+/******************************************************************************
+ * @file  hw_update.h
+ * @brief The devices of the machine, applied once per loop, each by its run-level policy.
+ *
+ * @details One call per loop, `hw_update()`, applies every device of the machine.  On each new
+ *   run level, every device takes the mode its policy gives for that level, and enters it at once.
+ *   In the mode `DRIVEN`, the device is then applied from its bus on every loop.
+ *
+ *   Two layers:
+ *   - this module knows the modes and the policies, never the hardware;
+ *   - a backend, one per family of devices (the DC devices today, the servos later), knows how its
+ *     hardware enters each mode and how it reads its bus (`HwBackend`).  What a hardware cannot do
+ *     (a servo does not sleep) is the choice of its backend.
+ *
+ *   The policy of a DC motor is the behaviour main() had before this module:
+ *   IDLE `STANDBY`, STARTING `ARMED`, RUNNING `DRIVEN`, TURNING_OFF `STANDBY`, SLEEPING and
+ *   SHUTDOWN `SLEEP`; at boot, `SLEEP`.  With -D PATCH_MOTORS_FORCE_SLEEP, RUNNING is `SLEEP` too
+ *   (a diagnostic patch, to remove once this module is proven on the truck).  A run level outside
+ *   the enumeration changes nothing: main() turns it into SHUTDOWN, entered on the next loop.
+ *
+ *   To call right before the state machine of the run level in main(): both read the same value.
+ *****************************************************************************/
+#pragma once
+
+#include <stdint.h>
+
+#include <defs/machines_defs.h>                  // RunLevel, DcDevType
+#include <struct/machines_struct.h>              // EnvCfg
+#include <core/config/machines/combus_types.h>   // ComBus
+
+
+
+// =============================================================================
+// 1. MODES AND POLICY
+// =============================================================================
+
+/**
+ * @brief What a device does at a run level.  How its hardware does it is the choice of its backend.
+ */
+
+enum class HwDevMode : uint8_t {
+	SLEEP,      ///< stopped, asleep, disabled (a DC driver: stop, sleep, disable)
+	STANDBY,    ///< stopped, awake, disabled  (a DC driver: stop, wakeup, disable)
+	ARMED,      ///< stopped, awake, enabled: ready (a DC driver: stop, wakeup, enable)
+	DRIVEN      ///< awake, enabled, applied from its bus on every loop
+};
+
+
+	/// Number of run levels a policy covers (IDLE … SHUTDOWN).
+inline constexpr uint8_t kHwRunLevelCount = static_cast<uint8_t>(RunLevel::COUNT);
+
+
+/**
+ * @brief The mode of a device at each run level, indexed by `RunLevel`.
+ */
+
+struct HwRunLevelPolicy {
+	HwDevMode mode[kHwRunLevelCount];
+};
+
+
+	/// A DC motor or actuator: the behaviour of main() before this module.
+inline constexpr HwRunLevelPolicy kHwMotorPolicy = {{
+	HwDevMode::STANDBY,    // IDLE
+	HwDevMode::ARMED,      // STARTING
+#if defined(PATCH_MOTORS_FORCE_SLEEP)
+	HwDevMode::SLEEP,      // RUNNING: the diagnostic patch keeps every motor asleep
+#else
+	HwDevMode::DRIVEN,     // RUNNING
+#endif
+	HwDevMode::STANDBY,    // TURNING_OFF
+	HwDevMode::SLEEP,      // SLEEPING
+	HwDevMode::SLEEP,      // SHUTDOWN
+}};
+
+
+/**
+ * @brief The policy of a DC device, from its type.
+ *
+ * @param type  The type of the device.
+ * @return The policy of that type.
+ */
+
+const HwRunLevelPolicy& hw_dc_policy(DcDevType type);
+
+
+
+// =============================================================================
+// 2. THE BACKENDS
+// =============================================================================
+
+/**
+ * @brief The backend of one family of devices, by the index of the device in its table.
+ */
+
+struct HwBackend {
+	void (*enter)(uint8_t idx, HwDevMode mode);         ///< the device enters a mode, as its hardware can
+	void (*apply)(uint8_t idx, const ComBus& bus);      ///< a device in `DRIVEN`: its bus, read and applied
+};
+
+
+/**
+ * @brief The backend of each family of devices; null for a family the machine does not drive.
+ */
+
+struct HwBackends {
+	const HwBackend* dc = nullptr;   ///< the DC devices (`EnvCfg::dcDev`)
+};
+
+
+
+// =============================================================================
+// 3. API
+// =============================================================================
+
+/**
+ * @brief Boot: every device enters `SLEEP`, and the backends to use from now on.
+ *
+ * @param config    The machine: its devices.
+ * @param backends  The backend of each family; kept for the whole run.
+ */
+
+void hw_update_init(const EnvCfg& config, const HwBackends& backends);
+
+
+/**
+ * @brief Once per loop: a new run level puts every device in the mode of its policy, then
+ *   every device in `DRIVEN` is applied from its bus.
+ *
+ * @param config  The machine: its devices.
+ * @param bus     The ComBus: RUNLEVEL, and the bus of each device.
+ */
+
+void hw_update(const EnvCfg& config, const ComBus& bus);
+
+// EOF hw_update.h

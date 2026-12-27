@@ -9,7 +9,8 @@
  *****************************************************************************/
 
 #include "init.h"
-#include "../system/drv_control.h"
+#include <core/system/hw/hw_update.h>          // hw_update_init()
+#include <core/system/hw/dev/drv_dev.h>        // drv_dev_backend()
 #include <core/system/combus/combus_access.h>
 #include <machines/system/debug/dashboard_machine.h>
 #include <core/system/debug/dashboard/dashboard.h>
@@ -63,9 +64,9 @@ void machine_init() {
   // The run level is the analog channel RUNLEVEL.
   combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)DEF_RUNLEVEL);
 
-  stopAllDcDrivers(machine);
-  sleepAllDcDrivers(machine);
-  disableAllDcDrivers(machine);
+  HwBackends backends;
+  backends.dc = &drv_dev_backend(machine);
+  hw_update_init(machine, backends);               // every device stopped, asleep, disabled
 
   sys_log_info("\n========================================\n");
   sys_log_info("  INIT COMPLETE — machine=%s\n", machine.infoName);

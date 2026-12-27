@@ -90,6 +90,7 @@ Un gros chantier, sans doute l'hiver prochain (décision du propriétaire, 2026-
 - **Des tables de comportement au run level** (propriétaire) : par device (un feu), par thème (les moteurs qui se mettent en veille) et par type de port. Sans doute le même principe de couches que les configs actuelles (un défaut au cœur, remplacé par le type puis par la machine).
 - **L'harmonisation des noms** relevée le 2026-12-27 : `DcDevice` sur un `DriverPort` mais `SrvDevice` sur un `ServoPort` (les préfixes `Dc`/`Drv`, `Srv`/`Servo`), les suffixes `Device` et `Dev`, `Cfg` et `Config`, `SrvDevArray` et `dcDevArray`, et `ComPort` qui n'est pas un port décrit mais l'interface de transport.
 - **`SigDevice`** : une étiquette de rôle pour l'ancien son, à revoir avec le rework du son (la renommer en ce qu'elle est, ou la retirer).
+- **Un coup de frais sur `drv_dev`** (propriétaire, 2026-12-27) : beaucoup de ses contrôles au boot (l'index contre l'ID, le port présent, les broches revendiquées, la capacité d'un port) pourront être faits par le builder, au build. Il restera au boot ce que seul le matériel dit (une broche déjà prise, une demande refusée par PwmBroker).
 
 ## 4. En attente, sans chantier
 

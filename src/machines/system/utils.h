@@ -13,6 +13,4 @@
 
 #include <config/config.h>
 
-#include "drv_control.h"
-
 // EOF utils.h

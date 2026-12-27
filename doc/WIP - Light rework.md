@@ -233,6 +233,10 @@ L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick
 
 **Pensé pour la future norme matérielle** (propriétaire) : les feux se font maintenant, mais dans l'optique de la normalisation des ports (WIP Master §3 bis, le gros rework matériel, sans doute l'hiver prochain), pour en faciliter la migration. Concrètement : la capacité est portée par le port, les devices et les `LightDev` désignent leurs ports par un identifiant qui pourra devenir un nom logique de port (`DC_OUT_3`), et rien dans le module de feux ne dépend d'une broche.
 
+**Deux couches** (2026-12-27, remarque du propriétaire : une API générale ne doit pas porter un nom « DC ») : `hw_update` ne connaît que les modes et les politiques ; un **backend par famille** de devices (`HwBackend` : `enter(idx, mode)`, `apply(idx, bus)` ; `HwBackends` en porte un par famille, `dc` aujourd'hui, `srv` plus tard) sait réaliser chaque mode sur son matériel et lire son bus. Le backend DC (`dc_backend`) traduit les modes en verbes de pilote (`DcDrvOps` : stop, sleep, wakeup, enable, disable, run) ; ce qu'un matériel ne sait pas faire est le choix de son backend (un servo ne dort pas, sauf à couper son alimentation, si une carte le permet un jour). Le mode « désactivé » s'appelle `STANDBY` : l'Arduino de l'ESP32 définit déjà une macro `DISABLED`.
+
+**Une dette à retirer à la clôture** : `PATCH_MOTORS_FORCE_SLEEP`, le patch de diagnostic qui laisse tous les moteurs endormis, est gardé dans la politique des moteurs (`RUNNING` en `SLEEP`) ; à supprimer une fois le `hwUpdate` prouvé sur le camion (propriétaire : « ça sent le bricolage »).
+
 **L'étape (a) du chantier** devient :
 1. `hwUpdate`, avec la politique de run level par type de device, à comportement identique pour les moteurs et les servos ;
 2. la capacité sur `DriverPort`, `DcDevType::LIGHT` et le backend GPIO ;

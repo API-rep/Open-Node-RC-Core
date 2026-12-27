@@ -17,6 +17,7 @@
 #include <DcMotorCore.h>
 #include <core/system/hw/pin_reg.h>
 #include <struct/machines_struct.h>  // for EnvCfg
+#include <core/system/hw/dev/dc_backend.h>  // HwBackend, DcDrvOps, dc_backend()
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used below as type
 // parameters for DcDevice structure.
@@ -64,5 +65,23 @@ bool checkDrvHwConfig(const EnvCfg& config);
  * @param reg     Board pin registry for conflict detection.
  */
 void dcDriverInit(const EnvCfg& config, PinReg& reg);
+
+
+// =============================================================================
+// 4. THE DRIVERS FOR HW_UPDATE
+// =============================================================================
+
+/**
+ * @brief The backend of the DC devices of a machine, on the real drivers, for hw_update.
+ *
+ * @details The verbs (DcDrvOps): sleep and wakeup only with a sleep pin, enable and disable
+ *   only with an enable pin; nothing reaches dcDevObj when the configuration was refused at
+ *   init, nor a device left unattached.  The modes and the bus: dc_backend.
+ *
+ * @param config  The machine: its DC devices and their ports; kept for the whole run.
+ * @return The backend, for `HwBackends::dc`.
+ */
+
+const HwBackend& drv_dev_backend(const EnvCfg& config);
 
 // EOF drv_dev.h

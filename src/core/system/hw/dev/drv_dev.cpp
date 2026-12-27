@@ -283,4 +283,94 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 	hw_log_info("    [DRV] DC drivers successfully initialized\n");
 }
 
+
+
+// =============================================================================
+// 5. THE DRIVERS FOR HW_UPDATE
+// =============================================================================
+
+	/// The machine the drivers belong to: its ports say which pins exist.
+static const EnvCfg* s_cfg = nullptr;
+
+
+/**
+ * @brief Whether a device can be reached: its object allocated, its port mapped, its PWM attached.
+ *
+ * @details dcDevObj stays null when the configuration was refused at init, and a device whose
+ *   pins could not be claimed is left unattached: no call may reach either.  The other pins of the
+ *   port need no guard here: DIR is set by runAtSpeed(), the decay mode (BRK) once at init, and
+ *   FLT is only claimed.
+ */
+
+static bool reachable(uint8_t idx)
+{
+	return dcDevObj != nullptr && s_cfg != nullptr && idx < s_cfg->dcDevCount
+	    && s_cfg->dcDev[idx].drvPort != nullptr && dcDevObj[idx].isAttached();
+}
+
+
+static void opStop(uint8_t idx)
+{
+	if (!reachable(idx)) { return; }
+	dcDevObj[idx].stop();
+	hw_log_dbg("[DRV] ID:%d STOPPED\n", idx);
+}
+
+
+static void opSleep(uint8_t idx)
+{
+	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->slpPin) { return; }
+	dcDevObj[idx].sleep();
+	hw_log_dbg("[DRV] ID:%d put to SLEEP\n", s_cfg->dcDev[idx].ID);
+}
+
+
+static void opWakeup(uint8_t idx)
+{
+	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->slpPin) { return; }
+	dcDevObj[idx].wakeup();
+	hw_log_dbg("[DRV] ID:%d WOKEN UP\n", s_cfg->dcDev[idx].ID);
+}
+
+
+static void opEnable(uint8_t idx)
+{
+	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->enPin) { return; }
+	dcDevObj[idx].enable();
+	hw_log_dbg("[DRV] ID:%d ENABLED\n", s_cfg->dcDev[idx].ID);
+}
+
+
+static void opDisable(uint8_t idx)
+{
+	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->enPin) { return; }
+	dcDevObj[idx].disable();
+	hw_log_dbg("[DRV] ID:%d DISABLED\n", s_cfg->dcDev[idx].ID);
+}
+
+
+static void opRun(uint8_t idx, float speed)
+{
+	if (!reachable(idx)) { return; }
+	dcDevObj[idx].runAtSpeed(speed);
+}
+
+
+static const DcDrvOps kDrvOps = { opStop, opSleep, opWakeup, opEnable, opDisable, opRun };
+
+
+/**
+ * @brief The backend of the DC devices of a machine, on the real drivers.
+ *
+ * @details The verbs keep the guards of the former drv_control (sleep and wakeup only with a
+ *   sleep pin, enable and disable only with an enable pin), plus two it lacked: nothing reaches
+ *   dcDevObj when the configuration was refused at init, nor a device left unattached.
+ */
+
+const HwBackend& drv_dev_backend(const EnvCfg& config)
+{
+	s_cfg = &config;
+	return dc_backend(config, kDrvOps);
+}
+
 // EOF drv_dev.cpp

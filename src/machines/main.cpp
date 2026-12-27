@@ -12,6 +12,7 @@
 #include <core/system/combus/combus_access.h>
 #include <machines/system/chain_runner.h>          // the stack of the chains
 #include <core/system/vbat/vbat_sense.h>
+#include <core/system/hw/hw_update.h>              // hw_update(): the devices, by their run-level policy
 
 #include <machines/system/sys_manager.h>
 #include <combus_base_ids.h>   // AnalogComBusBaseID / DigitalComBusBaseID
@@ -58,18 +59,18 @@ void loop() {
   bool isNewRunLevel = (curRunLevel != lastRunLevel);
   lastRunLevel = curRunLevel;  // Capture BEFORE switch — prevents mid-loop transitions from masking isNewRunLevel
 
-	// --- 3. RunLevel Execution ---
+	// --- 3. The devices: each takes the mode of its run-level policy, the driven ones get their bus.
+	//        Before the switch: both read the same run level (the switch may write the next one).
+  hw_update(machine, comBus);
+
+	// --- 4. RunLevel Execution ---
   switch (curRunLevel) {
 
     // ---------------------------------------------------------
     case RunLevel::IDLE : {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
-          // --- 1. Run once at startup ---
         sys_log_info("[SYSTEM][STATE] runlevel=IDLE msg=system_locked_press_TRIANGLE_to_start\n");
-        stopAllDcDrivers(machine);
-        wakeupAllDcDrivers(machine);
-        disableAllDcDrivers(machine);
       }
       break;
     }
@@ -79,9 +80,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=STARTING\n");
-        stopAllDcDrivers(machine);
-        wakeupAllDcDrivers(machine);
-        enableAllDcDrivers(machine);
       }
 
         // --- 1. Auto-transition to RUNNING ---
@@ -95,30 +93,11 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=RUNNING\n");
-        stopAllDcDrivers(machine);
 #ifdef PATCH_MOTORS_FORCE_SLEEP
         sys_log_warn("[PATCH] PATCH_MOTORS_FORCE_SLEEP active — all DC drivers forced to sleep\n");
-        sleepAllDcDrivers(machine);
-        disableAllDcDrivers(machine);
-#else
-        wakeupAllDcDrivers(machine);
-        enableAllDcDrivers(machine);
 #endif
       }
-
-        // --- 1. Process DC Drivers ---
-      for (int i = 0; i < machine.dcDevCount; i++) {
-        uint16_t busVal   = combus_get_raw_analog(comBus, machine.dcDev[i].comChannel.value());  ///< raw: the driver's command, read-only
-
-        uint16_t motorCmd = busVal;   // link health is monitored by FAILSAFE_SOFT, not here
-
-#ifndef PATCH_MOTORS_FORCE_SLEEP
-        float finalSpeed = (float)map(motorCmd, 0, comBus.analogBusMaxVal, -PERCENT_MAX, PERCENT_MAX);
-        if (machine.dcDev[i].polInv) finalSpeed = -finalSpeed;
-        dcDevObj[i].runAtSpeed(finalSpeed);
-#endif
-      }
-
+        // The DC drivers get their bus in hw_update() (the policy of a motor: RUNNING DRIVEN).
       break;
     }
 
@@ -127,9 +106,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=TURNING_OFF\n");
-        stopAllDcDrivers(machine);
-        wakeupAllDcDrivers(machine);
-        disableAllDcDrivers(machine);
       }
         // Auto-transition to IDLE — no shutdown sequence implemented yet (winter 2026).
         // Write the run level to the analog channel RUNLEVEL.
@@ -142,9 +118,6 @@ void loop() {
     // ---------------------------------------------------------
       if (isNewRunLevel) {
         sys_log_info("[SYSTEM][STATE] runlevel=SLEEPING\n");
-        stopAllDcDrivers(machine);
-        sleepAllDcDrivers(machine);
-        disableAllDcDrivers(machine);
       }
       break;
     }
@@ -152,16 +125,11 @@ void loop() {
     // ---------------------------------------------------------
     case RunLevel::SHUTDOWN : {
     // ---------------------------------------------------------
-      // Hardware safety reaction: stop, sleep and disable the drivers.
-      // Written by the `cb_runlevel_fn` instance of runlevelProcs[] when
-      // FAILSAFE_HARD=true.  isNewRunLevel keeps the sequence from running
-      // again every cycle while FAILSAFE_HARD stays asserted.  SHUTDOWN is held
-      // by the runlevel chain (shutdown_hold): only a reboot leaves it.
+      // Hardware safety reaction: the drivers stop, sleep and disable in hw_update()
+      // (the policy of a motor: SHUTDOWN SLEEP).  Written by the runlevel chain when
+      // FAILSAFE_HARD=true; held by it (shutdown_hold): only a reboot leaves it.
       if (isNewRunLevel) {
         sys_log_warn("[SYSTEM][SAFE] reason=failsafe_aggregator action=force_idle_and_lock\n");
-        stopAllDcDrivers(machine);
-        sleepAllDcDrivers(machine);
-        disableAllDcDrivers(machine);
       }
       break;
     }
