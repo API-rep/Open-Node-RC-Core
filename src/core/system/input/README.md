@@ -62,11 +62,19 @@ The generic module (`remote_module.*`) is made of three layers:
 
 **The read rhythm.** A module reads its source once per period, with a ceiling (`kRemoteSourceMaxHz`) checked at build time. The reframer runs once per sample, never between two: its cost follows the rhythm of the source, not the speed of the loop.
 
-**The mapper** is a configuration, a simple switchboard: one row per input, `{ channel of the source, input, inversion }`. The scaling belongs to the backend, the framing to the reframer, the behaviour of the machine to its chains.
+**The mapper** is a configuration, a simple switchboard: one row per input, `{ channel of the source, input, inversion, modifiers }`. The scaling belongs to the backend, the framing to the reframer, the behaviour of the machine to its chains.
 
 * The machine type gives a table for each source (`core/config/machines/<type>/inputs/`, `ps4_map.cpp` for the PS4). An instance may replace it whole with its own.
-* The module only reads its table in RAM. The single door is `remote_map_apply()`, at boot: it checks the whole table, then copies it at once. A table is refused when it is too long, when a row reads a channel that is not on the bus or writes a channel that is not an input of this board, or when two rows share a channel or an input. A refused table leaves the source refused, with its cause in the log: it is never alive.
+* The module only reads its table in RAM. The single door is `remote_map_apply()`, at boot: it checks the whole table, then copies it at once. A table is refused when it is too long, when a row reads a channel that is not on the bus or writes a channel that is not an input of this board, or when two rows share an input, or the same channel with the same modifiers. A refused table leaves the source refused, with its cause in the log: it is never alive.
 * An input without a row keeps its safe value.
+
+**The command matrix** gives one button several inputs, like the Alt key of a keyboard. It is the only gesture the mapper knows.
+
+* A table may declare up to four **modifiers**. A modifier is a button of the source with no row of its own.
+* Each row names the modifiers that must be held. At the press of its button, the row whose modifiers are exactly the ones held is picked. It stays picked until the button is released, even if a modifier is released first.
+* A modifier tapped alone, with no other button pressed meanwhile, gives a short pulse on its own input.
+* Without modifiers, every row is picked at every press: the plain switchboard.
+* The checks of the door cover the modifiers too: a row may only name a declared modifier; a modifier reads a channel of the bus, gives an input of this board, and shares neither its button nor its input with a row or another modifier.
 
 ---
 

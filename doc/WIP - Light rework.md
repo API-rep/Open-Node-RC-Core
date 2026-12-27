@@ -153,20 +153,35 @@ Dans les deux cas, c'est une chaîne, seule autrice de son bus : un modèle de c
 
 **Les boutons de la PS4 du dumper** (décidé le 2026-12-26). Pris : les deux sticks de gauche, le stick droit en vertical (la benne), L2, ROND, TRIANGLE, OPTIONS, SHARE, les quatre flèches, CARRÉ. Libres : CROIX, L1, R1, le pavé tactile, R2 (gâchette analogique), le stick droit en horizontal, PS. Écartés : L3 et R3 (appuyer sur un stick le fait bouger : la leçon du régulateur), PS (un appui long éteint la manette).
 
-| Bouton | Appui court | Appui long |
-|---|---|---|
-| L1 / R1 | clignotant gauche / droit (marche ou arrêt) | — |
-| L1 + R1 ensemble | warnings (marche ou arrêt) | — |
-| CROIX | cycle des feux : éteint → position → croisement → éteint | feux de route (marche ou arrêt) |
-| Pavé tactile | gyrophare (marche ou arrêt) | feux de travail (marche ou arrêt) |
+**Revu le 2026-12-27, plus simple** (propriétaire : « j'oublierais les réglages s'il y en a trop ») : **la CROIX, c'est les feux**, et elle sert de **modificateur** (le « Alt » d'un clavier) pour les flèches.
 
-L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick droit horizontal restent libres pour plus tard.
+| Geste | Effet |
+|---|---|
+| CROIX tapée seule | les feux allumés ou éteints, au dernier niveau choisi |
+| CROIX + HAUT | le niveau au-dessus |
+| CROIX + BAS | le niveau en dessous |
+| CROIX + DROITE | le gyrophare, allumé ou éteint |
+| CROIX + GAUCHE | les feux de travail, allumés ou éteints |
+
+- **Les niveaux** : position → croisement → route (les feux de route seuls, pas l'antibrouillard). Le cycle s'arrête aux deux bouts, sans passer par « éteint » : éteindre, c'est taper la CROIX ; les feux se rallument au niveau quitté.
+- **Les clignotants en simulation** : automatiques, émulés par la centrale clignotante (le côté qui tourne clignote quand la direction dépasse un seuil, par exemple 30 % pendant 300 ms, et s'arrête au retour au centre). Pas de bouton.
+- **Les warnings** : sur une faute douce seulement.
+- **L'antibrouillard arrière** : pas de commande, il reste à sa valeur sûre.
+- **Libres** : L1, R1, le pavé tactile, R2, le stick droit horizontal.
+
+**Le modificateur, dans le mapper des sources** (pas dans les chaînes) : une seconde couche de la table, active tant que la CROIX est tenue (`PS4_UP` y devient une commande de phares au lieu de `CRUISE_UP_BTN`). Les chaînes ne savent rien du modificateur. Deux règles de sûreté :
+1. **une entrée garde sa couche tant qu'elle est tenue** : la couche est choisie à l'appui (lâcher la CROIX en tenant HAUT laisse HAUT dans la couche des phares jusqu'à son relâchement) ;
+2. **la CROIX tapée seule garde son action** : tenue avec une flèche, elle n'est qu'un modificateur (le principe « mod-tap » des claviers programmables).
+
+**Généralisé en matrice de commandes** (propriétaire, validé le 2026-12-27) : jusqu'à 4 modificateurs par table, chaque ligne porte le masque des modificateurs à tenir, la ligne dont le masque est exactement celui tenu à l'appui est choisie. « Tapé seul » au sens strict : un modificateur tenu à l'appui de n'importe quel autre bouton de la table (une ligne choisie ou non, un autre modificateur) ne donne pas d'impulsion à son relâchement. Un bouton déjà tenu avant le modificateur ne compte pas : HAUT tenu, puis CROIX tapée, HAUT reste sur la vitesse et la CROIX donne son impulsion (propriétaire, 2026-12-27). Le dumper n'utilise que la CROIX.
 
 **Les automatismes du dumper** (émulés) :
 - le stop et le recul, déduits de `BRAKE_BUS` et de `DIRECTION_BUS` par le module de feux ;
-- **le clignotant qui s'annule** quand la direction revient au centre après un virage, comme une vraie commande ;
+- les clignotants automatiques, et les warnings sur faute douce (la centrale clignotante) ;
 - **l'éclairage de cabine** allumé avec les feux de position ;
-- le gyrophare reste manuel (sur un vrai tombereau, il est souvent allumé en permanence) ; les feux de travail automatiques quand la benne bouge, écartés pour commencer (un feu qui s'allume seul peut surprendre), à réessayer sur le camion.
+- les feux de travail automatiques quand la benne bouge : écartés pour commencer.
+
+**`cb_btn`** : les déclencheurs explicites `ON_SHORT_RELEASE` et `ON_LONG_RELEASE` (à côté de `ON_RELEASE`, qui couvre aujourd'hui le relâchement long avec un `holdMs`) sont **remis à plus tard** : le mod-tap du mapper les rend inutiles ici. À ajouter le jour où une chaîne en aura besoin (propriétaire : « logiquement, `ON_LONG_RELEASE` devrait exister aussi »).
 
 ## 3 septies. Le run level et les états (décidé le 2026-12-26)
 

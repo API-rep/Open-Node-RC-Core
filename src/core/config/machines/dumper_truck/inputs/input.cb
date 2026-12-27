@@ -125,3 +125,45 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: low
+
+# The lights: CROSS is the modifier of the command matrix of the source (remote_map.h).
+# Tapped alone it gives LIGHT_SWITCH_BTN; held, the arrows give the other four.
+- id: LIGHT_SWITCH_BTN
+  infoName: "Lights on/off (CROSS tapped alone)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: LIGHT_UP_BTN
+  infoName: "Lights a level up (CROSS + UP_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: LIGHT_DOWN_BTN
+  infoName: "Lights a level down (CROSS + DOWN_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: BEACON_BTN
+  infoName: "Beacon on/off (CROSS + RIGHT_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: WORK_LIGHTS_BTN
+  infoName: "Work lights on/off (CROSS + LEFT_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low

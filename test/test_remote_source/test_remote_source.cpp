@@ -852,6 +852,8 @@ static const DigitalComBusID kAllDigitalInputs[] = {
 	DigitalComBusID::SUBGEAR_SET_BTN,   DigitalComBusID::GEAR_UP_BTN,       DigitalComBusID::GEAR_DOWN_BTN,
 	DigitalComBusID::CRUISE_UP_BTN,     DigitalComBusID::CRUISE_DOWN_BTN,   DigitalComBusID::HORN_BTN,
 	DigitalComBusID::KEY_BTN,           DigitalComBusID::DIRECT_DRIVE_BTN,  DigitalComBusID::CRUISE_TOGGLE_BTN,
+	DigitalComBusID::LIGHT_SWITCH_BTN,  DigitalComBusID::LIGHT_UP_BTN,      DigitalComBusID::LIGHT_DOWN_BTN,
+	DigitalComBusID::BEACON_BTN,        DigitalComBusID::WORK_LIGHTS_BTN,
 };
 static const RemoteInputs kAllInputs = {
 	{ kAllAnalogInputs,  static_cast<uint8_t>(std::size(kAllAnalogInputs)) },
@@ -1114,7 +1116,8 @@ void test_m8_the_table_of_the_type_for_the_ps4_passes_the_checks( void )
 
 	TEST_ASSERT_TRUE(remote_map_apply(ram, kPs4TypeMap, kAllInputs));
 	TEST_ASSERT_EQUAL_UINT8(4u, ram.analogCount);
-	TEST_ASSERT_EQUAL_UINT8(9u, ram.digitalCount);
+	TEST_ASSERT_EQUAL_UINT8(13u, ram.digitalCount);
+	TEST_ASSERT_EQUAL_UINT8(1u, ram.modifierCount);   // CROSS, the lights
 	TEST_ASSERT_NULL_MESSAGE(ps4_instance_map(), "no instance declares a table in this build");
 }
 
@@ -1446,6 +1449,304 @@ void test_row16_a_list_without_its_array( void )
 
 
 // =============================================================================
+// THE COMMAND MATRIX
+// =============================================================================
+
+	/// Two modifiers: CROSS (Mod1, the lights), SQUARE (Mod2, the cruise tapped alone).
+static const RemoteModifier kMatrixMods[] = {
+	{ DigitalComBusID::PS4_CROSS,  DigitalComBusID::LIGHT_SWITCH_BTN },
+	{ DigitalComBusID::PS4_SQUARE, DigitalComBusID::CRUISE_TOGGLE_BTN },
+};
+
+	/// UP on two layers, RIGHT on three: none, CROSS, CROSS + SQUARE.
+static const RemoteDigitalRoute kMatrixRows[] = {
+	{ DigitalComBusID::PS4_UP,    DigitalComBusID::CRUISE_UP_BTN,   false },
+	{ DigitalComBusID::PS4_UP,    DigitalComBusID::LIGHT_UP_BTN,    false, kRemoteMod1 },
+	{ DigitalComBusID::PS4_RIGHT, DigitalComBusID::GEAR_UP_BTN,     false },
+	{ DigitalComBusID::PS4_RIGHT, DigitalComBusID::BEACON_BTN,      false, kRemoteMod1 },
+	{ DigitalComBusID::PS4_RIGHT, DigitalComBusID::WORK_LIGHTS_BTN, false, kRemoteMod1 | kRemoteMod2 },
+};
+
+static const RemoteMapTable kMatrixMap = {
+	.name      = "matrix",
+	.analog    = { nullptr, 0u },
+	.digital   = { kMatrixRows, static_cast<uint8_t>(std::size(kMatrixRows)) },
+	.modifiers = { kMatrixMods, static_cast<uint8_t>(std::size(kMatrixMods)) },
+};
+
+
+	/** A button of the source, pressed or released. */
+static void btn( DigitalComBusID id, bool pressed ) { combus_set_digital(comBus, id, pressed); }
+
+
+	/** A fresh matrix: the table in place, every button of the source released, one routing. */
+static void freshMatrix( RemoteMapRam& ram )
+{
+	btn(DigitalComBusID::PS4_UP, false);
+	btn(DigitalComBusID::PS4_RIGHT, false);
+	btn(DigitalComBusID::PS4_CROSS, false);
+	btn(DigitalComBusID::PS4_SQUARE, false);
+	TEST_ASSERT_TRUE(remote_map_apply(ram, kMatrixMap, kAllInputs));
+	remote_map_route(ram, comBus);
+}
+
+
+	/** mx1: a button alone writes its row without modifiers, with CROSS held the row of CROSS. */
+void test_mx1_the_modifiers_held_pick_the_layer( void )
+{
+	RemoteMapRam ram = {};
+	freshMatrix(ram);
+
+		// UP alone: the speed
+	btn(DigitalComBusID::PS4_UP, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::CRUISE_UP_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::LIGHT_UP_BTN));
+	btn(DigitalComBusID::PS4_UP, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::CRUISE_UP_BTN));
+
+		// CROSS held, then UP: the lights
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_UP, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::LIGHT_UP_BTN));
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::CRUISE_UP_BTN), "the layer without modifiers fired too");
+
+		// CROSS released before UP: the row picked at the press stays until UP is released
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::LIGHT_UP_BTN), "the layer changed under a button held");
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::CRUISE_UP_BTN));
+	btn(DigitalComBusID::PS4_UP, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::LIGHT_UP_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::CRUISE_UP_BTN));
+
+		// UP held first, then CROSS: still the speed, CROSS does not take a button already held
+	btn(DigitalComBusID::PS4_UP, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::CRUISE_UP_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::LIGHT_UP_BTN));
+
+		// CROSS released: it changed no button, it was tapped alone (owner, 2026-12-27)
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "CROSS pressed over a button already held gave no pulse");
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::CRUISE_UP_BTN));
+}
+
+
+	/** mx2: the mask must be exactly the modifiers held. */
+void test_mx2_the_mask_is_exact( void )
+{
+	RemoteMapRam ram = {};
+	freshMatrix(ram);
+
+		// CROSS + SQUARE, then RIGHT: only the row of both
+	btn(DigitalComBusID::PS4_CROSS, true);
+	btn(DigitalComBusID::PS4_SQUARE, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_RIGHT, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::WORK_LIGHTS_BTN));
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::BEACON_BTN), "a row of CROSS alone fired with CROSS + SQUARE");
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::GEAR_UP_BTN));
+	btn(DigitalComBusID::PS4_RIGHT, false);
+	remote_map_route(ram, comBus);
+
+		// SQUARE alone, then RIGHT: no row has SQUARE alone, nothing fires
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_RIGHT, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::WORK_LIGHTS_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::BEACON_BTN));
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::GEAR_UP_BTN), "a row without modifiers fired with SQUARE held");
+	btn(DigitalComBusID::PS4_RIGHT, false);
+	btn(DigitalComBusID::PS4_SQUARE, false);
+	remote_map_route(ram, comBus);
+
+		// CROSS alone, then RIGHT: the beacon
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_RIGHT, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::BEACON_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::WORK_LIGHTS_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::GEAR_UP_BTN));
+}
+
+
+	/** mx3: a modifier tapped alone gives one pulse of kRemoteTapPulseMs on its tap input. */
+void test_mx3_a_modifier_tapped_alone_gives_a_pulse( void )
+{
+	RemoteMapRam ram = {};
+	freshMatrix(ram);
+
+		// Held: nothing yet, the tap is at the release
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::LIGHT_SWITCH_BTN));
+
+		// Released: the pulse, held for its length, then off
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "no pulse for a modifier tapped alone");
+	delay(kRemoteTapPulseMs / 2u);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "the pulse ended too soon");
+	delay(kRemoteTapPulseMs / 2u + 5u);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "the pulse did not end");
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::CRUISE_TOGGLE_BTN));   // the other modifier: untouched
+}
+
+
+	/** mx4: a modifier used with another button gives no pulse, whatever the order of the presses. */
+void test_mx4_a_modifier_used_gives_no_pulse( void )
+{
+	RemoteMapRam ram = {};
+	freshMatrix(ram);
+
+		// CROSS, then UP, CROSS released first
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_UP, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "a pulse for a modifier used");
+	btn(DigitalComBusID::PS4_UP, false);
+	remote_map_route(ram, comBus);
+
+		// CROSS and UP in the same routing: the layer of CROSS, and no pulse
+	btn(DigitalComBusID::PS4_CROSS, true);
+	btn(DigitalComBusID::PS4_UP, true);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::LIGHT_UP_BTN));
+	btn(DigitalComBusID::PS4_UP, false);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::LIGHT_SWITCH_BTN), "a pulse for a modifier pressed with its row");
+
+		// SQUARE, then RIGHT with no row for SQUARE alone: a button pressed all the same, no pulse
+	btn(DigitalComBusID::PS4_SQUARE, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_RIGHT, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_RIGHT, false);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_SQUARE, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE_MESSAGE(digital(DigitalComBusID::CRUISE_TOGGLE_BTN), "a pulse for a modifier pressed with a button");
+
+		// CROSS and SQUARE together, nothing else: neither is alone
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_SQUARE, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_CROSS, false);
+	btn(DigitalComBusID::PS4_SQUARE, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::LIGHT_SWITCH_BTN));
+	TEST_ASSERT_FALSE(digital(DigitalComBusID::CRUISE_TOGGLE_BTN));
+
+		// And alone again: the pulse comes back
+	btn(DigitalComBusID::PS4_CROSS, true);
+	remote_map_route(ram, comBus);
+	btn(DigitalComBusID::PS4_CROSS, false);
+	remote_map_route(ram, comBus);
+	TEST_ASSERT_TRUE(digital(DigitalComBusID::LIGHT_SWITCH_BTN));
+}
+
+
+	/** mx5: the checks of the modifiers; a refused table leaves nothing in RAM. */
+void test_mx5_the_checks_of_the_modifiers( void )
+{
+	RemoteMapRam ram = {};
+
+		// A row names a modifier the table does not declare
+	static const RemoteDigitalRoute undeclared[] = {
+		{ DigitalComBusID::PS4_UP, DigitalComBusID::LIGHT_UP_BTN, false, kRemoteMod2 },
+	};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "undeclared", { nullptr, 0u }, { undeclared, 1u }, { kMatrixMods, 1u } },
+	                                   kAllInputs));
+
+		// The same button with the same modifiers, twice
+	static const RemoteDigitalRoute sameLayer[] = {
+		{ DigitalComBusID::PS4_UP, DigitalComBusID::LIGHT_UP_BTN,   false, kRemoteMod1 },
+		{ DigitalComBusID::PS4_UP, DigitalComBusID::LIGHT_DOWN_BTN, false, kRemoteMod1 },
+	};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "same_layer", { nullptr, 0u }, { sameLayer, 2u }, { kMatrixMods, 1u } },
+	                                   kAllInputs));
+
+		// The same input on two layers
+	static const RemoteDigitalRoute sameInput[] = {
+		{ DigitalComBusID::PS4_UP,   DigitalComBusID::LIGHT_UP_BTN, false },
+		{ DigitalComBusID::PS4_DOWN, DigitalComBusID::LIGHT_UP_BTN, false, kRemoteMod1 },
+	};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "same_input", { nullptr, 0u }, { sameInput, 2u }, { kMatrixMods, 1u } },
+	                                   kAllInputs));
+
+		// A modifier with a row of its own
+	static const RemoteDigitalRoute modRow[] = {
+		{ DigitalComBusID::PS4_CROSS, DigitalComBusID::HORN_BTN, false },
+	};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_row", { nullptr, 0u }, { modRow, 1u }, { kMatrixMods, 1u } },
+	                                   kAllInputs));
+
+		// A row writes the tap input of a modifier
+	static const RemoteDigitalRoute tapRow[] = {
+		{ DigitalComBusID::PS4_CIRCLE, DigitalComBusID::LIGHT_SWITCH_BTN, false },
+	};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "tap_row", { nullptr, 0u }, { tapRow, 1u }, { kMatrixMods, 1u } },
+	                                   kAllInputs));
+
+		// A modifier off the bus, a tap input that is not an input, two modifiers sharing a button or a tap
+	static const RemoteModifier offBus[]   = { { static_cast<DigitalComBusID>(DigitalComBusID::CH_COUNT),
+	                                             DigitalComBusID::LIGHT_SWITCH_BTN } };
+	static const RemoteModifier notInput[] = { { DigitalComBusID::PS4_CROSS, DigitalComBusID::NODE_LINK_FAIL } };
+	static const RemoteModifier sameBtn[]  = { { DigitalComBusID::PS4_CROSS, DigitalComBusID::LIGHT_SWITCH_BTN },
+	                                           { DigitalComBusID::PS4_CROSS, DigitalComBusID::CRUISE_TOGGLE_BTN } };
+	static const RemoteModifier sameTap[]  = { { DigitalComBusID::PS4_CROSS,  DigitalComBusID::LIGHT_SWITCH_BTN },
+	                                           { DigitalComBusID::PS4_SQUARE, DigitalComBusID::LIGHT_SWITCH_BTN } };
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_off_bus", { nullptr, 0u }, { nullptr, 0u }, { offBus, 1u } }, kAllInputs));
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_not_input", { nullptr, 0u }, { nullptr, 0u }, { notInput, 1u } }, kAllInputs));
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_same_btn", { nullptr, 0u }, { nullptr, 0u }, { sameBtn, 2u } }, kAllInputs));
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_same_tap", { nullptr, 0u }, { nullptr, 0u }, { sameTap, 2u } }, kAllInputs));
+
+		// Too many (five valid ones, one more than the RAM holds), or announced and not given
+	static const RemoteModifier tooMany[] = {
+		{ DigitalComBusID::PS4_CROSS,    DigitalComBusID::LIGHT_SWITCH_BTN },
+		{ DigitalComBusID::PS4_SQUARE,   DigitalComBusID::CRUISE_TOGGLE_BTN },
+		{ DigitalComBusID::PS4_CIRCLE,   DigitalComBusID::HORN_BTN },
+		{ DigitalComBusID::PS4_TRIANGLE, DigitalComBusID::KEY_BTN },
+		{ DigitalComBusID::PS4_OPTIONS,  DigitalComBusID::DIRECT_DRIVE_BTN },
+	};
+	static_assert(std::size(tooMany) == kRemoteMapMaxModifiers + 1u, "one modifier more than the RAM holds");
+	TEST_ASSERT_TRUE(remote_map_apply(ram, { "mod_four", { nullptr, 0u }, { nullptr, 0u },
+	                                         { tooMany, kRemoteMapMaxModifiers } }, kAllInputs));   // four: they pass
+	ram = {};
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_too_many", { nullptr, 0u }, { nullptr, 0u },
+	                                          { tooMany, kRemoteMapMaxModifiers + 1u } }, kAllInputs));
+	TEST_ASSERT_FALSE(remote_map_apply(ram, { "mod_no_rows", { nullptr, 0u }, { nullptr, 0u }, { nullptr, 1u } }, kAllInputs));
+
+	TEST_ASSERT_NULL_MESSAGE(ram.name, "a refused table must leave nothing in RAM");
+	TEST_ASSERT_EQUAL_UINT8(0u, ram.modifierCount);
+
+		// And the matrix passes
+	TEST_ASSERT_TRUE(remote_map_apply(ram, kMatrixMap, kAllInputs));
+	TEST_ASSERT_EQUAL_UINT8(2u, ram.modifierCount);
+}
+
+
+
+// =============================================================================
 // RUNNER
 // =============================================================================
 
@@ -1499,6 +1800,12 @@ void setup()
 	RUN_TEST(test_m14_the_maximum_age_holds_on_every_cycle);
 	RUN_TEST(test_m15_a_module_without_an_age_at_the_door_is_refused);
 	RUN_TEST(test_row16_a_list_without_its_array);
+
+	RUN_TEST(test_mx1_the_modifiers_held_pick_the_layer);
+	RUN_TEST(test_mx2_the_mask_is_exact);
+	RUN_TEST(test_mx3_a_modifier_tapped_alone_gives_a_pulse);
+	RUN_TEST(test_mx4_a_modifier_used_gives_no_pulse);
+	RUN_TEST(test_mx5_the_checks_of_the_modifiers);
 
 	UNITY_END();
 }
