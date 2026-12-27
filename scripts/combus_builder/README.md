@@ -171,6 +171,7 @@ On reception, a channel of a link between boards is only written if its `between
 - **The pipeline**: `discover_and_parse()` adds the models the type picks to the parsed documents (`picked_documents()`), with the catalogue file as their source; the rest of the pipeline reads them like any `.cb`. Without a machine type, no model enters.
 - **Refused** (`CatalogueError`, a `ChannelError`): a model with a field of the use (`candidate`, `requires`, a direction, `safeAtInit`), a model that is not `BASE`, an unknown model, the same id in two files; and (`LinkError`) a model picked twice, a parameter a type does not have, a missing `nodeDirection`, a choice that redefines a field of the model. `check_no_local_base()` refuses a `BASE` channel written in a `.cb` outside the catalogue, in discovery and in the folder of a type or a coupler, unless it is a candidate.
 - **The node**: its `BASE` is the models of its `.mtype` plus those of the couplers it declares (§6, injection); a model picked by both is one channel.
+- **The packs**: a pack groups models of the catalogue, taken or left whole: `- set: <name>` in a `base` section. One pack per file, `src/core/config/combus/sets/<name>.cbset` (`load_pack()`), the name of the file being its id, with `infoName`, a default `nodeDirection` (used by a coupler that gives none) and `channels`, a list of model names. A pack redefines nothing. `parse_picks()` unfolds it at its place; a model already present (named directly, or brought by a pack above) keeps its first place, so a model named directly and by a pack is one channel. Refused: an unknown pack, an unknown model in a pack, a pack twice, a model twice in a pack, a file with more than one pack (`sets:`, `id:`), a pack without channels, a coupler pack without a direction, a model that comes twice with other parameters. The packs of the lights: `light_13pin` (the 13-pin base) and `light_truck`.
 
 ### Links Between Nodes: the Couplers
 
@@ -267,6 +268,7 @@ Files of `scripts/combus_builder/tests/`:
 | `test_node_category.py` | node category (`IS_MACHINE`, `IS_REMOTE`) and sides of the couplers |
 | `test_directions.py` | `nodeDirection`, `boardDirection`, the main board, the flow of a link from its coupler |
 | `test_catalogue.py` | the catalogue of `BASE` models, the picks of a type and of a coupler |
+| `test_packs.py` | the packs of channels: unfolded at their place, one channel for a model named twice, the direction of a coupler pack, what is refused |
 | `test_chain_layers.py` | the stack: who replaces whom, stage by stage, the protection, one author per bus |
 | `test_chains.py` | the `.cbchain` format: keys, channels, processors, configurations, states, the generated header, the flags |
 | `test_proc_sheet.py` | the sheet of a processor: fields read from the header, values checked, the initialiser written; tried on the real processors |

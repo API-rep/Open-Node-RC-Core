@@ -21,6 +21,7 @@ Les points se tranchent un par un, avec le propriétaire, dans l'ordre du §1. C
 | 3 | Le contenu de la norme : la base « 13 broches » et les surcouches | **décidé** (2026-12-26), §3 quater |
 | 3 bis | Les feux du dumper, le rendu, le matériel des sorties | **décidé** (2026-12-26), §3 quinquies |
 | 3 ter | Les sorties : `LightDev`, devices fonctionnels, capacité par port, `hwUpdate` | **décidé** (2026-12-27), §3 nonies |
+| 3 quater | Les packs de canaux : la forme, les sortes, l'ordre entre nœuds | **décidé** (2026-12-27), §3 decies |
 | 4 | La commande : les boutons, les modes, ce qui est automatique (stop, recul, warnings) | **décidé** (2026-12-26), §3 sexies, boutons de la PS4 compris |
 | 5 | Le comportement à chaque run level, dont R1 face à `SHUTDOWN` | **décidé** (2026-12-26), §3 septies |
 | 6 | Les effets et leurs réglages : clignotement, xénon, fondus | **décidé** (2026-12-26), §3 octies |
@@ -244,6 +245,50 @@ L'antibrouillard n'a pas de bouton : il reste à sa valeur sûre. R2 et le stick
 4. **`POWER_SW`** : un modèle commenté dans la config du Volvo (un `DcDevice` `ON_OFF`, `kHwAlwaysPolicy`, sur un `DriverPort` posé sur la broche d'un connecteur servo à 3 broches, provisoire en attendant la norme des ports). Pas câblé sur le camion : il n'est pas utilisé aujourd'hui, et le rail servo n'y est pas alimenté.
 
 Déplacé à l'étape (d) : **la table des `LightDev`** et leur liaison au boot. Sans le module de feux qui la lit, elle ne ferait rien et ne se testerait que contre elle-même. Retiré de (a) : **le klaxon**, immatériel sur le Volvo (du son seulement) : il relève du module son (WIP Master §3 bis, `SigDevice`).
+
+## 3 decies. Les packs de canaux (décidé le 2026-12-27, l'étape (b))
+
+**Un pack** est un groupe de modèles du catalogue `BASE`, pris ou laissé en entier : il ne redéfinit aucun champ, il ne fait que regrouper. Un pack par fichier, `src/core/config/combus/sets/<nom>.cbset` : le nom du fichier est l'identifiant du pack (comme le dossier d'un coupler), en minuscules pour ne jamais le confondre avec un canal. Une liste plate (pas de pack dans un pack). Style bloc, un champ par ligne, comme les `.cbchain`.
+
+```yaml
+# light_13pin.cbset — the base of the lights: the 13-pin plug (ISO 11446), the minimal
+# compatibility, shared by a vehicle, a coupler and a trailer, always whole
+
+infoName: "Lights, 13-pin base"
+nodeDirection: uplink                  # on a coupler: from the towing vehicle to the trailer
+channels:
+  - LIGHTS_BUS                         # position lights
+  - INDICATOR_LEFT_BUS                 # the rhythm of the flasher, made on the main board
+  - INDICATOR_RIGHT_BUS
+  - HAZARDS_BUS
+  - FOG_REAR_BUS                       # a new model
+  - BRAKE_BUS                          # each light module derives the stop from it
+  - DIRECTION_BUS                      # ... and the reverse light
+```
+
+**Trois sortes de packs** (propriétaire) :
+
+| Pack | Qui le porte | Sur le lien d'attelage |
+|---|---|---|
+| `light_13pin`, la base | tous : un véhicule, un coupler, une remorque | toujours, en canaux stables |
+| un pack privé d'une famille de véhicules, `light_truck` (feux de croisement et de route, gyrophare, feux de travail, cabine) | les camions | non : il reste dans le véhicule |
+| un pack remorque, plus tard (la ridelle arrière actionnable…) | les remorques et le coupler qui les attelle | oui, en option : un candidat du lien |
+
+Les packs se rangent **par thème**, pas tous dans les feux : la ridelle est un actionneur. Le nom d'un pack privé dit sa famille (`light_truck`, plus tard `light_excavator`…).
+
+**Reprendre un pack** : `- set: <nom>` dans la section `base:` d'un `.mtype` ou d'un `.coupler` ; le builder le déplie à cet endroit. Sur un coupler, son `nodeDirection` par défaut est celui du pack (le sens fixé par la norme), un choix peut le préciser ; une option est un candidat du lien (`candidate: true`).
+
+**L'ordre des canaux** (le MD5 et la trame en dépendent) :
+1. le contrat d'un lien vient du seul `.coupler` : les deux bouts lisent le même fichier, dans le même ordre ; un nœud n'ajoute jamais de pack au lien de lui-même, ses packs privés restent dans son `BASE` ;
+2. dans un pack, l'ordre de sa définition ;
+3. dans un contrat, l'ordre des choix, chaque pack déplié à sa place ;
+4. un modèle déjà présent (cité directement, ou venu d'un pack plus haut) garde sa première place : un modèle cité directement et par un pack est **un seul canal** (`BRAKE_BUS` et `DIRECTION_BUS` sont aussi des bus de la traction) ;
+5. les candidats passent après les stables (la règle du lien) : les packs d'options se rangent en fin de trame, et la base reste lisible par une remorque sans option.
+Écarté : trier les canaux par nom (le MD5 ne dépendrait plus de l'écriture, mais la trame deviendrait illisible et un pack serait dispersé).
+
+**Refusé par le builder** : un pack inconnu, un modèle inconnu dans un pack, le même pack deux fois dans un contrat, un fichier qui définit plus d'un pack, un `nodeDirection` manquant sur un coupler quand le pack n'a pas de défaut.
+
+**Les nouveaux modèles** (numériques, valeur sûre `low`) : `FOG_REAR_BUS`, `LOW_BEAM_BUS`, `HIGH_BEAM_BUS`, `BEACON_BUS`, `WORK_LIGHTS_BUS`, `CAB_LIGHT_BUS`. Les MD5 du `BASE` du dumper changent. **`BRAKING`** (`BRAKE_BUS` et `DIRECTION_BUS` suffisent) **est retiré à l'étape (d)**, pas en (b) : il sert encore d'exemple de canal `SYSTEM` numérique à la suite `test_combus_loopback` et au tableau de bord de la simulation ; il partira avec l'ancien module de feux, son seul vrai lecteur.
 
 ## 4. Règles déjà validées, et ce qui reste à revoir
 

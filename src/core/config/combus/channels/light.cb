@@ -1,10 +1,20 @@
 # light.cb — the light buses of the machines (BASE models)
 #
-# - LIGHTS_BUS: main lights toggle (head + tail).
-# - INDICATOR_LEFT_BUS / INDICATOR_RIGHT_BUS: turn signals.
-# - HAZARDS_BUS: hazard flashers (both indicators at once).
+# The commands of the lights, never the states of the lamps: each light module derives what
+# its lamps show (the stop from BRAKE_BUS, the reverse light from DIRECTION_BUS).  Grouped in
+# packs (core/config/combus/sets/): light_13pin, the base, and the private packs of a family.
 #
-# Written by the input chain of the machine, read by the light module.
+# - LIGHTS_BUS: position lights.
+# - INDICATOR_LEFT_BUS / INDICATOR_RIGHT_BUS: turn signals; they carry the rhythm, made by the
+#   flasher of the main board (one generator: every board and trailer in step).
+# - HAZARDS_BUS: hazard flashers (the command; the flasher lights both indicators).
+# - FOG_REAR_BUS: rear fog light.
+# - LOW_BEAM_BUS / HIGH_BEAM_BUS: low and high beams.
+# - BEACON_BUS: rotating beacon.
+# - WORK_LIGHTS_BUS: work lights.
+# - CAB_LIGHT_BUS: cab light.
+#
+# Written by the chains of the main board (from the remote, or emulated), read by the light module.
 
 channels:
 
@@ -31,6 +41,48 @@ channels:
 
 - id: HAZARDS_BUS
   infoName: "Hazard flashers"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: FOG_REAR_BUS
+  infoName: "Rear fog light"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: LOW_BEAM_BUS
+  infoName: "Low beam"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: HIGH_BEAM_BUS
+  infoName: "High beam"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: BEACON_BUS
+  infoName: "Rotating beacon"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: WORK_LIGHTS_BUS
+  infoName: "Work lights"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: CAB_LIGHT_BUS
+  infoName: "Cab light"
   type: digital
   theme: light
   scope: BASE

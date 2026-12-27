@@ -1,0 +1,16 @@
+# light_truck.cbset — the private pack of the lights of a truck
+#
+#   On top of the base (light_13pin): what a truck has and a trailer does not.  It stays in the
+#   vehicle, never on a link.  Another family has its own pack (light_excavator, ...).
+
+infoName: "Lights of a truck"
+
+channels:
+
+  - LOW_BEAM_BUS
+  - HIGH_BEAM_BUS
+  - BEACON_BUS
+  - WORK_LIGHTS_BUS
+  - CAB_LIGHT_BUS
+
+# EOF light_truck.cbset

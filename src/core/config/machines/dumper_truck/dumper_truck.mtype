@@ -9,7 +9,8 @@ couplers:
   socket: []
   plug: []
 
-# The BASE of the type: the models it picks in core/config/combus/channels/ (one definition, written once).
+# The BASE of the type: the models it picks in core/config/combus/channels/ (one definition, written once),
+# and the packs it takes whole (core/config/combus/sets/), unfolded at their place.
 base:
   # the requests between subsystems
   - CRUISE_CTRL
@@ -23,10 +24,9 @@ base:
   - ENGINE_LOAD_BUS
   - ENGINE_RPM_BUS
   - GEAR_BUS
-  - HAZARDS_BUS
   - HORN_BUS
-  - INDICATOR_LEFT_BUS
-  - INDICATOR_RIGHT_BUS
-  - LIGHTS_BUS
   - STEERING_BUS
   - TRACTION_BUS
+  # the lights: the 13-pin base (BRAKE_BUS and DIRECTION_BUS are already above: one channel each), the pack of a truck
+  - set: light_13pin
+  - set: light_truck

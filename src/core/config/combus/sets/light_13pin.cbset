@@ -1,0 +1,23 @@
+# light_13pin.cbset — the base of the lights: the 13-pin plug (ISO 11446)
+#
+#   The minimal compatibility, shared by a vehicle, a coupler and a trailer, always whole.
+#   The commands, never the states of the lamps: each light module derives the stop from
+#   BRAKE_BUS and the reverse light from DIRECTION_BUS.
+#
+#   The ignition of the plug is the run level (diffused between the boards of a node); its
+#   detection is the state "coupled" of the coupler: neither needs a channel here.
+
+infoName: "Lights, 13-pin base"
+nodeDirection: uplink                  # on a coupler: from the towing vehicle to the trailer
+
+channels:
+
+  - LIGHTS_BUS                         # position lights
+  - INDICATOR_LEFT_BUS                 # the rhythm of the flasher, made on the main board
+  - INDICATOR_RIGHT_BUS
+  - HAZARDS_BUS
+  - FOG_REAR_BUS
+  - BRAKE_BUS                          # each light module derives the stop from it
+  - DIRECTION_BUS                      # ... and the reverse light
+
+# EOF light_13pin.cbset
