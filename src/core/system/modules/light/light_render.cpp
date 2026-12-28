@@ -14,6 +14,8 @@
 #include <core/system/combus/combus_res.h>           // CbusMaxVal
 #include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
+#include <new>                                       // std::nothrow
+
 
 
 // =============================================================================
@@ -27,10 +29,24 @@ struct LampState {
 	uint32_t xenonMs;      ///< its start
 };
 
-	/// The table given at boot; nullptr: nothing to render.
-static const LightBoard* s_board = nullptr;
+	/// An external beacon: the state it is assumed in, its pulse under way.
+struct BeaconState {
+	uint8_t  at;           ///< the state assumed: 0 off, 1..modes
+	uint8_t  syncLeft;     ///< the pulses of the boot still to send
+	bool     high;         ///< a pulse under way: its output at the top
+	bool     timed;        ///< the hour of its last step is known
+	uint32_t lastMs;       ///< the hour of its last step
+};
 
-static LampState s_lamp[kLightDevMax];
+	/// The table given at boot; nullptr: nothing to render.
+static const LightCfg* s_board = nullptr;
+
+	/// The states of the lamps and of the beacons, allocated at boot to the size of the table.
+	/// A table checked again keeps them, grown only when it is bigger: no allocation in the run.
+static LampState*   s_lamp      = nullptr;
+static uint8_t      s_lampCap   = 0u;
+static BeaconState* s_beacon    = nullptr;
+static uint8_t      s_beaconCap = 0u;
 
 	/// The hour of the previous loop: the length of a ramp step.
 static uint32_t s_lastMs  = 0u;
@@ -227,6 +243,49 @@ static void renderLamp(const LightDev& dev, LampState& st, int32_t target, uint3
 
 
 
+/**
+ * @brief An external beacon: one step of its pulses towards the state asked.
+ *
+ * @details Every `pulseMs`, at most one step:
+ *   1. a pulse under way ends: the output back at 0, the state assumed one step further;
+ *   2. no pulse under way: a new one starts when a pulse of the boot is left, or when the state
+ *      assumed is not the one asked.
+ *   The state asked is checked again after each pulse: a request that changes on the way is
+ *   followed.
+ *
+ * @param b    The beacon.
+ * @param st   Its state assumed, its pulse under way.
+ * @param ask  The mode asked: 0 off, 1..; beyond its modes, its last one.
+ * @param now  The hour.
+ */
+
+static void driveBeacon(const LightBeacon& b, BeaconState& st, int32_t ask, uint32_t now)
+{
+		// Check: the first call starts its hour
+	if (!st.timed) { st.timed = true; st.lastMs = now; }
+
+	if ((now - st.lastMs) < b.pulseMs) { return; }
+
+		// 1. A pulse ends
+	if (st.high) {
+		st.high   = false;
+		st.lastMs = now;
+		st.at     = static_cast<uint8_t>((st.at + 1u) % (b.modes + 1u));
+		if (st.syncLeft > 0u) { --st.syncLeft; }
+		return;
+	}
+
+		// 2. A pulse is missing
+	const uint8_t target = (ask <= 0) ? 0u : (ask > b.modes) ? b.modes : static_cast<uint8_t>(ask);
+
+	if (st.syncLeft > 0u || st.at != target) {
+		st.high   = true;
+		st.lastMs = now;
+	}
+}
+
+
+
 // =============================================================================
 // 3. API
 // =============================================================================
@@ -234,23 +293,23 @@ static void renderLamp(const LightDev& dev, LampState& st, int32_t target, uint3
 /**
  * @brief Boot: check the table, forget the levels.
  *
- * @details In order: no table, too many lamps, a line without its roles, a level above 100 %,
- *   two lamps on one output.  A wrong table is not rendered.
+ * @details In order: no table; the lamps (a table without its lines, a line without its roles, a
+ *   level above 100 %, two lamps on one output); the beacons (a table without its lines, a beacon
+ *   without modes or without a length of pulse, an output already taken); then the states, at the
+ *   size of the table, all at zero.  A wrong table is not rendered.
  */
 
-const char* light_update_init(const LightBoard* board)
+const char* light_update_init(const LightCfg* board)
 {
 	s_board   = nullptr;
 	s_started = false;
 
-	for (uint8_t i = 0u; i < kLightDevMax; ++i) { s_lamp[i] = {}; }
-
 		// Check: no table, nothing to render
-	if (board == nullptr || board->count == 0u) { return nullptr; }
+	if (board == nullptr || (board->count == 0u && board->beaconCount == 0u)) { return nullptr; }
 
-		// 1. The size
-	if (board->dev == nullptr)       { return "no lamps in the table"; }
-	if (board->count > kLightDevMax) { return "too many lamps"; }
+		// 1. The lines
+	if (board->count > 0u && board->dev == nullptr)          { return "no lamps in the table"; }
+	if (board->beaconCount > 0u && board->beacon == nullptr) { return "no beacons in the table"; }
 
 	for (uint8_t i = 0u; i < board->count; ++i) {
 		const LightDev& dev = board->dev[i];
@@ -269,6 +328,38 @@ const char* light_update_init(const LightBoard* board)
 		}
 	}
 
+	for (uint8_t i = 0u; i < board->beaconCount; ++i) {
+		const LightBeacon& b = board->beacon[i];
+
+			// 4. A beacon: its modes, its pulse
+		if (b.modes == 0u)   { return "a beacon without modes"; }
+		if (b.pulseMs == 0u) { return "a beacon without a length of pulse"; }
+
+			// 5. Its output: not a lamp's, not another beacon's
+		for (uint8_t j = 0u; j < board->count; ++j) {
+			if (board->dev[j].out == b.out) { return "a beacon on the output of a lamp"; }
+		}
+		for (uint8_t j = 0u; j < i; ++j) {
+			if (board->beacon[j].out == b.out) { return "two beacons on one output"; }
+		}
+	}
+
+		// 6. The states, at the size of the table: grown only when it is bigger
+	if (board->count > s_lampCap) {
+		delete[] s_lamp;
+		s_lamp    = new (std::nothrow) LampState[board->count];
+		s_lampCap = (s_lamp != nullptr) ? board->count : 0u;
+	}
+	if (board->beaconCount > s_beaconCap) {
+		delete[] s_beacon;
+		s_beacon    = new (std::nothrow) BeaconState[board->beaconCount];
+		s_beaconCap = (s_beacon != nullptr) ? board->beaconCount : 0u;
+	}
+	if (board->count > s_lampCap || board->beaconCount > s_beaconCap) { return "no memory for the states"; }
+
+	for (uint8_t i = 0u; i < board->count; ++i)       { s_lamp[i] = {}; }
+	for (uint8_t i = 0u; i < board->beaconCount; ++i) { s_beacon[i] = {}; s_beacon[i].syncLeft = board->beacon[i].syncPulses; }
+
 	s_board = board;
 	return nullptr;
 }
@@ -281,6 +372,8 @@ const char* light_update_init(const LightBoard* board)
  *   1. The hour, and the time since the previous loop (0 at the first one).
  *   2. The roles that are on.
  *   3. Each lamp: its target, its effect, its output.
+ *   4. Each external beacon: the mode asked (`BEACON_MODE`, at least 1, while its role is on;
+ *      else off), its pulses, its output.
  */
 
 void light_update(ComBus& bus)
@@ -306,6 +399,17 @@ void light_update(ComBus& bus)
 
 		renderLamp(dev, s_lamp[i], targetOf(dev, on), now, dt);
 		combus_set_analog(bus, dev.out, s_lamp[i].out);
+	}
+
+		// 4. The external beacons
+	const int32_t mode = combus_get_analog(bus, AnalogComBusID::BEACON_MODE);
+	const int32_t ask  = on[static_cast<uint8_t>(LightRole::BEACON)] ? ((mode < 1) ? 1 : mode) : 0;
+
+	for (uint8_t i = 0u; i < s_board->beaconCount; ++i) {
+		const LightBeacon& b = s_board->beacon[i];
+
+		driveBeacon(b, s_beacon[i], ask, now);
+		combus_set_analog(bus, b.out, s_beacon[i].high ? static_cast<int32_t>(CbusMaxVal) : 0);
 	}
 }
 

@@ -27,6 +27,11 @@
  *     light flicker (computed, never random); off and the changes of level, as `FADE`;
  *   - a lamp that serves an indicator never fades: the indicator carries its own rhythm.
  *
+ *   The external beacons (`LightBeacon`): a device that makes its own effect, its mode set by
+ *   pulses.  Each one is brought to the mode asked (`BEACON_MODE` while `BEACON_BUS` is on and the
+ *   run level lights the commands, else off), by counting its pulses.  Several beacons of one
+ *   board can differ (their modes, their pulses): one line each.
+ *
  *   The table is in the config of the board (`EnvCfg::light`).  A board without a table lights
  *   nothing.  Compiled with HAS_LIGHT_RENDER: the board carries lamps, and its machine type has
  *   the light channels (the pack light_truck).
@@ -59,7 +64,7 @@ enum class LightRole : uint8_t {
 	BEACON,             ///< BEACON_BUS
 	WORK,               ///< WORK_LIGHTS_BUS
 	CAB,                ///< CAB_LIGHT_BUS
-	STOP,               ///< BRAKE_BUS beyond LightBoard::brakeOnPermil, in the levels of the drive
+	STOP,               ///< BRAKE_BUS beyond LightCfg::brakeOnPermil, in the levels of the drive
 	REVERSE,            ///< DIRECTION_BUS below 0, in the levels of the drive
 	COUNT
 };
@@ -101,18 +106,43 @@ struct LightDev {
 
 
 /**
- * @brief The lamps of a board, and the settings of their render.
+ * @brief An external beacon: a device that makes its own effect, its mode set by pulses.
+ *
+ * @details The device steps through a cycle of `modes + 1` states, off then its modes 1..N, one
+ *   step per pulse.  The render knows the state it assumes and sends the pulses that are missing,
+ *   one by one, in open loop: a pulse is its output at the top of its scale for `pulseMs`, then
+ *   back at 0 for `pulseMs`.  At boot, `syncPulses` pulses set it in step (a whole cycle by
+ *   default: back to off).  A pulse lost shifts the mode until the next boot.
+ *   The defaults are the hypotheses of the former module (4 modes, 5 pulses at boot), the length
+ *   of a pulse is a guess: all to measure on the real device (bench_beacon).
  */
 
-struct LightBoard {
-	const LightDev* dev;
-	uint8_t         count;
-	uint16_t        brakeOnPermil = 50u;   ///< the stop: BRAKE_BUS beyond this share of its scale
+struct LightBeacon {
+	const char*    infoName;               ///< for the logs and the dashboard
+	uint8_t        modes      = 4u;        ///< its modes; a request beyond them takes the last
+	uint16_t       pulseMs    = 100u;      ///< the high time of a pulse, and the low time after it
+	uint8_t        syncPulses = 5u;        ///< the pulses at boot, from off
+	AnalogComBusID out;                    ///< its output: an analog BOARD channel, read by its servo device
 };
 
 
-	/// The most lamps a board renders.
-inline constexpr uint8_t kLightDevMax = 16u;
+/**
+ * @brief The lamps and the external beacons of a board, and the settings of their render.
+ */
+
+struct LightCfg {
+		// The lamps
+	const LightDev* dev;
+	uint8_t         count;
+
+		// The settings of their render
+	uint16_t        brakeOnPermil = 50u;   ///< the stop: BRAKE_BUS beyond this share of its scale
+
+		// The external beacons
+	const LightBeacon* beacon      = nullptr;
+	uint8_t            beaconCount = 0u;
+};
+
 
 	/// The xenon start: the flash, the rise, its start, its flicker.
 inline constexpr uint16_t kLightXenonFlashMs   = 40u;
@@ -138,7 +168,7 @@ inline constexpr uint16_t kLightXenonFlickMs   = 50u;   ///< one dip every three
  * @return What is wrong with the table, or nullptr.  A wrong table is not rendered.
  */
 
-const char* light_update_init(const LightBoard* board);
+const char* light_update_init(const LightCfg* board);
 
 
 /**

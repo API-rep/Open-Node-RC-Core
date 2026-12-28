@@ -69,7 +69,7 @@ static const LightDev kLamps[] = {
 	{ .infoName = "beam",      .roles = kBeam,     .roleCount = 2u, .effect = LightEffect::FADE, .out = AnalogComBusID::TEST_LAMP_3 },
 };
 
-static const LightBoard kBoard = { .dev = kLamps, .count = 4u };
+static const LightCfg kBoard = { .dev = kLamps, .count = 4u };
 
 
 void setUp(void)
@@ -80,6 +80,7 @@ void setUp(void)
 	for (DigitalComBusID ch : kCommands) { combus_set_digital(comBus, ch, false); }
 	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 0);
 	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, 0);
+	combus_set_analog(comBus, AnalogComBusID::BEACON_MODE, 0);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_0, 0);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_1, 0);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_2, 0);
@@ -119,13 +120,11 @@ void test_the_check_refuses_a_wrong_table(void)
 	};
 	static const LightDev       noRoles[] = { { .infoName = "none", .roles = nullptr, .roleCount = 1u, .out = AnalogComBusID::TEST_LAMP_0 } };
 
-	const LightBoard tooMany = { .dev = kLamps, .count = static_cast<uint8_t>(kLightDevMax + 1u) };
-	const LightBoard noDev   = { .dev = nullptr, .count = 1u };
-	const LightBoard bHigh   = { .dev = high, .count = 1u };
-	const LightBoard bTwice  = { .dev = twice, .count = 2u };
-	const LightBoard bNone   = { .dev = noRoles, .count = 1u };
+	const LightCfg noDev   = { .dev = nullptr, .count = 1u };
+	const LightCfg bHigh   = { .dev = high, .count = 1u };
+	const LightCfg bTwice  = { .dev = twice, .count = 2u };
+	const LightCfg bNone   = { .dev = noRoles, .count = 1u };
 
-	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&tooMany), "too many lamps");
 	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&noDev),   "no lamps");
 	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bNone),   "a lamp without its roles");
 	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bHigh),   "a level above 100 %");
@@ -160,7 +159,7 @@ void test_each_command_lights_its_own_role(void)
 	for (const auto& row : rows) {
 		const LightRoleLevel one[]  = { { row.role, 100u } };
 		const LightDev       dev[]  = { { .infoName = "one", .roles = one, .roleCount = 1u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_0 } };
-		const LightBoard     board  = { .dev = dev, .count = 1u };
+		const LightCfg     board  = { .dev = dev, .count = 1u };
 
 		TEST_ASSERT_NULL(light_update_init(&board));
 
@@ -197,7 +196,7 @@ void test_the_strongest_role_wins_wherever_it_is_in_the_line(void)
 {
 	static const LightRoleLevel strongFirst[] = { { LightRole::STOP, 100u }, { LightRole::POSITION, 30u } };
 	static const LightDev       dev[]         = { { .infoName = "first", .roles = strongFirst, .roleCount = 2u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_0 } };
-	const LightBoard            board         = { .dev = dev, .count = 1u };
+	const LightCfg            board         = { .dev = dev, .count = 1u };
 
 	TEST_ASSERT_NULL(light_update_init(&board));
 
@@ -357,7 +356,7 @@ void test_the_xenon_flashes_then_rises_with_a_flicker(void)
 {
 	static const LightRoleLevel beam[] = { { LightRole::LOW_BEAM, 80u } };
 	static const LightDev       dev[]  = { { .infoName = "xenon", .roles = beam, .roleCount = 1u, .effect = LightEffect::XENON, .out = AnalogComBusID::TEST_LAMP_0 } };
-	const LightBoard            board  = { .dev = dev, .count = 1u };
+	const LightCfg            board  = { .dev = dev, .count = 1u };
 
 	TEST_ASSERT_NULL(light_update_init(&board));
 	light_update(comBus);
@@ -380,6 +379,188 @@ void test_the_xenon_flashes_then_rises_with_a_flicker(void)
 	combus_set_digital(comBus, DigitalComBusID::LOW_BEAM_BUS, false);
 	loopAfter(30u);
 	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(30u), lamp(AnalogComBusID::TEST_LAMP_0), "off: a fade, 50 % in 30 ms");
+}
+
+
+
+// =============================================================================
+// THE EXTERNAL BEACONS
+// =============================================================================
+
+	/// Two beacons that differ: 4 modes, pulses of 100 ms, 5 at boot; 2 modes, 50 ms, 3 at boot.
+static const LightBeacon kBeacons[] = {
+	{ .infoName = "beacon A", .modes = 4u, .pulseMs = 100u, .syncPulses = 5u, .out = AnalogComBusID::TEST_LAMP_2 },
+	{ .infoName = "beacon B", .modes = 2u, .pulseMs = 50u,  .syncPulses = 3u, .out = AnalogComBusID::TEST_LAMP_3 },
+};
+
+static const LightCfg kBeaconBoard = { .dev = nullptr, .count = 0u, .beacon = kBeacons, .beaconCount = 2u };
+
+	/// The pulses seen on both beacons, one loop every 10 ms.
+struct Pulses { uint8_t a; uint8_t b; };
+
+static Pulses pulsesDuring(uint32_t ms)
+{
+	Pulses  seen  = { 0u, 0u };
+	bool    prevA = lamp(AnalogComBusID::TEST_LAMP_2) > 0;
+	bool    prevB = lamp(AnalogComBusID::TEST_LAMP_3) > 0;
+
+	for (uint32_t t = 0u; t < ms; t += 10u) {
+		loopAfter(10u);
+
+		const bool a = lamp(AnalogComBusID::TEST_LAMP_2) > 0;
+		const bool b = lamp(AnalogComBusID::TEST_LAMP_3) > 0;
+
+		if (a && !prevA) { ++seen.a; }
+		if (b && !prevB) { ++seen.b; }
+		prevA = a;
+		prevB = b;
+	}
+	return seen;
+}
+
+	/** Boot on the two beacons, and let their pulses of the boot go. */
+static void bootBeacons(void)
+{
+	TEST_ASSERT_NULL(light_update_init(&kBeaconBoard));
+	light_update(comBus);
+	pulsesDuring(2000u);
+}
+
+static void askBeacon(bool on, int32_t mode)
+{
+	combus_set_digital(comBus, DigitalComBusID::BEACON_BUS, on);
+	combus_set_analog(comBus, AnalogComBusID::BEACON_MODE, mode);
+}
+
+
+void test_the_beacons_sync_at_boot(void)
+{
+	TEST_ASSERT_NULL(light_update_init(&kBeaconBoard));
+	light_update(comBus);
+
+	const Pulses boot = pulsesDuring(2000u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(5u, boot.a, "beacon A: its 5 pulses of the boot");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, boot.b, "beacon B: its 3");
+
+	const Pulses after = pulsesDuring(1000u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, after.a, "then nothing, off");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, after.b, "then nothing, off");
+}
+
+
+void test_a_beacon_goes_on_and_off_by_its_pulses(void)
+{
+	bootBeacons();
+
+	askBeacon(true, 1);
+	Pulses p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, p.a, "on, mode 1: one pulse");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, p.b, "on, mode 1: one pulse");
+
+	askBeacon(false, 0);
+	p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, p.a, "off from mode 1, 4 modes: the rest of its cycle");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, p.b, "off from mode 1, 2 modes: 2");
+}
+
+
+void test_a_beacon_takes_its_last_mode_beyond_its_modes(void)
+{
+	bootBeacons();
+
+	askBeacon(true, 3);
+	Pulses p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, p.a, "mode 3");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, p.b, "beyond its 2 modes: its last one");
+
+	askBeacon(true, 1);
+	p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(3u, p.a, "from 3 to 1, on a cycle of 5: 3 pulses");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, p.b, "from 2 to 1, on a cycle of 3: 2 pulses");
+}
+
+
+void test_a_request_during_the_boot_waits_for_its_pulses(void)
+{
+	TEST_ASSERT_NULL(light_update_init(&kBeaconBoard));
+	askBeacon(true, 2);
+	light_update(comBus);
+
+	const Pulses p = pulsesDuring(3000u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(7u, p.a, "the 5 of the boot, then 2 for mode 2");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(5u, p.b, "the 3 of the boot, then 2 for mode 2");
+}
+
+
+void test_a_pulse_is_high_for_its_length_then_low_as_long(void)
+{
+	bootBeacons();
+	askBeacon(true, 2);
+
+		// Its first pulse: high for 100 ms
+	uint32_t high = 0u;
+	while (lamp(AnalogComBusID::TEST_LAMP_2) == 0 && high < 1000u) { loopAfter(10u); high += 10u; }
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(static_cast<int32_t>(CbusMaxVal), lamp(AnalogComBusID::TEST_LAMP_2), "a pulse: the top of its scale");
+
+	uint32_t len = 0u;
+	while (lamp(AnalogComBusID::TEST_LAMP_2) > 0 && len < 1000u) { loopAfter(10u); len += 10u; }
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, len, "high for 100 ms");
+
+	uint32_t gap = 0u;
+	while (lamp(AnalogComBusID::TEST_LAMP_2) == 0 && gap < 1000u) { loopAfter(10u); gap += 10u; }
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, gap, "then low for 100 ms before the next one");
+}
+
+
+void test_a_beacon_is_off_out_of_the_levels_of_the_commands(void)
+{
+	bootBeacons();
+	askBeacon(true, 1);
+	pulsesDuring(1500u);
+
+	setLevel(RunLevel::SLEEPING);
+	const Pulses p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, p.a, "SLEEPING: off, the rest of its cycle");
+
+	setLevel(RunLevel::IDLE);
+	const Pulses idle = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, idle.a, "IDLE: the command the chains kept, on again");
+}
+
+
+void test_a_beacon_on_without_a_mode_takes_its_first(void)
+{
+	bootBeacons();
+
+	askBeacon(true, 0);
+	const Pulses p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, p.a, "BEACON_BUS on, BEACON_MODE 0: mode 1");
+}
+
+
+void test_the_check_refuses_a_wrong_beacon(void)
+{
+	static const LightBeacon noModes[] = { { .infoName = "x", .modes = 0u, .out = AnalogComBusID::TEST_LAMP_2 } };
+	static const LightBeacon noPulse[] = { { .infoName = "x", .pulseMs = 0u, .out = AnalogComBusID::TEST_LAMP_2 } };
+	static const LightBeacon onLamp[]  = { { .infoName = "x", .out = AnalogComBusID::TEST_LAMP_1 } };
+	static const LightBeacon twice[]   = { { .infoName = "a", .out = AnalogComBusID::TEST_LAMP_2 },
+	                                       { .infoName = "b", .out = AnalogComBusID::TEST_LAMP_2 } };
+
+	const LightCfg bModes   = { .dev = nullptr, .count = 0u, .beacon = noModes, .beaconCount = 1u };
+	const LightCfg bPulse   = { .dev = nullptr, .count = 0u, .beacon = noPulse, .beaconCount = 1u };
+	const LightCfg bLamp    = { .dev = kLamps,  .count = 4u, .beacon = onLamp,  .beaconCount = 1u };
+	const LightCfg bNone    = { .dev = nullptr, .count = 0u, .beacon = nullptr, .beaconCount = 1u };
+	const LightCfg bTwice   = { .dev = nullptr, .count = 0u, .beacon = twice,   .beaconCount = 2u };
+
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bModes), "a beacon without modes");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bPulse), "a beacon without a length of pulse");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bLamp),  "a beacon on the output of a lamp");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bNone),  "no beacons in the table");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bTwice), "two beacons on one output");   // last: rendered, it would pulse
+
+	light_update(comBus);
+	const Pulses p = pulsesDuring(1000u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, p.a, "a refused table: no pulse");
 }
 
 
@@ -444,6 +625,14 @@ void setup() {
 	RUN_TEST(test_a_lamp_of_an_indicator_never_fades);
 	RUN_TEST(test_the_fade_crosses_the_wrap_of_millis);
 	RUN_TEST(test_the_xenon_flashes_then_rises_with_a_flicker);
+	RUN_TEST(test_the_beacons_sync_at_boot);
+	RUN_TEST(test_a_beacon_goes_on_and_off_by_its_pulses);
+	RUN_TEST(test_a_beacon_takes_its_last_mode_beyond_its_modes);
+	RUN_TEST(test_a_request_during_the_boot_waits_for_its_pulses);
+	RUN_TEST(test_a_pulse_is_high_for_its_length_then_low_as_long);
+	RUN_TEST(test_a_beacon_is_off_out_of_the_levels_of_the_commands);
+	RUN_TEST(test_a_beacon_on_without_a_mode_takes_its_first);
+	RUN_TEST(test_the_check_refuses_a_wrong_beacon);
 	RUN_TEST(test_a_lamp_drives_its_dc_device);
 
 	UNITY_END();

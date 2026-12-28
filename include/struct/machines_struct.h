@@ -26,7 +26,7 @@ enum class DigitalComBusID : uint8_t;
 struct HwRunLevelPolicy;
 
 // Forward declaration only — the lamps of a board (core/system/modules/light/light_render.h).
-struct LightBoard;
+struct LightCfg;
 
 /**
  * @brief DC driver module structure
@@ -226,7 +226,7 @@ typedef struct {
   uint8_t    srvDevCount;                                 // number of servo device configured
   SigDevice* sigDev       = nullptr;                      // signal device config structure (optional)
   uint8_t    sigDevCount  = 0;                            // number of signal devices configured
-  const LightBoard* light = nullptr;                      // the lamps of the board (HAS_LIGHT_RENDER); nullptr = none
+  const LightCfg* light = nullptr;                        // the lamps of the board (HAS_LIGHT_RENDER); nullptr = none
 } EnvCfg;
 
 

@@ -17,7 +17,7 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `light_switch.cbchain` | The chain `light_switch`: the switch and the beams. |
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
 | `work_lights.cbchain` | The chain `work_lights`: the work lights. |
-| `light_render.h/.cpp` | The render: the table of the lamps of a board (`LightDev`), a level per lamp on its output. |
+| `light_render.h/.cpp` | The render: the table of the lamps of a board (`LightDev`), a level per lamp on its output; the external beacons (`LightBeacon`), brought to their mode by pulses. |
 | `test_lamps.cb` | The outputs of the lamps of the suite `test_light`, never loaded by a real machine. |
 
 ## Commands, not Lamps
