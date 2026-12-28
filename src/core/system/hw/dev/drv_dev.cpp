@@ -173,7 +173,15 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 	for (int i = 0; i < config.dcDevCount; i++) {
 		const DcDevice* currentDev = &config.dcDev[i];
 
-		  // 5.1 Skip if device has no DC driver port mapping.
+		  // 5.1 A port of an expander: a channel of its provider, never a pin of the ESP32.
+		  //     No claim, no DcMotorCore: dc_backend writes it through the provider.
+		if (currentDev->drvPort != nullptr && currentDev->drvPort->expander.has_value()) {
+			hw_log_info("      > DRV_%d on expander %d, channel %d\n",
+			            currentDev->ID, currentDev->drvPort->expander->provider, currentDev->drvPort->expander->channel);
+			continue;
+		}
+
+		  // 5.1 bis Skip if device has no DC driver port mapping.
 		if (currentDev->drvPort == nullptr || !currentDev->drvPort->pwmPin) {
 			hw_log_err("        [DRV] ERROR: DRV_%d has no DC driver port mapping\n",
 			           currentDev->ID);

@@ -14,6 +14,7 @@
 #include <defs/defs.h>
 
 #include <core/system/combus/combus_res.h>  // SrvHwAngle, pct
+#include <core/system/hw/port_provider.h>   // PortExpander
 #include <struct/combus_proc_struct.h>  // CbChain
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
@@ -63,6 +64,7 @@ typedef struct {
   std::optional<uint8_t> slpPin;
   std::optional<uint8_t> fltPin;
   uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
+  std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the pins of the ESP32
 } DriverPort;
 
 

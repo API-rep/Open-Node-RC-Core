@@ -18,6 +18,8 @@
  *   The calls are made once per new run level, never again while it stays; a run level outside
  *   the enumeration changes nothing.  The speed is the raw bus mapped on −100..+100 percent,
  *   inverted by polInv.
+ *   - a device on a port of an expander, through a fake port provider: the register of the
+ *     providers, the check at boot, its level written on its channel, never a verb of the ESP32.
  *
  *   No jumper needed.  Run: pio test -e test_hw_update
  *****************************************************************************/
@@ -31,6 +33,7 @@
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 #include <core/system/hw/hw_update.h>
 #include <core/system/hw/dev/dc_backend.h>
+#include <core/system/hw/port_provider.h>
 
 
 
@@ -530,6 +533,143 @@ void test_the_check_refuses_the_wrong_devices(void)
 }
 
 
+// =============================================================================
+// THE PORTS OF AN EXPANDER (port_provider)
+// =============================================================================
+
+	/// What the fake provider saw: the last level of each channel, and its writes.
+static float   s_chan[16];
+static uint8_t s_writes = 0u;
+
+static void fakeWrite(uint8_t channel, float percent) { if (channel < 16u) { s_chan[channel] = percent; } ++s_writes; }
+
+static const PortProvider kFakeExpander = { "fake expander", fakeWrite };
+static const PortProvider kNoVerb       = { "no verb", nullptr };
+
+	/// Two channels of the expander of index 1.
+static const DriverPort kExpLevel = { .ID = 3, .infoName = "exp ch 5", .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                      .expander = PortExpander{ .provider = 1u, .channel = 5u } };
+static const DriverPort kExpRelay = { .ID = 4, .infoName = "exp ch 6", .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                      .expander = PortExpander{ .provider = 1u, .channel = 6u } };
+
+	/// A native LED, a LED with levels on the expander, an on/off LED active low on the expander.
+static DcDevice s_expDevs[] = {
+	{ .ID = 0, .infoName = "native LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
+	{ .ID = 1, .infoName = "exp LED", .drvPort = &kExpLevel, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
+	{ .ID = 2, .infoName = "exp on/off", .drvPort = &kExpRelay, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::ON_OFF, .polInv = true, .digitalChannel = DigitalComBusID::HORN_BUS },
+};
+
+static EnvCfg s_exp = { .infoName = "expander", .dcDev = s_expDevs, .dcDevCount = 3u, .srvDev = nullptr, .srvDevCount = 0u };
+
+	/** Boot the expander machine on the DC backend and the fake verbs. */
+static void bootExpander(void)
+{
+	for (float& c : s_chan) { c = -1.0f; }
+	s_writes = 0u;
+
+	HwBackends backends;
+	backends.dc = &dc_backend(s_exp, kFake);
+	hw_update_init(s_exp, backends);
+}
+
+
+void test_the_register_of_the_providers(void)
+{
+	port_provider_clear();
+
+	TEST_ASSERT_FALSE_MESSAGE(port_provider_register(kPortProviderMax, kFakeExpander), "an index out of range");
+	TEST_ASSERT_FALSE_MESSAGE(port_provider_register(1u, kNoVerb),                    "a provider without its verb");
+	TEST_ASSERT_TRUE_MESSAGE (port_provider_register(1u, kFakeExpander),              "registered");
+	TEST_ASSERT_FALSE_MESSAGE(port_provider_register(1u, kFakeExpander),              "an index already taken");
+	TEST_ASSERT_EQUAL_PTR(&kFakeExpander, port_provider_get(1u));
+	TEST_ASSERT_NULL(port_provider_get(0u));
+	TEST_ASSERT_NULL(port_provider_get(kPortProviderMax));
+
+	port_provider_clear();
+	TEST_ASSERT_NULL_MESSAGE(port_provider_get(1u), "forgotten");
+}
+
+
+void test_the_check_of_a_device_on_an_expander(void)
+{
+	static const DriverPort hBridge = { .ID = 6, .infoName = "exp, H-bridge caps",
+	                                    .expander = PortExpander{ .provider = 1u, .channel = 7u } };
+	const DcDevice motor = { .ID = 0, .infoName = "motor", .drvPort = &hBridge, .DevType = DcDevType::DC_MOTOR,
+	                         .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
+
+	port_provider_clear();
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(s_expDevs[1]), "its expander is not registered");
+
+	TEST_ASSERT_TRUE(port_provider_register(1u, kFakeExpander));
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(s_expDevs[1]), "registered: right");
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(s_expDevs[2]), "an on/off device: right");
+	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(motor), "a motor on an expander, even with the caps of a H-bridge");
+
+	port_provider_clear();
+}
+
+
+void test_a_device_on_an_expander_goes_through_its_provider(void)
+{
+	port_provider_clear();
+	TEST_ASSERT_TRUE(port_provider_register(1u, kFakeExpander));
+
+	clearCalls();
+	bootExpander();
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, s_chan[5], "boot: the expander LED stopped, its level at 0");
+	expectCalls(1u, "", "boot: never a verb of the ESP32 for a device on an expander");
+	expectCalls(0u, "sSd", "boot: the native LED, by its verbs");
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal / 2u));
+	clearCalls();
+	setLevel(RunLevel::IDLE);
+	hw_update(s_exp, comBus);
+	TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, 50.0f, s_chan[5], "its level, on its channel");
+	TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, 50.0f, lastSpeed(0u), "the native LED, the same level by its verbs");
+	expectCalls(1u, "", "never a verb of the ESP32");
+
+	port_provider_clear();
+}
+
+
+void test_an_on_off_device_on_an_expander_follows_its_polarity(void)
+{
+	port_provider_clear();
+	TEST_ASSERT_TRUE(port_provider_register(1u, kFakeExpander));
+	bootExpander();
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[6], "boot: stopped, active low: its channel high");
+
+	setLevel(RunLevel::IDLE);
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, true);
+	hw_update(s_exp, comBus);
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, s_chan[6], "on, active low: 0");
+
+	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, false);
+	hw_update(s_exp, comBus);
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[6], "off, active low: 100");
+
+	port_provider_clear();
+}
+
+
+void test_without_its_provider_a_device_on_an_expander_writes_nothing(void)
+{
+	port_provider_clear();
+	clearCalls();
+	bootExpander();
+
+	setLevel(RunLevel::IDLE);
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal));
+	hw_update(s_exp, comBus);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, s_writes, "no provider: nothing written");
+	expectCalls(1u, "", "and never a verb of the ESP32 instead");
+}
+
+
+
 void setup() {
 	delay(2000u);
 	UNITY_BEGIN();
@@ -554,6 +694,11 @@ void setup() {
 	RUN_TEST(test_a_device_policy_overrides_the_policy_of_its_type);
 	RUN_TEST(test_the_check_accepts_the_right_devices);
 	RUN_TEST(test_the_check_refuses_the_wrong_devices);
+	RUN_TEST(test_the_register_of_the_providers);
+	RUN_TEST(test_the_check_of_a_device_on_an_expander);
+	RUN_TEST(test_a_device_on_an_expander_goes_through_its_provider);
+	RUN_TEST(test_an_on_off_device_on_an_expander_follows_its_polarity);
+	RUN_TEST(test_without_its_provider_a_device_on_an_expander_writes_nothing);
 
 	UNITY_END();
 }
