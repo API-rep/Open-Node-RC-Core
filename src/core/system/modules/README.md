@@ -39,8 +39,9 @@ A module is a folder of `core/system/modules/`. It holds only the files it needs
 | [key](key/README.md) | the ignition key: turns the pulses of its button into a request to run |
 | [failsafe](failsafe/README.md) | collects the faults, decides how serious they are, and tells the machine |
 | [traction](traction/README.md) | the wheels, the engine and its gearbox, the cruise control, the sub-gears |
+| [light](light/README.md) | the commands of the lights: the switch and the beams, the beacon, the work lights |
 
-The lights and the sound will be modules too, each with its own task.
+The sound will be a module too, with its own task.
 
 ---
 

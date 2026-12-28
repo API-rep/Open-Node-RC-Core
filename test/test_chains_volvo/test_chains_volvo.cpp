@@ -28,6 +28,8 @@
 #include <core/system/modules/traction/engine.h>                 // EngineCfg, EngineIo, engine_update()
 #include <core/system/modules/traction/cruise.h>                 // CruiseCfg, CruiseIo, cruise_update()
 #include <core/system/modules/traction/subgear.h>                // SubGearCfg, SubGearState, SubGearIo, subgear_update()
+#include <core/system/modules/light/light_switch.h>              // LightSwitchCfg, LightSwitchIo, light_switch_update()
+#include <core/system/modules/light/light_toggle.h>              // LightToggleCfg, LightToggleIo, light_toggle_update()
 #include <core/config/drivetrain/engines/volvo_d16.h>            // kEngineVolvoD16: the figures under test
 #include <core/config/drivetrain/gearboxes/allison_6630.h>       // kGearboxAllison6630
 
@@ -1567,12 +1569,12 @@ void test_the_switch_block_a_button_already_down_at_the_start_is_not_a_press(voi
 
 void test_the_blocks_of_the_simulation_run_in_the_simulation_only(void)
 {
-	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());      // the blocks of the body: the switch of the level, the key
+	TEST_ASSERT_EQUAL_UINT8(5u, chains_active_block_count());      // the blocks of the body: the switch of the level, the key, the lights (switch, beacon, work lights)
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(7u, chains_active_block_count());      // + the brake of a reversal, the traction, the engine, the cruise, the sub-gears
+	TEST_ASSERT_EQUAL_UINT8(10u, chains_active_block_count());     // + the brake of a reversal, the traction, the engine, the cruise, the sub-gears
 
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());
+	TEST_ASSERT_EQUAL_UINT8(5u, chains_active_block_count());
 }
 
 
@@ -1610,6 +1612,238 @@ void test_minimal_a_machine_that_is_not_running_still_follows_the_sticks(void)
 	setA(AnalogComBusID::STEERING_STICK, kFull);
 	loops(1u);
 	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::STEERING_BUS));
+}
+
+
+
+// =============================================================================
+// 3 BIS. THE COMMANDS OF THE LIGHTS
+// =============================================================================
+
+/** @brief The commands of the switch: position, low beam, high beam, cab. */
+
+static void assertLights(bool lights, bool low, bool high, bool cab)
+{
+	TEST_ASSERT_EQUAL_MESSAGE(lights, getD(DigitalComBusID::LIGHTS_BUS),    "LIGHTS_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(low,    getD(DigitalComBusID::LOW_BEAM_BUS),  "LOW_BEAM_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(high,   getD(DigitalComBusID::HIGH_BEAM_BUS), "HIGH_BEAM_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(cab,    getD(DigitalComBusID::CAB_LIGHT_BUS), "CAB_LIGHT_BUS");
+}
+
+
+/** @brief Every light off, the switch back at the position level, the beacon and the work lights off. */
+
+static void lightsAtRest(void)
+{
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	if (!getD(DigitalComBusID::LIGHTS_BUS)) { press(DigitalComBusID::LIGHT_SWITCH_BTN); }
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	if (getD(DigitalComBusID::BEACON_BUS))      { press(DigitalComBusID::BEACON_BTN); }
+	if (getD(DigitalComBusID::WORK_LIGHTS_BUS)) { press(DigitalComBusID::WORK_LIGHTS_BTN); }
+	assertLights(false, false, false, false);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_switch_and_the_levels_add_up(void)
+{
+	lightsAtRest();
+
+		// On: the position lights and the cab
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(true, false, false, true);
+
+		// Up: the low beam, then the high beam, stopped at the end
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, false, true);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, true, true);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, true, true);
+
+		// Down: back to the low beam, then the position, never "off"
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	assertLights(true, true, false, true);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	assertLights(true, false, false, true);
+}
+
+
+void test_lights_off_they_keep_their_level_and_ignore_the_arrows(void)
+{
+	lightsAtRest();
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);                      // the low beam
+
+		// Off: everything off; the arrows do nothing
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(false, false, false, false);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(false, false, false, false);
+
+		// On again: at the level left, not one higher
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(true, true, false, true);
+}
+
+
+void test_lights_the_run_level_switches_the_commands_off(void)
+{
+	lightsAtRest();
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);                      // the high beam
+	press(DigitalComBusID::BEACON_BTN);
+	press(DigitalComBusID::WORK_LIGHTS_BTN);
+
+		// SHUTDOWN is held by the run-level chain until a reset: the blocks are checked in it
+		// directly (test_lights_the_switch_block_..., test_lights_the_toggle_block_...)
+	const RunLevel litLevels[] = { RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF };
+	const RunLevel offLevels[] = { RunLevel::IDLE, RunLevel::SLEEPING };
+
+		// Lit: STARTING, RUNNING, TURNING_OFF (the inputs at rest: STARTING is not sent back to IDLE)
+	setD(DigitalComBusID::INPUTS_SAFE_INIT, true);
+	for (RunLevel level : litLevels) {
+		setRunLevel(level);
+		loops(2u);
+		assertLights(true, true, true, true);
+		TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+		TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	}
+
+		// Off elsewhere, without a keepInIdle: IDLE, SLEEPING
+	for (RunLevel level : offLevels) {
+		setRunLevel(level);
+		loops(2u);
+		assertLights(false, false, false, false);
+		TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+		TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	}
+
+		// Back to RUNNING: as they were left
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	assertLights(true, true, true, true);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_beacon_and_the_work_lights_toggle_apart(void)
+{
+	lightsAtRest();
+
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	assertLights(false, false, false, false);
+
+	press(DigitalComBusID::WORK_LIGHTS_BTN);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand(void)
+{
+	const LightSwitchCfg keep { .cabWithLights = true, .keepInIdle = true };
+	LightSwitchState     st {};
+	LightSwitchIo        io {};
+
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_switch_update(keep, st, io);                          // the first call: the buttons seen
+	io.button = 1;
+	light_switch_update(keep, st, io);                          // on
+	io.button = 0;
+	io.up     = 1;
+	light_switch_update(keep, st, io);                          // the low beam
+	TEST_ASSERT_EQUAL_INT32(1, io.low);
+
+		// IDLE: the position lights only, without the beams nor the cab
+	io.up    = 0;
+	io.level = static_cast<int32_t>(RunLevel::IDLE);
+	light_switch_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.lights);
+	TEST_ASSERT_EQUAL_INT32(0, io.low);
+	TEST_ASSERT_EQUAL_INT32(0, io.high);
+	TEST_ASSERT_EQUAL_INT32(0, io.cab);
+
+		// SHUTDOWN, SLEEPING, an unknown level: off all the same
+	const int32_t offLevels[] = { static_cast<int32_t>(RunLevel::SHUTDOWN), static_cast<int32_t>(RunLevel::SLEEPING),
+	                              static_cast<int32_t>(RunLevel::COUNT), -1 };
+	for (int32_t level : offLevels) {
+		io.level = level;
+		light_switch_update(keep, st, io);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.lights, "a light on out of the run levels of the drive");
+	}
+
+		// Without the cab light
+	const LightSwitchCfg noCab { .cabWithLights = false, .keepInIdle = false };
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_switch_update(noCab, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.lights);
+	TEST_ASSERT_EQUAL_INT32(0, io.cab);
+}
+
+
+void test_lights_a_button_already_down_at_the_start_is_not_a_press(void)
+{
+	const LightSwitchCfg cfg {};
+	LightSwitchState     st {};
+	LightSwitchIo        io {};
+
+	io.level  = static_cast<int32_t>(RunLevel::RUNNING);
+	io.button = 1;
+	light_switch_update(cfg, st, io);
+	light_switch_update(cfg, st, io);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.lights, "a switch held at boot turned the lights on");
+
+	const LightToggleCfg tcfg {};
+	LightToggleState     tst {};
+	LightToggleIo        tio {};
+
+	tio.level  = static_cast<int32_t>(RunLevel::RUNNING);
+	tio.button = 1;
+	light_toggle_update(tcfg, tst, tio);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, tio.light, "a button held at boot turned the light on");
+
+		// Released, then pressed: on
+	tio.button = 0;
+	light_toggle_update(tcfg, tst, tio);
+	tio.button = 1;
+	light_toggle_update(tcfg, tst, tio);
+	TEST_ASSERT_EQUAL_INT32(1, tio.light);
+}
+
+
+void test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand(void)
+{
+	const LightToggleCfg keep { .keepInIdle = true };
+	LightToggleState     st {};
+	LightToggleIo        io {};
+
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_toggle_update(keep, st, io);
+	io.button = 1;
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+
+	io.button = 0;
+	io.level  = static_cast<int32_t>(RunLevel::IDLE);
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+
+	io.level = static_cast<int32_t>(RunLevel::SHUTDOWN);
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(0, io.light);
 }
 
 
@@ -1713,6 +1947,14 @@ void setup()
 	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
 	RUN_TEST(test_sim_a_machine_that_is_not_running_keeps_no_simulation_state);
 	RUN_TEST(test_minimal_a_machine_that_is_not_running_still_follows_the_sticks);
+
+	RUN_TEST(test_lights_the_switch_and_the_levels_add_up);
+	RUN_TEST(test_lights_off_they_keep_their_level_and_ignore_the_arrows);
+	RUN_TEST(test_lights_the_run_level_switches_the_commands_off);
+	RUN_TEST(test_lights_the_beacon_and_the_work_lights_toggle_apart);
+	RUN_TEST(test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand);
+	RUN_TEST(test_lights_a_button_already_down_at_the_start_is_not_a_press);
+	RUN_TEST(test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand);
 
 	UNITY_END();
 }

@@ -175,6 +175,19 @@ Dans les deux cas, c'est une chaîne, seule autrice de son bus : un modèle de c
 
 **Généralisé en matrice de commandes** (propriétaire, validé le 2026-12-27) : jusqu'à 4 modificateurs par table, chaque ligne porte le masque des modificateurs à tenir, la ligne dont le masque est exactement celui tenu à l'appui est choisie. « Tapé seul » au sens strict : un modificateur tenu à l'appui de n'importe quel autre bouton de la table (une ligne choisie ou non, un autre modificateur) ne donne pas d'impulsion à son relâchement. Un bouton déjà tenu avant le modificateur ne compte pas : HAUT tenu, puis CROIX tapée, HAUT reste sur la vitesse et la CROIX donne son impulsion (propriétaire, 2026-12-27). Le dumper n'utilise que la CROIX.
 
+**La matrice est propre à une source** (question du propriétaire, 2026-12-27 : une PS4 et une télécommande ESP-NOW DIY sur la même machine) :
+- les modificateurs sont déclarés dans la table du mapper de la source (`ps4_map.cpp`), jamais ailleurs : une autre source ne les voit pas ;
+- la télécommande du projet a son propre mapper, celui de son lien (`kRemoteLink`, généré par le builder), sans modificateurs : un bouton dédié y arrive directement sur son entrée (`BEACON_BTN`…) ; si elle veut des combinaisons, elle les fait dans son firmware ;
+- **le contrat commun, ce sont les entrées du type** (`LIGHT_UP_BTN`…) : les chaînes de feux ne savent pas d'où vient l'appui ;
+- **un `_BTN` est un appui momentané** : la chaîne en fait une bascule ou un pas. Un interrupteur à levier sur une télécommande DIY devra envoyer un appui, ou passer par un autre canal d'état (le même cas que `KEY_BTN`). Rien à lier aux liens.
+
+**Les chaînes de commande** (décidé le 2026-12-27, l'étape (c)) :
+1. **le run level éteint les commandes dans les chaînes de la carte mère** : une remorque est un autre nœud, sans le `RUNLEVEL` du camion, elle ne lit que la prise. Allumé en `STARTING`, `RUNNING`, `TURNING_OFF` ; éteint ailleurs, un niveau inconnu compris (R3). En `IDLE`, une option de la config d'un bloc (`keepInIdle`, éteinte par défaut) garde ce qui était allumé, comme un véhicule garé : les feux de position seuls pour l'interrupteur. Le signal de démarrage (feux atténués en `STARTING`) reste au module de feux : c'est un effet de rendu ;
+2. **les niveaux sont cumulatifs** : position = `LIGHTS_BUS` ; croisement = `LIGHTS_BUS` + `LOW_BEAM_BUS` ; route = les trois avec `HIGH_BEAM_BUS`. La cabine suit les feux de position (`cabWithLights`, allumé par défaut) ;
+3. **trois chaînes du module** (`core/system/modules/light/`) : `light_switch` (bloc `light_switch_update` : l'interrupteur, les niveaux, la cabine), `beacon` et `work_lights` (un bloc commun `light_toggle_update` : une bascule et le run level). Une machine remplace la seule chaîne qu'elle veut (un gyrophare quand la benne bouge, sans toucher aux phares). `cb_btn_toggle_fn` ne suffit pas : il ignore le run level.
+Les boutons agissent à tout niveau (l'interrupteur du tableau de bord bouge contact coupé), seule la sortie suit le run level. Un bouton déjà appuyé au boot n'est pas un appui. Les chaînes sont sous `HAS_LIGHT_COMMANDS` : un type sans les entrées des feux ne les a pas.
+Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumières, à confirmer avec un hardware adéquat » (seul `LIGHTS_BUS` a un `DcDevice` sur le Volvo aujourd'hui).
+
 **Les automatismes du dumper** (émulés) :
 - le stop et le recul, déduits de `BRAKE_BUS` et de `DIRECTION_BUS` par le module de feux ;
 - les clignotants automatiques, et les warnings sur faute douce (la centrale clignotante) ;

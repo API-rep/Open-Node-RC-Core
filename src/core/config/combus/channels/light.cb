@@ -15,6 +15,7 @@
 # - CAB_LIGHT_BUS: cab light.
 #
 # Written by the chains of the main board (from the remote, or emulated), read by the light module.
+# The commands of the driver: core/system/modules/light/ (light_switch, beacon, work_lights).
 
 channels:
 
