@@ -293,11 +293,23 @@ Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumiè
 1. **le rendu est du code système et une table**, pas des chaînes : `light_update(bus)`, juste avant `hw_update`, parcourt la table des `LightDev` de la carte (une ligne par feu, l'idée du propriétaire) ; une carte sans table ne fait rien (le module latent) ;
 2. **une ligne** : un nom, les **rôles** que sert la lampe avec un niveau chacun (position, stop, recul, clignotant gauche ou droit, croisement, route, antibrouillard, gyrophare, travail, cabine), un **effet** (aucun, fondu, xénon), **son canal de sortie** (un canal `BOARD` analogique propre, que lit son `DcDevice`). La sortie prend le plus fort des rôles actifs ;
 3. **le stop** : `BRAKE_BUS` au-delà de 5 % (réglable) ; **le recul** : `DIRECTION_BUS` négatif ; dans les niveaux de marche seulement ;
-4. **le run level dans le module aussi** : tout éteint en `SLEEPING`, `SHUTDOWN`, un niveau inconnu ; en `IDLE`, ce que disent les commandes ; **le signal de démarrage** (50 % en `STARTING`) ;
+4. **le run level dans le module aussi** : tout éteint en `SLEEPING`, `SHUTDOWN`, un niveau inconnu ; en `IDLE`, ce que disent les commandes ; **le signal de démarrage** (50 % en `STARTING`) : **en suspens** (2026-12-28), `STARTING` ne dure aujourd'hui qu'une boucle (`main()` écrit `RUNNING` aussitôt) ; sa durée viendra de la séquence de démarrage, sans doute fixée par le son (propriétaire), et le signal se code avec elle ;
 5. **les effets** : le fondu (60 ms par défaut), le xénon ; jamais sur un clignotant (il porte le rythme) ;
 6. **le gyrophare externe** : son mode par impulsions (ci-dessus, §3 octies) ;
 7. **le nettoyage** : l'ancien module (`src/core/system/light/`, `dumper_truck/light/`) et `BRAKING` retirés (fait le 2026-12-28 ; `test_combus_loopback` prend `FAILSAFE_SOFT` comme canal `SYSTEM` numérique d'exemple ; `LightPinCfg` et `LightPort` retirés de `machines_struct.h` ; la bibliothèque `lib/statusLED`, qui ne servait qu'à l'ancien module, retirée aussi, propriétaire) ;
 8. **la preuve** : une suite Unity `test_light`, des mutants ; le drapeau « feux présents » attend l'étape (e).
+9. **le branchement des fournisseurs de ports** (propriétaire, 2026-12-28 : si les deux cartes fusionnent en une seule, les PWM de l'ESP32 ne suffiront pas, il faudra un expandeur type PCA9685) ; **le code seul, la mise au point plus tard** :
+   - `DriverPort` dit d'où il vient : `source` (`NATIVE` par défaut, ou `EXPANDER`) et l'index de l'expandeur ; ses numéros de broches sont alors des canaux de l'expandeur ;
+   - un expandeur **s'enregistre au boot comme module optionnel** : une table de fournisseurs de ports (un nom, ses verbes : démarrer, écrire un rapport cyclique sur un canal) ; aucun n'existe encore ;
+   - **le routage** : un device sur un port d'expandeur passe par les verbes de son fournisseur, jamais par DcMotorCore ni PwmBroker (les PWM de l'ESP32 ne sont pas consommés) ;
+   - **au boot**, `dc_dev_problem()` signale un device dont le fournisseur n'est pas enregistré ;
+   - les feux n'en savent rien : une lampe désigne son canal, son `DcDevice` son port ;
+   - la preuve : un faux fournisseur dans `test_hw_update`.
+   Le §2 avait écarté les expandeurs passifs du concept ; ils reviennent ici comme fournisseurs de ports de la carte, pas comme cas C du module de feux.
+
+**L'ordre de l'étape (d)** : le nettoyage (fait, `891ec71`), `BEACON_MODE`, le rendu (`light_update()`, les `LightDev`), `test_light` et ses mutants, les fournisseurs de ports, le gyrophare externe.
+
+**Gardé en idée** (2026-12-28) : un bloc générique du cœur, un « sélecteur à crans » (un bouton fait défiler éteint, 1 … N), que le gyrophare et les feux de travail partageraient. Écarté pour l'instant (propriétaire) : avec le run level dedans, il devient trop spécialisé. À reprendre si le cas revient dans d'autres modules.
 
 Déplacé à l'étape (d) : **la table des `LightDev`** et leur liaison au boot. Sans le module de feux qui la lit, elle ne ferait rien et ne se testerait que contre elle-même. Retiré de (a) : **le klaxon**, immatériel sur le Volvo (du son seulement) : il relève du module son (WIP Master §3 bis, `SigDevice`).
 
