@@ -48,6 +48,8 @@ static const RemoteDigitalRoute kDigital[] = {
 	{ DigitalComBusID::PS4_DOWN,     DigitalComBusID::LIGHT_DOWN_BTN,     false, kRemoteMod1 },
 	{ DigitalComBusID::PS4_RIGHT,    DigitalComBusID::BEACON_BTN,         false, kRemoteMod1 },
 	{ DigitalComBusID::PS4_LEFT,     DigitalComBusID::WORK_LIGHTS_BTN,    false, kRemoteMod1 },
+	{ DigitalComBusID::PS4_L1,       DigitalComBusID::INDICATOR_LEFT_BTN,  false, kRemoteMod1 },   // the indicators by hand
+	{ DigitalComBusID::PS4_R1,       DigitalComBusID::INDICATOR_RIGHT_BTN, false, kRemoteMod1 },
 };
 
 

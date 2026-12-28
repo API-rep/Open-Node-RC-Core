@@ -1,0 +1,35 @@
+# flasher.cbchain — the flasher: the automatic indicators, the hazards on a soft fault (the light module)
+#
+#   INDICATOR_LEFT_BTN    a press: the left indicator by hand on, the same press off, the other side switches
+#   INDICATOR_RIGHT_BTN   the same, right; by hand cancels after the turn (beyond 40 % that way, back under 20 %)
+#   STEERING_BUS          automatic: beyond 40 % of a side for 300 ms, the indicator of that side; under 20 %: off
+#   FAILSAFE_SOFT        1: the hazards, both indicators, over the automatic ones (IDLE included)
+#   INDICATOR_LEFT_BUS    the left indicator, with its rhythm (1.5 Hz, half on)
+#   INDICATOR_RIGHT_BUS   the right indicator, with its rhythm
+#   HAZARDS_BUS           1 while the hazards are on
+#
+#   body  the block light_flasher_update (light_flasher.h): the only generator of the rhythm of
+#         the node, so every board and the trailer blink in step.  The automatic indicators run
+#         in STARTING, RUNNING, TURNING_OFF; the hazards in IDLE too; nothing in SLEEPING, SHUTDOWN.
+#
+#   A machine may write its own copy: `inverted` when the positive steering is the left side,
+#   `runAtFailsafe: false` for no hazards, `indicators: FlasherMode::AUTO` or `FlasherMode::MANUAL`
+#   for one mode only (BOTH by default), the thresholds, the rhythm.
+
+chain: flasher
+in:  HAZARDS_BUS                      # its own bus: the steering is read in the snapshot (the chain steering writes it)
+out: HAZARDS_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_FAILSAFE, HAS_LIGHT_COMMANDS]
+
+block: light_flasher_update
+reads:
+  steering: STEERING_BUS
+  leftBtn: INDICATOR_LEFT_BTN
+  rightBtn: INDICATOR_RIGHT_BTN
+  soft: FAILSAFE_SOFT
+  level: RUNLEVEL
+writes:
+  left: INDICATOR_LEFT_BUS
+  right: INDICATOR_RIGHT_BUS
+  hazards: HAZARDS_BUS
+cfg: {}                               # the defaults: both modes, 40 % for 300 ms, back under 20 %, 1.5 Hz half on, hazards on a soft fault

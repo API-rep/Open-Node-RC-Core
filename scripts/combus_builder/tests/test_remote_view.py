@@ -136,12 +136,13 @@ def test_row5b_the_board_with_has_remote_lists_its_inputs(tmp_path, dumper):
     assert _inputs(text, "Analog") == (["BRAKE_STICK", "DUMP_STICK", "STEERING_STICK", "THROTTLE_STICK"], 4)
     assert _inputs(text, "Digital") == (["BEACON_BTN", "CRUISE_DOWN_BTN", "CRUISE_TOGGLE_BTN", "CRUISE_UP_BTN",
                                          "DIRECT_DRIVE_BTN", "GEAR_DOWN_BTN", "GEAR_UP_BTN",
-                                         "HORN_BTN", "KEY_BTN", "LIGHT_DOWN_BTN", "LIGHT_SWITCH_BTN",
-                                         "LIGHT_UP_BTN", "SUBGEAR_SET_BTN", "WORK_LIGHTS_BTN"], 14)
+                                         "HORN_BTN", "INDICATOR_LEFT_BTN", "INDICATOR_RIGHT_BTN", "KEY_BTN",
+                                         "LIGHT_DOWN_BTN", "LIGHT_SWITCH_BTN", "LIGHT_UP_BTN", "SUBGEAR_SET_BTN",
+                                         "WORK_LIGHTS_BTN"], 16)
 
 
 @pytest.mark.parametrize("flags, expected", [
-    (("IS_MACHINE", TYPE, "HAS_REMOTE"), (4, 14)),      # the remote link: the 3 sticks and the brake, the 14 buttons (5 of the lights)
+    (("IS_MACHINE", TYPE, "HAS_REMOTE"), (4, 16)),      # the remote link: the 3 sticks and the brake, the 16 buttons (7 of the lights)
     (("IS_MACHINE", TYPE), (0, 0)),                     # no link between nodes on this board
 ], ids=["has_remote", "no_link"])
 def test_row5c_the_largest_link_sizes_the_rx_buffers(tmp_path, dumper, flags, expected):

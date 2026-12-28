@@ -162,12 +162,13 @@ Dans les deux cas, c'est une chaîne, seule autrice de son bus : un modèle de c
 | CROIX + BAS | le niveau en dessous |
 | CROIX + DROITE | le gyrophare, allumé ou éteint |
 | CROIX + GAUCHE | les feux de travail, allumés ou éteints |
+| CROIX + L1 / CROIX + R1 | le clignotant gauche / droit à la main (ajouté le 2026-12-28) |
 
 - **Les niveaux** : position → croisement → route (les feux de route seuls, pas l'antibrouillard). Le cycle s'arrête aux deux bouts, sans passer par « éteint » : éteindre, c'est taper la CROIX ; les feux se rallument au niveau quitté.
-- **Les clignotants en simulation** : automatiques, émulés par la centrale clignotante (le côté qui tourne clignote quand la direction dépasse un seuil, par exemple 30 % pendant 300 ms, et s'arrête au retour au centre). Pas de bouton.
+- **Les clignotants** : automatiques, émulés par la centrale clignotante (le côté qui tourne clignote quand la direction dépasse un seuil, et s'arrête au retour au centre) ; à la main en plus depuis le 2026-12-28 (CROIX + L1 / R1, voir la centrale clignotante plus bas).
 - **Les warnings** : sur une faute douce seulement.
 - **L'antibrouillard arrière** : pas de commande, il reste à sa valeur sûre.
-- **Libres** : L1, R1, le pavé tactile, R2, le stick droit horizontal.
+- **Libres** : L1 et R1 seuls, le pavé tactile, R2, le stick droit horizontal.
 
 **Le modificateur, dans le mapper des sources** (pas dans les chaînes) : une seconde couche de la table, active tant que la CROIX est tenue (`PS4_UP` y devient une commande de phares au lieu de `CRUISE_UP_BTN`). Les chaînes ne savent rien du modificateur. Deux règles de sûreté :
 1. **une entrée garde sa couche tant qu'elle est tenue** : la couche est choisie à l'appui (lâcher la CROIX en tenant HAUT laisse HAUT dans la couche des phares jusqu'à son relâchement) ;
@@ -186,7 +187,14 @@ Dans les deux cas, c'est une chaîne, seule autrice de son bus : un modèle de c
 2. **les niveaux sont cumulatifs** : position = `LIGHTS_BUS` ; croisement = `LIGHTS_BUS` + `LOW_BEAM_BUS` ; route = les trois avec `HIGH_BEAM_BUS`. La cabine suit les feux de position (`cabWithLights`, allumé par défaut) ;
 3. **trois chaînes du module** (`core/system/modules/light/`) : `light_switch` (bloc `light_switch_update` : l'interrupteur, les niveaux, la cabine), `beacon` et `work_lights` (un bloc commun `light_toggle_update` : une bascule et le run level). Une machine remplace la seule chaîne qu'elle veut (un gyrophare quand la benne bouge, sans toucher aux phares). `cb_btn_toggle_fn` ne suffit pas : il ignore le run level.
 Les boutons agissent à tout niveau (l'interrupteur du tableau de bord bouge contact coupé), seule la sortie suit le run level. Un bouton déjà appuyé au boot n'est pas un appui. Les chaînes sont sous `HAS_LIGHT_COMMANDS` : un type sans les entrées des feux ne les a pas.
-Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumières, à confirmer avec un hardware adéquat » (seul `LIGHTS_BUS` a un `DcDevice` sur le Volvo aujourd'hui).
+Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumières, à confirmer avec un hardware adéquat ». Vu au tableau de bord : le Volvo n'a **aucune sortie de feux** ; ses entrées `LIGHTS_BUS`, `INDICATOR_*_BUS`, `HAZARDS_BUS` sont des `SigDevice` (des étiquettes de rôle, `volvo_A60H_bruder.cpp`), pas des `DcDevice`. Le message du commit `ea75d97` dit le contraire à tort.
+
+**La centrale clignotante** (décidé le 2026-12-28) : la chaîne `flasher` (bloc `light_flasher_update`), seul générateur du rythme du nœud, lit `STEERING_BUS`, `INDICATOR_LEFT_BTN`, `INDICATOR_RIGHT_BTN`, `FAILSAFE_SOFT`, `RUNLEVEL`, écrit `INDICATOR_LEFT_BUS`, `INDICATOR_RIGHT_BUS`, `HAZARDS_BUS` ; sous `HAS_FAILSAFE` et `HAS_REMOTE`.
+- **les clignotants à la main** (propriétaire, après l'essai du camion : l'automatique seul est « moyennement intuitif ») : CROIX + L1, CROIX + R1 (L1 et R1 seuls sont « des places de choix » pour si peu ; CROIX + stick écarté, le stick gauche est la direction ; le clic du stick écarté, il le fait bouger). Un appui allume son côté, le même l'éteint, l'autre côté bascule ; annulation après le virage (au-delà de 40 % de son côté, puis sous 20 %), comme un vrai camion ; par-dessus l'automatique, sous les warnings. Les modes, à la config (propriétaire) : `indicators: FlasherMode::BOTH` par défaut (l'automatique tant qu'on ne touche à rien, la main par-dessus), `AUTO` (les boutons ne font rien), `MANUAL` (pas d'automatique) ; un seul côté bat à la fois, hors warnings ;
+- les clignotants automatiques : au-delà de 40 % d'un côté pendant 300 ms, arrêt sous 20 % (propriétaire) ; le braquage positif est la droite, `inverted` inverse ; en `STARTING`, `RUNNING`, `TURNING_OFF` seulement ;
+- les warnings sur faute douce, par-dessus les clignotants, en `IDLE` aussi ; `runAtFailsafe` (vrai par défaut, propriétaire) les coupe. La perte de la manette est une faute douce : les warnings battent tant qu'elle n'est pas connectée (accepté) ;
+- le rythme : 1,5 Hz, moitié allumé, le premier éclat tout de suite.
+- **Le contrôle de timing des liens est reporté à l'étape (e)** : aucun lien ne porte les clignotants aujourd'hui, rien à vérifier ni à prouver. Ce sera un avertissement au boot dans `combus_link_check` (un lien qui émet les clignotants à plus de 80 ms par trame), pas un refus.
 
 **Les automatismes du dumper** (émulés) :
 - le stop et le recul, déduits de `BRAKE_BUS` et de `DIRECTION_BUS` par le module de feux ;

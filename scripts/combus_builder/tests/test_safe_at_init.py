@@ -129,8 +129,8 @@ def test_every_input_but_the_key_is_checked(tmp_path, dumper):
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")
     assert _list(text, "AnalogRestInput") == _list(text, "AnalogInput")
     digital_inputs, count = _list(text, "DigitalInput")
-    assert "KEY_BTN" in digital_inputs and count == 14
-    assert _list(text, "DigitalRestInput") == ([i for i in digital_inputs if i != "KEY_BTN"], 13)
+    assert "KEY_BTN" in digital_inputs and count == 16
+    assert _list(text, "DigitalRestInput") == ([i for i in digital_inputs if i != "KEY_BTN"], 15)
 
 
 def test_an_exempt_input_is_left_out(tmp_path, dumper):
@@ -138,10 +138,11 @@ def test_an_exempt_input_is_left_out(tmp_path, dumper):
     text = (tmp_path / "combus_peer_links.h").read_text(encoding="utf-8")
     assert _list(text, "DigitalRestInput") == (["BEACON_BTN", "CRUISE_DOWN_BTN", "CRUISE_TOGGLE_BTN", "CRUISE_UP_BTN",
                                                 "DIRECT_DRIVE_BTN", "GEAR_DOWN_BTN", "GEAR_UP_BTN",
+                                                "INDICATOR_LEFT_BTN", "INDICATOR_RIGHT_BTN",
                                                 "LIGHT_DOWN_BTN", "LIGHT_SWITCH_BTN", "LIGHT_UP_BTN",
-                                                "SUBGEAR_SET_BTN", "WORK_LIGHTS_BTN"], 12)
+                                                "SUBGEAR_SET_BTN", "WORK_LIGHTS_BTN"], 14)
     assert _list(text, "AnalogRestInput") == (["BRAKE_STICK", "STEERING_STICK", "THROTTLE_STICK"], 3)
-    assert _list(text, "DigitalInput")[1] == 14                    # still an input a source may write
+    assert _list(text, "DigitalInput")[1] == 16                    # still an input a source may write
 
 
 def test_every_input_exempt_gives_an_empty_list(tmp_path, dumper):

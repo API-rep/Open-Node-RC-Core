@@ -1,14 +1,16 @@
 # Light module
 
-The lights of a machine. Today, the module holds the **commands** of the lights: the chains of the main board that turn the buttons of the driver into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`...). The part that drives the lamps, on the board that carries them, comes next.
+The lights of a machine. Today, the module holds the **commands** of the lights: the chains of the main board that turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...). The part that drives the lamps, on the board that carries them, comes next.
 
-The chains run on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`), with `HAS_LIGHT_COMMANDS`. A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
+The chains run on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`), with `HAS_LIGHT_COMMANDS`. The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
 
 | File | Role |
 |------|------|
 | `light_levels.h` | The run levels where a command of the lights is on. Shared by the blocks. |
 | `light_switch.h/.cpp` | The block `light_switch_update`: on or off, the level of the beams, the cab light. |
 | `light_toggle.h/.cpp` | The block `light_toggle_update`: one light on or off by a button. |
+| `light_flasher.h/.cpp` | The block `light_flasher_update`: the automatic indicators, the hazards, their rhythm. |
+| `flasher.cbchain` | The chain `flasher`: the only generator of the rhythm of the node. |
 | `light_switch.cbchain` | The chain `light_switch`: the switch and the beams. |
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
 | `work_lights.cbchain` | The chain `work_lights`: the work lights. |
@@ -38,20 +40,33 @@ The buttons are presses: a `_BTN` input is a short press, never a position. A co
 
 One press turns the light on, the next one off. The two chains use the same block, so a machine can replace one without the other: for example, a beacon that turns while the body moves.
 
+## The Flasher
+
+The flasher is the only generator of the rhythm of the node. The indicator channels carry the rhythm itself, as the 13-pin plug of a real truck: the boards of the truck and the trailer blink in step without a clock of their own.
+
+- **The indicators by hand** (`INDICATOR_LEFT_BTN`, `INDICATOR_RIGHT_BTN`; CROSS + L1 and CROSS + R1 on the PS4 of the dumper truck): a press turns the indicator of its side on, the same press turns it off, the other side switches. It cancels by itself after the turn, as on a real truck: the steering beyond 40 % towards its side, then back under 20 %. It goes over the automatic indicators.
+- **The automatic indicators**: the steering held beyond 40 % of a side for 300 ms starts the indicator of that side. Back under 20 %, it stops. The lower threshold keeps it from beating around a single one.
+- **The modes** (`indicators`): `FlasherMode::BOTH` by default (the automatic indicators until a press by hand), `AUTO` (the buttons do nothing) or `MANUAL` (no automatic indicator). Only one side blinks at a time, the hazards aside.
+- **The side**: the positive steering is the right side; `inverted` swaps them, for both modes.
+- **The hazards**: a soft fault (`FAILSAFE_SOFT`) blinks both indicators, over the automatic ones, and sets `HAZARDS_BUS`. A soft fault sends the machine to IDLE, so the hazards run in IDLE too. The loss of the command source is a soft fault: the hazards blink until the controller connects. `runAtFailsafe: false` turns them off.
+- **The rhythm**: 1.5 Hz, half lit (90 flashes a minute, the road norm). The first flash comes at once.
+
+The flasher only reads `FAILSAFE_SOFT`, never a contributor of the failsafe: a contributor is raised again after every read, and the hazards would blink all the time.
+
 ## The Run Level
 
 The chains switch their commands off outside the run levels of the drive. The trailer is the reason: it is another node, it never sees the run level of the truck, only its plug.
 
 | Run level | Commands |
 |---|---|
-| STARTING, RUNNING, TURNING_OFF | as the driver set them |
-| IDLE | off; with `keepInIdle`, what was on stays on (the position lights only, for the switch), as a parked vehicle |
+| STARTING, RUNNING, TURNING_OFF | as the driver set them; the indicators by hand and automatic |
+| IDLE | off; with `keepInIdle`, what was on stays on (the position lights only, for the switch), as a parked vehicle; the hazards of a soft fault |
 | SLEEPING, SHUTDOWN, an unknown value | off |
 
 The buttons act at any level, as the switch of a dashboard moves with the contact off. Only the commands follow the run level. A button already down at boot is not a press.
 
 ## Changing It for a Machine
 
-- **The settings**: a machine writes its own copy of the chain, with its `cfg` (`keepInIdle`, `cabWithLights`).
+- **The settings**: a machine writes its own copy of the chain, with its `cfg` (`keepInIdle`, `cabWithLights`; for the flasher `inverted`, `runAtFailsafe`, `indicators`, the thresholds, the rhythm).
 - **The behaviour**: a machine writes its own copy of a chain, with other steps or another block. The other chains of the module do not change.
 - **The gesture**: the table of the command source, never the chains.
