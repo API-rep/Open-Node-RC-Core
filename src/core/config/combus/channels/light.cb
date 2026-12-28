@@ -11,6 +11,10 @@
 # - FOG_REAR_BUS: rear fog light.
 # - LOW_BEAM_BUS / HIGH_BEAM_BUS: low and high beams.
 # - BEACON_BUS: rotating beacon.
+# - BEACON_MODE: the mode the beacons take, 0 = off, 1..N = the mode asked; each light module
+#   brings its own beacons to it (an external beacon counts the pulses of its mode), so that the
+#   beacons of a truck and of its trailer turn in the same mode.  A beacon with fewer modes takes
+#   its last one.
 # - WORK_LIGHTS_BUS: work lights.
 # - CAB_LIGHT_BUS: cab light.
 #
@@ -74,6 +78,13 @@ channels:
   theme: light
   scope: BASE
   value: low
+
+- id: BEACON_MODE
+  infoName: "Beacon mode (0 = off)"
+  type: analog
+  theme: light
+  scope: BASE
+  value: 0
 
 - id: WORK_LIGHTS_BUS
   infoName: "Work lights"

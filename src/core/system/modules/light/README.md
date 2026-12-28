@@ -9,6 +9,7 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `light_levels.h` | The run levels where a command of the lights is on. Shared by the blocks. |
 | `light_switch.h/.cpp` | The block `light_switch_update`: on or off, the level of the beams, the cab light. |
 | `light_toggle.h/.cpp` | The block `light_toggle_update`: one light on or off by a button. |
+| `light_beacon.h/.cpp` | The block `light_beacon_update`: the toggle of the beacon, and the mode it asks. |
 | `light_flasher.h/.cpp` | The block `light_flasher_update`: the automatic indicators, the hazards, their rhythm. |
 | `flasher.cbchain` | The chain `flasher`: the only generator of the rhythm of the node. |
 | `light_switch.cbchain` | The chain `light_switch`: the switch and the beams. |
@@ -38,7 +39,9 @@ The buttons are presses: a `_BTN` input is a short press, never a position. A co
 
 ## The Beacon and the Work Lights
 
-One press turns the light on, the next one off. The two chains use the same block, so a machine can replace one without the other: for example, a beacon that turns while the body moves.
+One press turns the light on, the next one off. The two chains are apart, so a machine can replace one without the other: for example, a beacon that turns while the body moves.
+
+The beacon also asks a **mode**, on `BEACON_MODE`: its configured `mode` (1 by default) while it is on, 0 when it is off. Each light module brings its own beacons to that mode, so the beacons of a truck and of its trailer turn in the same mode. The gesture that changes the mode comes with the real protocol of the beacon.
 
 ## The Flasher
 

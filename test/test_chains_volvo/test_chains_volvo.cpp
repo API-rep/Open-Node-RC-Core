@@ -31,6 +31,7 @@
 #include <core/system/modules/light/light_switch.h>              // LightSwitchCfg, LightSwitchIo, light_switch_update()
 #include <core/system/modules/light/light_toggle.h>              // LightToggleCfg, LightToggleIo, light_toggle_update()
 #include <core/system/modules/light/light_flasher.h>             // LightFlasherCfg, LightFlasherIo, light_flasher_update()
+#include <core/system/modules/light/light_beacon.h>              // LightBeaconCfg, LightBeaconIo, light_beacon_update()
 #include <core/config/drivetrain/engines/volvo_d16.h>            // kEngineVolvoD16: the figures under test
 #include <core/config/drivetrain/gearboxes/allison_6630.h>       // kGearboxAllison6630
 
@@ -1753,6 +1754,40 @@ void test_lights_the_beacon_and_the_work_lights_toggle_apart(void)
 }
 
 
+void test_lights_the_beacon_asks_its_mode_while_on(void)
+{
+	lightsAtRest();
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BEACON_MODE));
+
+		// On: the first mode; off: 0
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, getA(AnalogComBusID::BEACON_MODE), "the beacon on asks no mode");
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BEACON_MODE));
+
+		// On, then out of the levels of the drive: 0, as the command
+	press(DigitalComBusID::BEACON_BTN);
+	setRunLevel(RunLevel::IDLE);
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, getA(AnalogComBusID::BEACON_MODE), "a mode asked with the beacon off");
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::BEACON_MODE));
+	press(DigitalComBusID::BEACON_BTN);
+
+		// The block: another mode by its configuration
+	const LightBeaconCfg third { .mode = 3u };
+	LightBeaconState     st {};
+	LightBeaconIo        io {};
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_beacon_update(third, st, io);
+	io.button = 1;
+	light_beacon_update(third, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+	TEST_ASSERT_EQUAL_INT32(3, io.mode);
+}
+
+
 void test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand(void)
 {
 	const LightSwitchCfg keep { .cabWithLights = true, .keepInIdle = true };
@@ -2313,6 +2348,7 @@ void setup()
 	RUN_TEST(test_lights_off_they_keep_their_level_and_ignore_the_arrows);
 	RUN_TEST(test_lights_the_run_level_switches_the_commands_off);
 	RUN_TEST(test_lights_the_beacon_and_the_work_lights_toggle_apart);
+	RUN_TEST(test_lights_the_beacon_asks_its_mode_while_on);
 	RUN_TEST(test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand);
 	RUN_TEST(test_lights_a_button_already_down_at_the_start_is_not_a_press);
 	RUN_TEST(test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand);
