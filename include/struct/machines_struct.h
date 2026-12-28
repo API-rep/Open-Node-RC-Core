@@ -54,17 +54,24 @@ typedef struct {
  */
 
 typedef struct {
+    // The port
   const int8_t ID;
   const char* infoName;
   const DriverModel* driverModel = nullptr;
+
+    // Controller's pins
   std::optional<uint8_t> pwmPin;
   std::optional<uint8_t> dirPin;
   std::optional<uint8_t> brkPin;
   std::optional<uint8_t> enPin;
   std::optional<uint8_t> slpPin;
   std::optional<uint8_t> fltPin;
+
+    // Driver capability
   uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
-  std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the pins of the ESP32
+
+    // Or a channel of an expander
+  std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the controller's pins
 } DriverPort;
 
 
@@ -120,19 +127,32 @@ typedef struct {
  */
 
 typedef struct {
+    // The device, and its port
   const int8_t ID;                              ///< DC device ID
   const char* infoName;                         ///< attached device short description
   const DriverPort* drvPort;                    ///< DC device board driver port
+
+    // What it is
   DcDevType DevType = DcDevType::UNDEFINED;     ///< attached device type
   DevUsage usage = DevUsage::UNDEFINED;         ///< attached device usage in the vehicle
   DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
+
+    // Its command
   std::optional<AnalogComBusID> comChannel;     ///< internal com-bus channel used to set the driver speed
+
+    // Its output
   std::optional<uint32_t> pwmFreq;              ///< driver PWM frequency (in hz)
   bool polInv = false;                          ///< driver polarity inversion (true = inverted)
   std::optional<float> maxFwSpeed;              ///< maximum forward speed (0 to 100% - Defaut 100%)
   std::optional<float> maxBackSpeed;            ///< maximum backward speed (0 to 100% - Defaut 100%)
+
+    // Clone mode
   const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
+
+    // Its command, digital (after parentID: the order of the designated initializers of the configs)
   std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
+
+    // Its run-level policy
   const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
 } DcDevice;
 

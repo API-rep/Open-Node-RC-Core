@@ -1,8 +1,8 @@
 /******************************************************************************
  * @file  port_provider.h
- * @brief The port providers: the outputs a board gets from outside the ESP32 (a PWM expander).
+ * @brief The port providers: the outputs a board gets from outside its controller (a PWM expander).
  *
- * @details The ESP32 has 16 LEDC channels, shared by the motors and the servos.  A board that
+ * @details The controller has few PWM channels, shared by the motors and the servos.  A board that
  *   needs more outputs (the lamps of a board merging the main board and the aux board) takes them
  *   from a PWM expander, a PCA9685 for example: 16 channels of 12 bits, on I2C.
  *
@@ -13,7 +13,7 @@
  *
  *   A port says that it is a channel of an expander with its optional field `expander`
  *   (`PortExpander`): the provider, the channel, and later the settings of one channel that a
- *   chip may need.  Unset, the port is on the pins of the ESP32.  The same structure serves any
+ *   chip may need.  Unset, the port is on the controller's pins.  The same structure serves any
  *   family of ports (`DriverPort` today, `ServoPort` tomorrow).
  *
  *   A DC device on a port of an expander never reaches DcMotorCore, PwmBroker nor the register of

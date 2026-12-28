@@ -173,7 +173,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 	for (int i = 0; i < config.dcDevCount; i++) {
 		const DcDevice* currentDev = &config.dcDev[i];
 
-		  // 5.1 A port of an expander: a channel of its provider, never a pin of the ESP32.
+		  // 5.1 A port of an expander: a channel of its provider, never a pin of the controller.
 		  //     No claim, no DcMotorCore: dc_backend writes it through the provider.
 		if (currentDev->drvPort != nullptr && currentDev->drvPort->expander.has_value()) {
 			hw_log_info("      > DRV_%d on expander %d, channel %d\n",

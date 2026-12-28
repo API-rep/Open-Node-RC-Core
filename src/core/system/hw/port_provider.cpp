@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  port_provider.cpp
- * @brief The port providers: the outputs a board gets from outside the ESP32 (a PWM expander).
+ * @brief The port providers: the outputs a board gets from outside its controller (a PWM expander).
  *
  * @details The behaviour is in port_provider.h.
  *****************************************************************************/

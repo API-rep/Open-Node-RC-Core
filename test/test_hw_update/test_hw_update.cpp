@@ -19,7 +19,7 @@
  *   the enumeration changes nothing.  The speed is the raw bus mapped on −100..+100 percent,
  *   inverted by polInv.
  *   - a device on a port of an expander, through a fake port provider: the register of the
- *     providers, the check at boot, its level written on its channel, never a verb of the ESP32.
+ *     providers, the check at boot, its level written on its channel, never a verb of the controller.
  *
  *   No jumper needed.  Run: pio test -e test_hw_update
  *****************************************************************************/
@@ -620,7 +620,7 @@ void test_a_device_on_an_expander_goes_through_its_provider(void)
 	clearCalls();
 	bootExpander();
 	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, s_chan[5], "boot: the expander LED stopped, its level at 0");
-	expectCalls(1u, "", "boot: never a verb of the ESP32 for a device on an expander");
+	expectCalls(1u, "", "boot: never a verb of the controller for a device on an expander");
 	expectCalls(0u, "sSd", "boot: the native LED, by its verbs");
 
 	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal / 2u));
@@ -629,7 +629,7 @@ void test_a_device_on_an_expander_goes_through_its_provider(void)
 	hw_update(s_exp, comBus);
 	TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, 50.0f, s_chan[5], "its level, on its channel");
 	TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, 50.0f, lastSpeed(0u), "the native LED, the same level by its verbs");
-	expectCalls(1u, "", "never a verb of the ESP32");
+	expectCalls(1u, "", "never a verb of the controller");
 
 	port_provider_clear();
 }
@@ -665,7 +665,7 @@ void test_without_its_provider_a_device_on_an_expander_writes_nothing(void)
 	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, static_cast<int32_t>(CbusMaxVal));
 	hw_update(s_exp, comBus);
 	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, s_writes, "no provider: nothing written");
-	expectCalls(1u, "", "and never a verb of the ESP32 instead");
+	expectCalls(1u, "", "and never a verb of the controller instead");
 }
 
 
