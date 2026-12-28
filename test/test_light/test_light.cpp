@@ -1,0 +1,454 @@
+/******************************************************************************
+ * @file test_light.cpp
+ * @brief The render of the lights (light_render): the table of the lamps, a level per lamp.
+ *
+ * @details The lamps write their level on the fictitious outputs TEST_LAMP_0..3
+ *   (core/system/modules/light/test_lamps.cb, only with TEST_LIGHT_LAMPS).  The hour is
+ *   played by hand (cb_time_set_source).  Pinned here:
+ *   - the check of the table at boot;
+ *   - each role on its own channel, the strongest role, the stop threshold, the reverse;
+ *   - the run level: every role in the drive, the commands only in IDLE, off elsewhere;
+ *   - the effects: the fade, the xenon start, never on an indicator, across the wrap of millis();
+ *   - the junction: a lamp read by its DcDevice through hw_update gives its percent.
+ *
+ *   No jumper needed.  Run: pio test -e test_light
+ *****************************************************************************/
+
+#include <Arduino.h>
+#include <unity.h>
+
+#include "combus.h"
+#include <core/system/combus/combus_access.h>
+#include <core/system/combus/combus_res.h>           // CbusMaxVal, CbusNeutral
+#include <core/system/combus/processors/cb_time.h>  // cb_time_set_source()
+#include <core/system/modules/light/light_render.h>
+#include <core/system/hw/hw_update.h>
+#include <core/system/hw/dev/dc_backend.h>
+
+
+
+// =============================================================================
+// FIXTURE
+// =============================================================================
+
+	/// The hour of the test.
+static uint32_t s_now = 0u;
+static uint32_t testNow(void) { return s_now; }
+
+	/// A percent of the full scale, as the render computes it.
+static int32_t pct(uint32_t p) { return static_cast<int32_t>(static_cast<int64_t>(CbusMaxVal) * p / 100); }
+
+static int32_t lamp(AnalogComBusID ch) { return combus_get_analog(comBus, ch); }
+
+static void setLevel(RunLevel level) { combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, static_cast<int32_t>(level)); }
+
+	/// One loop, `ms` after the previous one.
+static void loopAfter(uint32_t ms) { s_now += ms; light_update(comBus); }
+
+	/// The commands of the norm.
+static const DigitalComBusID kCommands[] = {
+	DigitalComBusID::LIGHTS_BUS,     DigitalComBusID::LOW_BEAM_BUS,       DigitalComBusID::HIGH_BEAM_BUS,
+	DigitalComBusID::INDICATOR_LEFT_BUS, DigitalComBusID::INDICATOR_RIGHT_BUS, DigitalComBusID::FOG_REAR_BUS,
+	DigitalComBusID::BEACON_BUS,     DigitalComBusID::WORK_LIGHTS_BUS,    DigitalComBusID::CAB_LIGHT_BUS,
+};
+
+
+	/// The rear left light: position 30 %, stop 100 %, left indicator 100 % (it never fades).
+static const LightRoleLevel kRearLeft[] = {
+	{ LightRole::POSITION, 30u }, { LightRole::STOP, 100u }, { LightRole::INDICATOR_LEFT, 100u },
+};
+	/// A tail light: position 30 %, stop 100 %, with no effect.
+static const LightRoleLevel kTail[]     = { { LightRole::POSITION, 30u }, { LightRole::STOP, 100u } };
+static const LightRoleLevel kReverse[]  = { { LightRole::REVERSE, 100u } };
+static const LightRoleLevel kBeam[]     = { { LightRole::LOW_BEAM, 60u }, { LightRole::HIGH_BEAM, 100u } };
+
+static const LightDev kLamps[] = {
+	{ .infoName = "rear left", .roles = kRearLeft, .roleCount = 3u, .effect = LightEffect::FADE, .out = AnalogComBusID::TEST_LAMP_0 },
+	{ .infoName = "tail",      .roles = kTail,     .roleCount = 2u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_1 },
+	{ .infoName = "reverse",   .roles = kReverse,  .roleCount = 1u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_2 },
+	{ .infoName = "beam",      .roles = kBeam,     .roleCount = 2u, .effect = LightEffect::FADE, .out = AnalogComBusID::TEST_LAMP_3 },
+};
+
+static const LightBoard kBoard = { .dev = kLamps, .count = 4u };
+
+
+void setUp(void)
+{
+	cb_time_set_source(testNow);
+	s_now = 1000u;
+
+	for (DigitalComBusID ch : kCommands) { combus_set_digital(comBus, ch, false); }
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 0);
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, 0);
+	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_0, 0);
+	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_1, 0);
+	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_2, 0);
+	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_3, 0);
+	setLevel(RunLevel::RUNNING);
+
+	TEST_ASSERT_NULL(light_update_init(&kBoard));
+	light_update(comBus);                        // the first loop: the hour starts
+}
+
+void tearDown(void) { cb_time_set_source(nullptr); }
+
+
+
+// =============================================================================
+// THE TABLE, AT BOOT
+// =============================================================================
+
+void test_no_table_renders_nothing(void)
+{
+	TEST_ASSERT_NULL(light_update_init(nullptr));
+
+	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_1, 123);
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(123, lamp(AnalogComBusID::TEST_LAMP_1), "no table: the output is never written");
+}
+
+
+void test_the_check_refuses_a_wrong_table(void)
+{
+	static const LightRoleLevel tooHigh[] = { { LightRole::POSITION, 101u } };
+	static const LightDev       high[]    = { { .infoName = "high", .roles = tooHigh, .roleCount = 1u, .out = AnalogComBusID::TEST_LAMP_0 } };
+	static const LightDev       twice[]   = {
+		{ .infoName = "a", .roles = kTail, .roleCount = 2u, .out = AnalogComBusID::TEST_LAMP_0 },
+		{ .infoName = "b", .roles = kTail, .roleCount = 2u, .out = AnalogComBusID::TEST_LAMP_0 },
+	};
+	static const LightDev       noRoles[] = { { .infoName = "none", .roles = nullptr, .roleCount = 1u, .out = AnalogComBusID::TEST_LAMP_0 } };
+
+	const LightBoard tooMany = { .dev = kLamps, .count = static_cast<uint8_t>(kLightDevMax + 1u) };
+	const LightBoard noDev   = { .dev = nullptr, .count = 1u };
+	const LightBoard bHigh   = { .dev = high, .count = 1u };
+	const LightBoard bTwice  = { .dev = twice, .count = 2u };
+	const LightBoard bNone   = { .dev = noRoles, .count = 1u };
+
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&tooMany), "too many lamps");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&noDev),   "no lamps");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bNone),   "a lamp without its roles");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bHigh),   "a level above 100 %");
+	TEST_ASSERT_NOT_NULL_MESSAGE(light_update_init(&bTwice),  "two lamps on one output");   // last: valid roles, rendered it would light
+
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	loopAfter(10u);
+	loopAfter(100u);                             // the first loop after a boot starts the hour: a fade moves at the second
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_0), "a refused table is not rendered");
+}
+
+
+
+// =============================================================================
+// THE ROLES
+// =============================================================================
+
+void test_each_command_lights_its_own_role(void)
+{
+	const struct { LightRole role; DigitalComBusID ch; } rows[] = {
+		{ LightRole::POSITION,        DigitalComBusID::LIGHTS_BUS },
+		{ LightRole::LOW_BEAM,        DigitalComBusID::LOW_BEAM_BUS },
+		{ LightRole::HIGH_BEAM,       DigitalComBusID::HIGH_BEAM_BUS },
+		{ LightRole::INDICATOR_LEFT,  DigitalComBusID::INDICATOR_LEFT_BUS },
+		{ LightRole::INDICATOR_RIGHT, DigitalComBusID::INDICATOR_RIGHT_BUS },
+		{ LightRole::FOG_REAR,        DigitalComBusID::FOG_REAR_BUS },
+		{ LightRole::BEACON,          DigitalComBusID::BEACON_BUS },
+		{ LightRole::WORK,            DigitalComBusID::WORK_LIGHTS_BUS },
+		{ LightRole::CAB,             DigitalComBusID::CAB_LIGHT_BUS },
+	};
+
+	for (const auto& row : rows) {
+		const LightRoleLevel one[]  = { { row.role, 100u } };
+		const LightDev       dev[]  = { { .infoName = "one", .roles = one, .roleCount = 1u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_0 } };
+		const LightBoard     board  = { .dev = dev, .count = 1u };
+
+		TEST_ASSERT_NULL(light_update_init(&board));
+
+			// Every other command on: the lamp stays off
+		for (DigitalComBusID ch : kCommands) { combus_set_digital(comBus, ch, ch != row.ch); }
+		loopAfter(10u);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_0), "the other commands: off");
+
+			// Its own command only: on
+		for (DigitalComBusID ch : kCommands) { combus_set_digital(comBus, ch, ch == row.ch); }
+		loopAfter(10u);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_0), "its own command: on");
+	}
+}
+
+
+void test_the_strongest_role_wins(void)
+{
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(30u), lamp(AnalogComBusID::TEST_LAMP_1), "the position: 30 %");
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_1), "the position and the stop: 100 %");
+
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, false);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_1), "the stop alone: 100 %");
+}
+
+
+void test_the_strongest_role_wins_wherever_it_is_in_the_line(void)
+{
+	static const LightRoleLevel strongFirst[] = { { LightRole::STOP, 100u }, { LightRole::POSITION, 30u } };
+	static const LightDev       dev[]         = { { .infoName = "first", .roles = strongFirst, .roleCount = 2u, .effect = LightEffect::NONE, .out = AnalogComBusID::TEST_LAMP_0 } };
+	const LightBoard            board         = { .dev = dev, .count = 1u };
+
+	TEST_ASSERT_NULL(light_update_init(&board));
+
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_0), "the stop first in the line, the position last: 100 %");
+}
+
+
+void test_the_stop_lights_beyond_its_threshold(void)
+{
+	const int32_t threshold = static_cast<int32_t>(static_cast<int64_t>(CbusMaxVal) * 50 / 1000);
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, threshold);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_1), "at 5 %: off");
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, threshold + 1);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_1), "beyond 5 %: on");
+}
+
+
+void test_the_reverse_lights_on_a_negative_direction(void)
+{
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, 1);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_2), "forwards: off");
+
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, 0);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_2), "standing: off");
+
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, -1);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_2), "backwards: on");
+}
+
+
+
+// =============================================================================
+// THE RUN LEVEL
+// =============================================================================
+
+void test_every_role_in_the_levels_of_the_drive(void)
+{
+	const RunLevel drive[] = { RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF };
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, -1);
+
+	for (RunLevel level : drive) {
+		setLevel(level);
+		loopAfter(10u);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_1), "the stop");
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_2), "the reverse");
+	}
+}
+
+
+void test_idle_shows_the_commands_without_stop_nor_reverse(void)
+{
+	setLevel(RunLevel::IDLE);
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, -1);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_1), "IDLE: no stop");
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_2), "IDLE: no reverse");
+
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(30u), lamp(AnalogComBusID::TEST_LAMP_1), "IDLE: the position the chains kept");
+}
+
+
+void test_sleeping_shutdown_and_an_unknown_level_light_nothing(void)
+{
+	const int32_t levels[] = { static_cast<int32_t>(RunLevel::SLEEPING), static_cast<int32_t>(RunLevel::SHUTDOWN), 42 };
+
+	for (DigitalComBusID ch : kCommands) { combus_set_digital(comBus, ch, true); }
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, -1);
+
+	for (int32_t level : levels) {
+		combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, level);
+		loopAfter(10u);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_1), "off");
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_2), "off");
+	}
+}
+
+
+
+// =============================================================================
+// THE EFFECTS
+// =============================================================================
+
+void test_the_fade_ramps_on_and_off(void)
+{
+	combus_set_digital(comBus, DigitalComBusID::HIGH_BEAM_BUS, true);
+	loopAfter(30u);
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(50u), lamp(AnalogComBusID::TEST_LAMP_3), "half the fade: half the scale");
+
+	loopAfter(20u);
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, static_cast<int32_t>(CbusMaxVal) * 50 / 60, lamp(AnalogComBusID::TEST_LAMP_3), "50 of 60 ms");
+
+	loopAfter(20u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_3), "the end of the fade: the level");
+
+	combus_set_digital(comBus, DigitalComBusID::HIGH_BEAM_BUS, false);
+	loopAfter(30u);
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(50u), lamp(AnalogComBusID::TEST_LAMP_3), "off: the same ramp");
+
+	loopAfter(40u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_3), "off");
+}
+
+
+void test_the_fade_ramps_between_two_levels(void)
+{
+	combus_set_digital(comBus, DigitalComBusID::LOW_BEAM_BUS, true);
+	loopAfter(100u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(60u), lamp(AnalogComBusID::TEST_LAMP_3), "the low beam");
+
+	combus_set_digital(comBus, DigitalComBusID::HIGH_BEAM_BUS, true);
+	loopAfter(12u);
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(80u), lamp(AnalogComBusID::TEST_LAMP_3), "towards the high beam: 20 % in 12 ms");
+}
+
+
+void test_a_lamp_of_an_indicator_never_fades(void)
+{
+	combus_set_digital(comBus, DigitalComBusID::INDICATOR_LEFT_BUS, true);
+	loopAfter(1u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_0), "the flash at once");
+
+	combus_set_digital(comBus, DigitalComBusID::INDICATOR_LEFT_BUS, false);
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	loopAfter(1u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(30u), lamp(AnalogComBusID::TEST_LAMP_0), "back to the position at once, its FADE aside");
+}
+
+
+void test_the_fade_crosses_the_wrap_of_millis(void)
+{
+	s_now = 0xFFFFFFF0u;
+	light_update(comBus);
+
+	combus_set_digital(comBus, DigitalComBusID::HIGH_BEAM_BUS, true);
+	loopAfter(30u);                               // the hour passes zero
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(50u), lamp(AnalogComBusID::TEST_LAMP_3), "across zero: the same ramp");
+}
+
+
+void test_the_xenon_flashes_then_rises_with_a_flicker(void)
+{
+	static const LightRoleLevel beam[] = { { LightRole::LOW_BEAM, 80u } };
+	static const LightDev       dev[]  = { { .infoName = "xenon", .roles = beam, .roleCount = 1u, .effect = LightEffect::XENON, .out = AnalogComBusID::TEST_LAMP_0 } };
+	const LightBoard            board  = { .dev = dev, .count = 1u };
+
+	TEST_ASSERT_NULL(light_update_init(&board));
+	light_update(comBus);
+
+	combus_set_digital(comBus, DigitalComBusID::LOW_BEAM_BUS, true);
+	loopAfter(10u);                                       // the start: elapsed 0
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(100u), lamp(AnalogComBusID::TEST_LAMP_0), "the flash");
+
+	loopAfter(kLightXenonFlashMs + 10u);                  // rising 10 ms: the first step, a dip
+	const int32_t from = pct(30u) + static_cast<int32_t>(static_cast<int64_t>(pct(80u) - pct(30u)) * 10 / kLightXenonRiseMs);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(from - pct(kLightXenonFlickPct), lamp(AnalogComBusID::TEST_LAMP_0), "the rise from 30 %, in a dip");
+
+	loopAfter(kLightXenonFlickMs);                        // rising 60 ms: the second step, no dip
+	const int32_t at60 = pct(30u) + static_cast<int32_t>(static_cast<int64_t>(pct(80u) - pct(30u)) * 60 / kLightXenonRiseMs);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(at60, lamp(AnalogComBusID::TEST_LAMP_0), "the rise, out of the dip");
+
+	loopAfter(kLightXenonRiseMs);                         // over
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(80u), lamp(AnalogComBusID::TEST_LAMP_0), "the level, the start over");
+
+	combus_set_digital(comBus, DigitalComBusID::LOW_BEAM_BUS, false);
+	loopAfter(30u);
+	TEST_ASSERT_INT32_WITHIN_MESSAGE(2, pct(30u), lamp(AnalogComBusID::TEST_LAMP_0), "off: a fade, 50 % in 30 ms");
+}
+
+
+
+// =============================================================================
+// THE JUNCTION: A LAMP READ BY ITS DCDEVICE
+// =============================================================================
+
+	/// The last speed given to a DC device.
+static float s_speed = -1.0f;
+
+static void noOp(uint8_t)                   {}
+static void fakeRun(uint8_t, float speed)   { s_speed = speed; }
+
+static const DcDrvOps kFake = { noOp, noOp, noOp, noOp, noOp, fakeRun };
+
+static DcDevice s_led[] = {
+	{ .ID = 0, .infoName = "tail LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::TEST_LAMP_1 },
+};
+
+static EnvCfg s_machine = { .infoName = "lamps", .dcDev = s_led, .dcDevCount = 1u, .srvDev = nullptr, .srvDevCount = 0u, .light = &kBoard };
+
+
+void test_a_lamp_drives_its_dc_device(void)
+{
+	HwBackends backends;
+	backends.dc = &dc_backend(s_machine, kFake);
+	hw_update_init(s_machine, backends);
+
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	s_now += 10u;
+	light_update(comBus);
+	hw_update(s_machine, comBus);
+	TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, 30.0f, s_speed, "the position: the LED at 30 % (dc_backend keeps whole percents)");
+
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(50u));
+	s_now += 10u;
+	light_update(comBus);
+	hw_update(s_machine, comBus);
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_speed, "the stop: the LED at 100 %");
+}
+
+
+
+void setup() {
+	delay(2000u);
+	UNITY_BEGIN();
+
+	RUN_TEST(test_no_table_renders_nothing);
+	RUN_TEST(test_the_check_refuses_a_wrong_table);
+	RUN_TEST(test_each_command_lights_its_own_role);
+	RUN_TEST(test_the_strongest_role_wins);
+	RUN_TEST(test_the_strongest_role_wins_wherever_it_is_in_the_line);
+	RUN_TEST(test_the_stop_lights_beyond_its_threshold);
+	RUN_TEST(test_the_reverse_lights_on_a_negative_direction);
+	RUN_TEST(test_every_role_in_the_levels_of_the_drive);
+	RUN_TEST(test_idle_shows_the_commands_without_stop_nor_reverse);
+	RUN_TEST(test_sleeping_shutdown_and_an_unknown_level_light_nothing);
+	RUN_TEST(test_the_fade_ramps_on_and_off);
+	RUN_TEST(test_the_fade_ramps_between_two_levels);
+	RUN_TEST(test_a_lamp_of_an_indicator_never_fades);
+	RUN_TEST(test_the_fade_crosses_the_wrap_of_millis);
+	RUN_TEST(test_the_xenon_flashes_then_rises_with_a_flicker);
+	RUN_TEST(test_a_lamp_drives_its_dc_device);
+
+	UNITY_END();
+}
+
+void loop() {}
+
+// EOF test_light.cpp

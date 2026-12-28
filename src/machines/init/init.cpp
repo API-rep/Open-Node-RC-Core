@@ -11,6 +11,7 @@
 #include "init.h"
 #include <core/system/hw/hw_update.h>          // hw_update_init()
 #include <core/system/hw/dev/drv_dev.h>        // drv_dev_backend()
+#include <core/system/modules/light/light_render.h>   // light_update_init() (HAS_LIGHT_RENDER)
 #include <core/system/combus/combus_access.h>
 #include <machines/system/debug/dashboard_machine.h>
 #include <core/system/debug/dashboard/dashboard.h>
@@ -67,6 +68,13 @@ void machine_init() {
   HwBackends backends;
   backends.dc = &drv_dev_backend(machine);
   hw_update_init(machine, backends);               // every device stopped, asleep, disabled
+
+#if defined(HAS_LIGHT_RENDER)
+  const char* lightProblem = light_update_init(machine.light);   // the lamps of the board, checked
+  if (lightProblem != nullptr) {
+    sys_log_warn("[LIGHT] table refused: %s, no lamp rendered\n", lightProblem);
+  }
+#endif
 
   sys_log_info("\n========================================\n");
   sys_log_info("  INIT COMPLETE — machine=%s\n", machine.infoName);

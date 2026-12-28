@@ -1,6 +1,8 @@
 # Light module
 
-The lights of a machine. Today, the module holds the **commands** of the lights: the chains of the main board that turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...). The part that drives the lamps, on the board that carries them, comes next.
+The lights of a machine. The module holds two parts:
+- the **commands**: the chains of the main board that turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...);
+- the **render**: on the board that carries the lamps, a table of its lamps turned into a level per lamp (`light_render.h`, with `HAS_LIGHT_RENDER`). Its full description comes at the end of the rework.
 
 The chains run on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`), with `HAS_LIGHT_COMMANDS`. The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
 
@@ -15,6 +17,8 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `light_switch.cbchain` | The chain `light_switch`: the switch and the beams. |
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
 | `work_lights.cbchain` | The chain `work_lights`: the work lights. |
+| `light_render.h/.cpp` | The render: the table of the lamps of a board (`LightDev`), a level per lamp on its output. |
+| `test_lamps.cb` | The outputs of the lamps of the suite `test_light`, never loaded by a real machine. |
 
 ## Commands, not Lamps
 

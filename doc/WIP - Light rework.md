@@ -309,6 +309,8 @@ Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumiè
 
 **L'ordre de l'étape (d)** : le nettoyage (fait, `891ec71`), `BEACON_MODE`, le rendu (`light_update()`, les `LightDev`), `test_light` et ses mutants, les fournisseurs de ports, le gyrophare externe.
 
+**La forme d'une ligne de `LightDev`** (validée le 2026-12-28, propriétaire : « à bien formaliser dans la doc en fin de rework ») : une ligne par lampe physique (une sortie) ; un nom ; ses rôles, chacun avec son niveau (le feu arrière gauche : position 30 %, stop 100 %, clignotant gauche 100 %) ; un effet pour toute la lampe (aucun, fondu, xénon) et la durée du fondu ; son canal de sortie. À chaque boucle, le rendu prend le plus fort des rôles allumés et l'écrit sur le canal ; le `DcDevice` de la LED lit ce canal, comme pour un moteur : le rendu ne connaît jamais la broche. Une lampe qui sert un clignotant ne fond jamais. La table vit dans la config de la carte, à côté de `dcDev` ; une carte sans table n'allume rien. **À la clôture** : cette explication, avec l'exemple du feu arrière, passe dans le README du module.
+
 **Gardé en idée** (2026-12-28) : un bloc générique du cœur, un « sélecteur à crans » (un bouton fait défiler éteint, 1 … N), que le gyrophare et les feux de travail partageraient. Écarté pour l'instant (propriétaire) : avec le run level dedans, il devient trop spécialisé. À reprendre si le cas revient dans d'autres modules.
 
 Déplacé à l'étape (d) : **la table des `LightDev`** et leur liaison au boot. Sans le module de feux qui la lit, elle ne ferait rien et ne se testerait que contre elle-même. Retiré de (a) : **le klaxon**, immatériel sur le Volvo (du son seulement) : il relève du module son (WIP Master §3 bis, `SigDevice`).
