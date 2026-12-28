@@ -248,41 +248,4 @@ struct SwitchPort {
   SwitchPortState*     state = nullptr;  ///< Pointer to runtime state array (RAM).
 };
 
-
-// =============================================================================
-// LIGHT PORT CONFIG
-// =============================================================================
-
-/**
- * @brief Hardware configuration for one PWM-driven light channel.
- *
- * @details Defined once per channel in the board config file.
- *   `light_init()` iterates these entries, requests a PwmControl lease from
- *   PwmBroker for each active pin, and calls `statusLED::begin()`.  Pins set
- *   to -1 (or implicitly cast from `SOUND_NO_LED_PIN`) are skipped silently.
- *   LEDC channel allocation is handled entirely by PwmBroker — no ledcCh
- *   field needed here.
- */
-
-struct LightPinCfg {
-  const char* infoName;         ///< Human-readable channel name (for debug/dashboard).
-  int8_t      pin;              ///< GPIO pin (-1 = disabled, e.g. SOUND_NO_LED_PIN cast to int8_t).
-  bool        inversePolarity;  ///< True = active-low LED (output inverted). Default: false.
-};
-
-
-
-/**
- * @brief Board light container — passed to light_init().
- *
- * @details cfg points to the board config array (flash).
- *   count holds the total number of channels (active and disabled).
- *   Runtime brightness and pattern state live inside each statusLED instance.
- */
-
-struct LightPort {
-  const LightPinCfg* cfg;    ///< Pointer to board config array (flash).
-  uint8_t            count;  ///< Number of registered channels.
-};
-
 // EOF machines_struct.h

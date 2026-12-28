@@ -246,6 +246,13 @@ Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumiè
 - **« motif »** : des LED rendues par le module (le double flash de deux LED déphasées, une rotation sur plusieurs LED) ;
 - **« externe »** : un appareil du commerce qui fait son propre effet. Le module ne lui envoie que son **alimentation** (une sortie allumé / éteint) et son **mode** (des impulsions sur une sortie servo, une impulsion par mode suivant). L'appareil part de son mode 1 à la mise sous tension ; le module compte les impulsions pour arriver au mode voulu. Il est donc un `SrvDevice` sur un `ServoPort`, la pile des servos du projet (la bibliothèque ServoCore), relié à son `LightDev` (§3 nonies). Le gyrophare du Volvo est de ce type ; il n'utilise aujourd'hui que son mode 1, et s'allume au boot avec l'alimentation : la sortie d'alimentation suffit pour commencer.
 
+**Le gyrophare externe, repris le 2026-12-28** (propriétaire : « dommage de se passer d'une fonctionnalité ») :
+- **le mode devient une commande de la norme** : `BEACON_MODE` (analogique, 0 = éteint, 1 à N le mode demandé), au pack `light_truck`, ajouté dès l'étape (d) (changer un pack plus tard change le MD5 des liens) ;
+- **chaque module de feux amène ses propres gyrophares au mode demandé**, en comptant ses impulsions ; **plusieurs gyrophares par carte, aux configs différentes** (nombre de modes, impulsion, attente) : une ligne de `LightDev` chacun. Un gyrophare qui a moins de modes que la demande prend son dernier mode. Deux gyrophares du même camion reçoivent la même consigne ; la phase de rotation, elle, n'est pas synchronisable (chaque appareil a son horloge) ;
+- **l'alimentation n'est sans doute pas commutable** (propriétaire) : pas de recalage par coupure ; un calage par impulsions au boot, en boucle ouverte, comme l'ancien code (5 impulsions au boot, 1 pour allumer, 4 pour éteindre : l'hypothèse d'un cycle de 5 états, à vérifier). Le risque assumé : une impulsion perdue décale le mode jusqu'au prochain boot ;
+- **le protocole réel reste à mesurer** (largeurs d'impulsion, attente, nombre de modes, comportement à la mise sous tension ; une sortie servo ou une sortie PWM simple, « on verra au codage ») : un banc `bench_beacon` quand le gyrophare sera câblé ; le geste de changement de mode se décide alors ;
+- **plus tard** : un « plus petit commun » des modes entre l'attelage et le lien (le mode qu'un camion et sa remorque savent tous deux faire), avec la négociation des options.
+
 **La preuve** :
 1. **sans le matériel**, sur la carte de test : les chaînes de la norme (la centrale clignotante, les automatismes, la priorité des états) et le module de feux en simulation, une suite Unity comme `test_chains_volvo` ;
 2. **avec la carte auxiliaire** : la liaison avec la carte mère, la détection au boot, le rendu réel des LED ;
@@ -279,6 +286,18 @@ Essai du camion le 2026-12-28 (propriétaire) : « ça semble OK pour les lumiè
 2. la capacité des ports (`PortCap` : `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`, un masque, sans lien avec la famille du port), `DcDevType::LIGHT`, `DcDrvSignal::ON_OFF` et la sortie GPIO simple, un canal numérique optionnel (`digitalChannel`) pour un device `ON_OFF` commandé par un bus numérique (commit `74cf27a`, non-régression du camion) ;
 3. le remplacement de la politique par device (`DcDevice::policy`), avec `kHwAlwaysPolicy` (piloté à tous les niveaux, `SHUTDOWN` compris) ;
 4. **`POWER_SW`** : un modèle commenté dans la config du Volvo (un `DcDevice` `ON_OFF`, `kHwAlwaysPolicy`, sur un `DriverPort` posé sur la broche d'un connecteur servo à 3 broches, provisoire en attendant la norme des ports). Pas câblé sur le camion : il n'est pas utilisé aujourd'hui, et le rail servo n'y est pas alimenté.
+
+**L'étape (c), faite le 2026-12-28** : la matrice de commandes du mapper (`9b15d7a`), les chaînes de commande des feux (`ea75d97`), la centrale clignotante automatique et à la main (`9b2236c`). **Les essais réels des étapes (d) et (e) attendent le module son défini en matériel et câblé à la carte mère** (propriétaire, 2026-12-28) : le Volvo n'a aucune sortie de feux aujourd'hui.
+
+**L'étape (d), décidée le 2026-12-28** (propriétaire : « la base est bonne ») :
+1. **le rendu est du code système et une table**, pas des chaînes : `light_update(bus)`, juste avant `hw_update`, parcourt la table des `LightDev` de la carte (une ligne par feu, l'idée du propriétaire) ; une carte sans table ne fait rien (le module latent) ;
+2. **une ligne** : un nom, les **rôles** que sert la lampe avec un niveau chacun (position, stop, recul, clignotant gauche ou droit, croisement, route, antibrouillard, gyrophare, travail, cabine), un **effet** (aucun, fondu, xénon), **son canal de sortie** (un canal `BOARD` analogique propre, que lit son `DcDevice`). La sortie prend le plus fort des rôles actifs ;
+3. **le stop** : `BRAKE_BUS` au-delà de 5 % (réglable) ; **le recul** : `DIRECTION_BUS` négatif ; dans les niveaux de marche seulement ;
+4. **le run level dans le module aussi** : tout éteint en `SLEEPING`, `SHUTDOWN`, un niveau inconnu ; en `IDLE`, ce que disent les commandes ; **le signal de démarrage** (50 % en `STARTING`) ;
+5. **les effets** : le fondu (60 ms par défaut), le xénon ; jamais sur un clignotant (il porte le rythme) ;
+6. **le gyrophare externe** : son mode par impulsions (ci-dessus, §3 octies) ;
+7. **le nettoyage** : l'ancien module (`src/core/system/light/`, `dumper_truck/light/`) et `BRAKING` retirés (fait le 2026-12-28 ; `test_combus_loopback` prend `FAILSAFE_SOFT` comme canal `SYSTEM` numérique d'exemple ; `LightPinCfg` et `LightPort` retirés de `machines_struct.h` ; la bibliothèque `lib/statusLED`, qui ne servait qu'à l'ancien module, retirée aussi, propriétaire) ;
+8. **la preuve** : une suite Unity `test_light`, des mutants ; le drapeau « feux présents » attend l'étape (e).
 
 Déplacé à l'étape (d) : **la table des `LightDev`** et leur liaison au boot. Sans le module de feux qui la lit, elle ne ferait rien et ne se testerait que contre elle-même. Retiré de (a) : **le klaxon**, immatériel sur le Volvo (du son seulement) : il relève du module son (WIP Master §3 bis, `SigDevice`).
 

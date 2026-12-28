@@ -1,6 +1,6 @@
 # Hardware
 
-This folder is what the core knows of the hardware of a board: its communication ports, its devices (`dev/`), its drivers (`drv.h`), its sound output (`sound/`) and the registry of its pins (`pin_reg.*`). The hardware of the lights (NeoPixel, servo beacon) still lives with the lights, in `core/system/light/`.
+This folder is what the core knows of the hardware of a board: its communication ports, its devices (`dev/`), its drivers (`drv.h`), its sound output (`sound/`) and the registry of its pins (`pin_reg.*`). A lamp is a `DcDevice`, like a motor: the [light module](../modules/light/README.md) writes its level on a channel, and `hw_update` applies it.
 
 Only the communication ports are described here for now.
 
