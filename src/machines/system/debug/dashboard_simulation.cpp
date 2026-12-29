@@ -69,7 +69,6 @@ static const char* dCh(DigitalComBusID id)
 		case DigitalComBusID::LIGHTS_BUS:   return "LIGHTS";
 		case DigitalComBusID::KEY_BTN:       return "KEY_BTN";
 		case DigitalComBusID::VBAT_FAIL:  return "FS_VBAT";
-		case DigitalComBusID::BRAKING:       return "BRAKING";
 		case DigitalComBusID::DIRECT_DRIVE_BTN: return "DIR_BTN";
 		case DigitalComBusID::SUBGEAR_SET_BTN: return "SG_SET";
 		case DigitalComBusID::GEAR_UP_BTN:     return "GR_UP";

@@ -14,12 +14,19 @@
 #include <defs/defs.h>
 
 #include <core/system/combus/combus_res.h>  // SrvHwAngle, pct
+#include <core/system/hw/port_provider.h>   // PortExpander
 #include <struct/combus_proc_struct.h>  // CbChain
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
 // below solely as field types (std::optional<...>).
 enum class AnalogComBusID  : uint8_t;
 enum class DigitalComBusID : uint8_t;
+
+// Forward declaration only — the run-level policy of a device (core/system/hw/hw_update.h).
+struct HwRunLevelPolicy;
+
+// Forward declaration only — the lamps of a board (core/system/modules/light/light_render.h).
+struct LightCfg;
 
 /**
  * @brief DC driver module structure
@@ -47,15 +54,24 @@ typedef struct {
  */
 
 typedef struct {
+    // The port
   const int8_t ID;
   const char* infoName;
   const DriverModel* driverModel = nullptr;
+
+    // Controller's pins
   std::optional<uint8_t> pwmPin;
   std::optional<uint8_t> dirPin;
   std::optional<uint8_t> brkPin;
   std::optional<uint8_t> enPin;
   std::optional<uint8_t> slpPin;
   std::optional<uint8_t> fltPin;
+
+    // Driver capability
+  uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
+
+    // Or a channel of an expander
+  std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the controller's pins
 } DriverPort;
 
 
@@ -111,18 +127,33 @@ typedef struct {
  */
 
 typedef struct {
+    // The device, and its port
   const int8_t ID;                              ///< DC device ID
   const char* infoName;                         ///< attached device short description
   const DriverPort* drvPort;                    ///< DC device board driver port
+
+    // What it is
   DcDevType DevType = DcDevType::UNDEFINED;     ///< attached device type
   DevUsage usage = DevUsage::UNDEFINED;         ///< attached device usage in the vehicle
   DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
+
+    // Its command
   std::optional<AnalogComBusID> comChannel;     ///< internal com-bus channel used to set the driver speed
+
+    // Its output
   std::optional<uint32_t> pwmFreq;              ///< driver PWM frequency (in hz)
   bool polInv = false;                          ///< driver polarity inversion (true = inverted)
   std::optional<float> maxFwSpeed;              ///< maximum forward speed (0 to 100% - Defaut 100%)
   std::optional<float> maxBackSpeed;            ///< maximum backward speed (0 to 100% - Defaut 100%)
+
+    // Clone mode
   const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
+
+    // Its command, digital (after parentID: the order of the designated initializers of the configs)
+  std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
+
+    // Its run-level policy
+  const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
 } DcDevice;
 
 
@@ -195,6 +226,7 @@ typedef struct {
   uint8_t    srvDevCount;                                 // number of servo device configured
   SigDevice* sigDev       = nullptr;                      // signal device config structure (optional)
   uint8_t    sigDevCount  = 0;                            // number of signal devices configured
+  const LightCfg* light = nullptr;                        // the lamps of the board (HAS_LIGHT_MODULE); nullptr = none
 } EnvCfg;
 
 
@@ -240,43 +272,6 @@ struct SwitchPort {
   const SwitchPortCfg* cfg   = nullptr;  ///< Pointer to board config array (flash).
   uint8_t              count = 0;        ///< Number of registered channels.
   SwitchPortState*     state = nullptr;  ///< Pointer to runtime state array (RAM).
-};
-
-
-// =============================================================================
-// LIGHT PORT CONFIG
-// =============================================================================
-
-/**
- * @brief Hardware configuration for one PWM-driven light channel.
- *
- * @details Defined once per channel in the board config file.
- *   `light_init()` iterates these entries, requests a PwmControl lease from
- *   PwmBroker for each active pin, and calls `statusLED::begin()`.  Pins set
- *   to -1 (or implicitly cast from `SOUND_NO_LED_PIN`) are skipped silently.
- *   LEDC channel allocation is handled entirely by PwmBroker — no ledcCh
- *   field needed here.
- */
-
-struct LightPinCfg {
-  const char* infoName;         ///< Human-readable channel name (for debug/dashboard).
-  int8_t      pin;              ///< GPIO pin (-1 = disabled, e.g. SOUND_NO_LED_PIN cast to int8_t).
-  bool        inversePolarity;  ///< True = active-low LED (output inverted). Default: false.
-};
-
-
-
-/**
- * @brief Board light container — passed to light_init().
- *
- * @details cfg points to the board config array (flash).
- *   count holds the total number of channels (active and disabled).
- *   Runtime brightness and pattern state live inside each statusLED instance.
- */
-
-struct LightPort {
-  const LightPinCfg* cfg;    ///< Pointer to board config array (flash).
-  uint8_t            count;  ///< Number of registered channels.
 };
 
 // EOF machines_struct.h

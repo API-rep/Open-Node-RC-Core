@@ -146,6 +146,8 @@ Cette approche vise à :
 
 ## 5. Light module v2 — architecture table-driven
 
+> **Repris par le chantier des feux** ([WIP Light rework](<WIP - Light rework.md>), 2026-12) : l'ancien `light_core.cpp` est retiré le 2026-12-28 ; la table des `LightDev` (une ligne par feu, des rôles et des niveaux) et le run level appliqué par le module remplacent les idées ci-dessous. Section gardée pour l'historique.
+
 **Objectif :** remplacer `light_core.cpp` (port legacy) par une architecture déclarative similaire à celle du projet.
 
 **Décisions arrêtées :**

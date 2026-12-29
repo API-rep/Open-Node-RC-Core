@@ -1,0 +1,18 @@
+# light_truck.cbset — the private pack of the lights of a truck
+#
+#   On top of the base (light_13pin): the lights of a truck beyond the 13-pin plug.  A coupler
+#   compatible with them carries the pack too (a trailer with a beacon turns in the mode of its
+#   truck, BEACON_MODE).  Another family has its own pack (light_excavator, ...).
+
+infoName: "Lights of a truck"
+
+channels:
+
+  - LOW_BEAM_BUS
+  - HIGH_BEAM_BUS
+  - BEACON_BUS
+  - BEACON_MODE                      # the mode of the beacons, 0 = off
+  - WORK_LIGHTS_BUS
+  - CAB_LIGHT_BUS
+
+# EOF light_truck.cbset

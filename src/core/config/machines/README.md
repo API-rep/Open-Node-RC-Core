@@ -81,6 +81,8 @@ src/core/config/machines/<family_name>/
 
 Pick the `BASE` channels of the family in the `base:` section of `<family_name>/<family_name>.mtype`, from the [catalogue](../combus/channels/README.md) (a channel the catalogue lacks is a new model, written once there, see `doc/configuration/cb_syntax.md`). Its other channels (inputs, computed states) are `.cb` files of the family, which the builder discovers on its own.
 
+**A family with lights takes the pack `light_core`** (`- set: light_core`), beside the packs of its norm (`light_13pin`, a private pack such as `light_truck`). It holds `LIGHT_OFF`, the enable that every light module reads. Without it, a board with lamps (`HAS_LIGHT_MODULE`) does not build. See the [light module](../../system/modules/light/README.md).
+
 ### Step 3 — Create the Family Umbrella
 
 ```text
@@ -120,7 +122,7 @@ The inputs of the type (`inputs/input.cb`) and the default table of each command
 
 ### Light
 
-Light channels and presets of the family.
+Light channels and presets of the family. The `BASE` light channels come from the packs of the catalogue (`core/config/combus/sets/`): always `light_core`, then the packs of the norm of the family.
 
 ### Sound
 

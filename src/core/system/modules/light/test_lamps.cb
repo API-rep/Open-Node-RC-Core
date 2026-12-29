@@ -1,0 +1,43 @@
+# test_lamps.cb — the outputs of the lamps of the test suite test_light
+#
+# Fictitious outputs, used only by the Unity suite test_light: the render of the lights
+# (light_render.cpp) writes the level of each lamp on them.  Never loaded by a real
+# machine: only the env of the suite sets TEST_LIGHT_LAMPS.  Names are prefixed TEST_
+# so that they never clash with a real board.
+#
+# A real board declares its own outputs the same way: one analog BOARD channel per lamp,
+# at zero at its start (0 = off, CbusMaxVal = full), read by the DcDevice of the lamp.
+
+channels:
+
+- id: TEST_LAMP_0
+  infoName: "Test lamp 0"
+  type: analog
+  theme: light
+  scope: BOARD
+  requires: [TEST_LIGHT_LAMPS]
+  value: 0
+
+- id: TEST_LAMP_1
+  infoName: "Test lamp 1"
+  type: analog
+  theme: light
+  scope: BOARD
+  requires: [TEST_LIGHT_LAMPS]
+  value: 0
+
+- id: TEST_LAMP_2
+  infoName: "Test lamp 2"
+  type: analog
+  theme: light
+  scope: BOARD
+  requires: [TEST_LIGHT_LAMPS]
+  value: 0
+
+- id: TEST_LAMP_3
+  infoName: "Test lamp 3"
+  type: analog
+  theme: light
+  scope: BOARD
+  requires: [TEST_LIGHT_LAMPS]
+  value: 0

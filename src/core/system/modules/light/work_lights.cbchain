@@ -1,0 +1,20 @@
+# work_lights.cbchain — the work lights, on or off by their button (the light module)
+#
+#   WORK_LIGHTS_BTN   a press: the work lights on, the next one off
+#   WORK_LIGHTS_BUS   the command of the work lights
+#
+#   body  the block light_toggle_update (light_toggle.h).  The run level switches the command
+#         off outside STARTING, RUNNING, TURNING_OFF; in IDLE it stays on with keepInIdle.
+
+chain: work_lights
+in:  WORK_LIGHTS_BTN
+out: WORK_LIGHTS_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_MANAGER]
+
+block: light_toggle_update
+reads:
+  button: WORK_LIGHTS_BTN
+  level: RUNLEVEL
+writes:
+  light: WORK_LIGHTS_BUS
+cfg: {}                               # the default: nothing kept in IDLE

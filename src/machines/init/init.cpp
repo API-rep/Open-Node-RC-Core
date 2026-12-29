@@ -9,14 +9,64 @@
  *****************************************************************************/
 
 #include "init.h"
-#include "../system/drv_control.h"
+#include <core/system/hw/hw_update.h>          // hw_update_init()
+#include <core/system/hw/dev/drv_dev.h>        // drv_dev_backend()
+#include <core/system/modules/light/light_render.h>   // light_update_init() (HAS_LIGHT_MODULE)
+#if defined(HAS_LIGHT_MANAGER)
+#include <core/system/modules/light/light_flasher_links.h>          // light_flasher_slow_links()
+#include <core/system/combus/protocol/link/combus_link_setup.h>    // combus_link_tx_period_ms()
+#include <machines/config/config.h>                               // comLinks[], comLinksCount
+#include <machines/system/chain_runner.h>                         // chains_find_block()
+#include <combus.h>                                               // DigitalComBusID
+#endif
 #include <core/system/combus/combus_access.h>
 #include <machines/system/debug/dashboard_machine.h>
 #include <core/system/debug/dashboard/dashboard.h>
 
 
 // =============================================================================
-// 1. MAIN INIT SEQUENCE
+// 1. HELPERS
+// =============================================================================
+
+#if defined(HAS_LIGHT_MANAGER)
+
+/**
+ * @brief The links of the board that carry the indicators too slowly: a warning each.
+ *
+ * @details The indicators carry the rhythm of the flasher: a link adds to each edge a delay of
+ *   up to one period of its frames, different at each edge, and the flashes come out uneven
+ *   (light_flasher_links.h).  The limit follows the setting the machine gave to its flasher,
+ *   read from its chain.  A warning, never a refusal.  Without the chain `flasher` (a build
+ *   without the failsafe), nothing to check.
+ */
+
+static void flasherLinksCheck()
+{
+  const CbBlock* flasher = chains_find_block("flasher");
+
+    // Check
+  if (flasher == nullptr || flasher->cfg == nullptr) { return; }
+
+  const LightFlasherCfg& cfg   = *static_cast<const LightFlasherCfg*>(flasher->cfg);
+  const uint8_t          ids[] = { static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT_BUS),
+                                   static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT_BUS) };
+
+  for (uint8_t i = 0u; i < comLinksCount; ++i) {
+    if (light_flasher_slow_links(cfg, &comLinks[i], 1u, ids, 2u) > 0u) {
+      sys_log_warn("[LIGHT] link '%s': a frame every %lu ms, the indicators bear %lu ms at most "
+                   "(uneven flashes): raise its txHz\n",
+                   comLinks[i].dev->name, (unsigned long)combus_link_tx_period_ms(comLinks[i]),
+                   (unsigned long)light_flasher_max_frame_ms(cfg));
+    }
+  }
+}
+
+#endif  // HAS_LIGHT_MANAGER
+
+
+
+// =============================================================================
+// 2. MAIN INIT SEQUENCE
 // =============================================================================
 
 /**
@@ -63,9 +113,20 @@ void machine_init() {
   // The run level is the analog channel RUNLEVEL.
   combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)DEF_RUNLEVEL);
 
-  stopAllDcDrivers(machine);
-  sleepAllDcDrivers(machine);
-  disableAllDcDrivers(machine);
+  HwBackends backends;
+  backends.dc = &drv_dev_backend(machine);
+  hw_update_init(machine, backends);               // every device stopped, asleep, disabled
+
+#if defined(HAS_LIGHT_MODULE)
+  const char* lightProblem = light_update_init(machine.light);   // the lamps of the board, checked
+  if (lightProblem != nullptr) {
+    sys_log_warn("[LIGHT] table refused: %s, no lamp rendered\n", lightProblem);
+  }
+#endif
+
+#if defined(HAS_LIGHT_MANAGER)
+  flasherLinksCheck();                             // the links that carry the rhythm of the indicators
+#endif
 
   sys_log_info("\n========================================\n");
   sys_log_info("  INIT COMPLETE — machine=%s\n", machine.infoName);

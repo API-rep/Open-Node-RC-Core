@@ -28,6 +28,10 @@
 #include <core/system/modules/traction/engine.h>                 // EngineCfg, EngineIo, engine_update()
 #include <core/system/modules/traction/cruise.h>                 // CruiseCfg, CruiseIo, cruise_update()
 #include <core/system/modules/traction/subgear.h>                // SubGearCfg, SubGearState, SubGearIo, subgear_update()
+#include <core/system/modules/light/light_switch.h>              // LightSwitchCfg, LightSwitchIo, light_switch_update()
+#include <core/system/modules/light/light_toggle.h>              // LightToggleCfg, LightToggleIo, light_toggle_update()
+#include <core/system/modules/light/light_flasher.h>             // LightFlasherCfg, LightFlasherIo, light_flasher_update()
+#include <core/system/modules/light/light_beacon.h>              // LightBeaconCfg, LightBeaconIo, light_beacon_update()
 #include <core/config/drivetrain/engines/volvo_d16.h>            // kEngineVolvoD16: the figures under test
 #include <core/config/drivetrain/gearboxes/allison_6630.h>       // kGearboxAllison6630
 
@@ -1567,12 +1571,12 @@ void test_the_switch_block_a_button_already_down_at_the_start_is_not_a_press(voi
 
 void test_the_blocks_of_the_simulation_run_in_the_simulation_only(void)
 {
-	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());      // the blocks of the body: the switch of the level, the key
+	TEST_ASSERT_EQUAL_UINT8(6u, chains_active_block_count());      // the blocks of the body: the switch of the level, the key, the lights (switch, beacon, work lights, flasher)
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(7u, chains_active_block_count());      // + the brake of a reversal, the traction, the engine, the cruise, the sub-gears
+	TEST_ASSERT_EQUAL_UINT8(11u, chains_active_block_count());     // + the brake of a reversal, the traction, the engine, the cruise, the sub-gears
 
 	pressSimButton();
-	TEST_ASSERT_EQUAL_UINT8(2u, chains_active_block_count());
+	TEST_ASSERT_EQUAL_UINT8(6u, chains_active_block_count());
 }
 
 
@@ -1610,6 +1614,648 @@ void test_minimal_a_machine_that_is_not_running_still_follows_the_sticks(void)
 	setA(AnalogComBusID::STEERING_STICK, kFull);
 	loops(1u);
 	TEST_ASSERT_EQUAL_UINT16(kFull, getA(AnalogComBusID::STEERING_BUS));
+}
+
+
+
+// =============================================================================
+// 3 BIS. THE COMMANDS OF THE LIGHTS
+// =============================================================================
+
+/** @brief The commands of the switch: position, low beam, high beam, cab. */
+
+static void assertLights(bool lights, bool low, bool high, bool cab)
+{
+	TEST_ASSERT_EQUAL_MESSAGE(lights, getD(DigitalComBusID::LIGHTS_BUS),    "LIGHTS_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(low,    getD(DigitalComBusID::LOW_BEAM_BUS),  "LOW_BEAM_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(high,   getD(DigitalComBusID::HIGH_BEAM_BUS), "HIGH_BEAM_BUS");
+	TEST_ASSERT_EQUAL_MESSAGE(cab,    getD(DigitalComBusID::CAB_LIGHT_BUS), "CAB_LIGHT_BUS");
+}
+
+
+/** @brief Every light off, the switch back at the position level, the beacon and the work lights off. */
+
+static void lightsAtRest(void)
+{
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	if (!getD(DigitalComBusID::LIGHTS_BUS)) { press(DigitalComBusID::LIGHT_SWITCH_BTN); }
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	if (getD(DigitalComBusID::BEACON_BUS))      { press(DigitalComBusID::BEACON_BTN); }
+	if (getD(DigitalComBusID::WORK_LIGHTS_BUS)) { press(DigitalComBusID::WORK_LIGHTS_BTN); }
+	assertLights(false, false, false, false);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_switch_and_the_levels_add_up(void)
+{
+	lightsAtRest();
+
+		// On: the position lights and the cab
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(true, false, false, true);
+
+		// Up: the low beam, then the high beam, stopped at the end
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, false, true);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, true, true);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(true, true, true, true);
+
+		// Down: back to the low beam, then the position, never "off"
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	assertLights(true, true, false, true);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	press(DigitalComBusID::LIGHT_DOWN_BTN);
+	assertLights(true, false, false, true);
+}
+
+
+void test_lights_off_they_keep_their_level_and_ignore_the_arrows(void)
+{
+	lightsAtRest();
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);                      // the low beam
+
+		// Off: everything off; the arrows do nothing
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(false, false, false, false);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	assertLights(false, false, false, false);
+
+		// On again: at the level left, not one higher
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	assertLights(true, true, false, true);
+}
+
+
+void test_lights_the_run_level_switches_the_commands_off(void)
+{
+	lightsAtRest();
+	press(DigitalComBusID::LIGHT_SWITCH_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);
+	press(DigitalComBusID::LIGHT_UP_BTN);                      // the high beam
+	press(DigitalComBusID::BEACON_BTN);
+	press(DigitalComBusID::WORK_LIGHTS_BTN);
+
+		// SHUTDOWN is held by the run-level chain until a reset: the blocks are checked in it
+		// directly (test_lights_the_switch_block_..., test_lights_the_toggle_block_...)
+	const RunLevel litLevels[] = { RunLevel::STARTING, RunLevel::RUNNING, RunLevel::TURNING_OFF };
+	const RunLevel offLevels[] = { RunLevel::IDLE, RunLevel::SLEEPING };
+
+		// Lit: STARTING, RUNNING, TURNING_OFF (the inputs at rest: STARTING is not sent back to IDLE)
+	setD(DigitalComBusID::INPUTS_SAFE_INIT, true);
+	for (RunLevel level : litLevels) {
+		setRunLevel(level);
+		loops(2u);
+		assertLights(true, true, true, true);
+		TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+		TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	}
+
+		// Off elsewhere, without a keepInIdle: IDLE, SLEEPING
+	for (RunLevel level : offLevels) {
+		setRunLevel(level);
+		loops(2u);
+		assertLights(false, false, false, false);
+		TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+		TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	}
+
+		// Back to RUNNING: as they were left
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	assertLights(true, true, true, true);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_beacon_and_the_work_lights_toggle_apart(void)
+{
+	lightsAtRest();
+
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+	assertLights(false, false, false, false);
+
+	press(DigitalComBusID::WORK_LIGHTS_BTN);
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::BEACON_BUS));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::WORK_LIGHTS_BUS));
+}
+
+
+void test_lights_the_beacon_asks_its_mode_while_on(void)
+{
+	lightsAtRest();
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BEACON_MODE));
+
+		// On: the first mode; off: 0
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(1u, getA(AnalogComBusID::BEACON_MODE), "the beacon on asks no mode");
+	press(DigitalComBusID::BEACON_BTN);
+	TEST_ASSERT_EQUAL_UINT16(0u, getA(AnalogComBusID::BEACON_MODE));
+
+		// On, then out of the levels of the drive: 0, as the command
+	press(DigitalComBusID::BEACON_BTN);
+	setRunLevel(RunLevel::IDLE);
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(0u, getA(AnalogComBusID::BEACON_MODE), "a mode asked with the beacon off");
+	setRunLevel(RunLevel::RUNNING);
+	loops(2u);
+	TEST_ASSERT_EQUAL_UINT16(1u, getA(AnalogComBusID::BEACON_MODE));
+	press(DigitalComBusID::BEACON_BTN);
+
+		// The block: another mode by its configuration
+	const LightBeaconCfg third { .mode = 3u };
+	LightBeaconState     st {};
+	LightBeaconIo        io {};
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_beacon_update(third, st, io);
+	io.button = 1;
+	light_beacon_update(third, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+	TEST_ASSERT_EQUAL_INT32(3, io.mode);
+}
+
+
+void test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand(void)
+{
+	const LightSwitchCfg keep { .cabWithLights = true, .keepInIdle = true };
+	LightSwitchState     st {};
+	LightSwitchIo        io {};
+
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_switch_update(keep, st, io);                          // the first call: the buttons seen
+	io.button = 1;
+	light_switch_update(keep, st, io);                          // on
+	io.button = 0;
+	io.up     = 1;
+	light_switch_update(keep, st, io);                          // the low beam
+	TEST_ASSERT_EQUAL_INT32(1, io.low);
+
+		// IDLE: the position lights only, without the beams nor the cab
+	io.up    = 0;
+	io.level = static_cast<int32_t>(RunLevel::IDLE);
+	light_switch_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.lights);
+	TEST_ASSERT_EQUAL_INT32(0, io.low);
+	TEST_ASSERT_EQUAL_INT32(0, io.high);
+	TEST_ASSERT_EQUAL_INT32(0, io.cab);
+
+		// SHUTDOWN, SLEEPING, an unknown level: off all the same
+	const int32_t offLevels[] = { static_cast<int32_t>(RunLevel::SHUTDOWN), static_cast<int32_t>(RunLevel::SLEEPING),
+	                              static_cast<int32_t>(RunLevel::COUNT), -1 };
+	for (int32_t level : offLevels) {
+		io.level = level;
+		light_switch_update(keep, st, io);
+		TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.lights, "a light on out of the run levels of the drive");
+	}
+
+		// Without the cab light
+	const LightSwitchCfg noCab { .cabWithLights = false, .keepInIdle = false };
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_switch_update(noCab, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.lights);
+	TEST_ASSERT_EQUAL_INT32(0, io.cab);
+}
+
+
+void test_lights_a_button_already_down_at_the_start_is_not_a_press(void)
+{
+	const LightSwitchCfg cfg {};
+	LightSwitchState     st {};
+	LightSwitchIo        io {};
+
+	io.level  = static_cast<int32_t>(RunLevel::RUNNING);
+	io.button = 1;
+	light_switch_update(cfg, st, io);
+	light_switch_update(cfg, st, io);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.lights, "a switch held at boot turned the lights on");
+
+	const LightToggleCfg tcfg {};
+	LightToggleState     tst {};
+	LightToggleIo        tio {};
+
+	tio.level  = static_cast<int32_t>(RunLevel::RUNNING);
+	tio.button = 1;
+	light_toggle_update(tcfg, tst, tio);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, tio.light, "a button held at boot turned the light on");
+
+		// Released, then pressed: on
+	tio.button = 0;
+	light_toggle_update(tcfg, tst, tio);
+	tio.button = 1;
+	light_toggle_update(tcfg, tst, tio);
+	TEST_ASSERT_EQUAL_INT32(1, tio.light);
+}
+
+
+void test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand(void)
+{
+	const LightToggleCfg keep { .keepInIdle = true };
+	LightToggleState     st {};
+	LightToggleIo        io {};
+
+	io.level = static_cast<int32_t>(RunLevel::RUNNING);
+	light_toggle_update(keep, st, io);
+	io.button = 1;
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+
+	io.button = 0;
+	io.level  = static_cast<int32_t>(RunLevel::IDLE);
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(1, io.light);
+
+	io.level = static_cast<int32_t>(RunLevel::SHUTDOWN);
+	light_toggle_update(keep, st, io);
+	TEST_ASSERT_EQUAL_INT32(0, io.light);
+}
+
+
+/** @brief Over `n` loops, how often each indicator was lit. */
+
+struct IndicatorCount { uint32_t left; uint32_t right; uint32_t both; uint32_t apart; };
+
+static IndicatorCount countIndicators(uint32_t n)
+{
+	IndicatorCount c {};
+
+	for (uint32_t i = 0u; i < n; ++i) {
+		loops(1u);
+		const bool l = getD(DigitalComBusID::INDICATOR_LEFT_BUS);
+		const bool r = getD(DigitalComBusID::INDICATOR_RIGHT_BUS);
+		c.left  += l ? 1u : 0u;
+		c.right += r ? 1u : 0u;
+		c.both  += (l && r) ? 1u : 0u;
+		c.apart += (l != r) ? 1u : 0u;
+	}
+	return c;
+}
+
+
+void test_flasher_the_steering_held_blinks_its_side_and_the_centre_stops_it(void)
+{
+	setRunLevel(RunLevel::RUNNING);
+	setA(AnalogComBusID::STEERING_STICK, kFull);                 // the positive side: the right
+	loops(20u);                                                  // 400 ms: beyond the hold of 300 ms
+
+		// 40 loops, 800 ms: more than a period of 667 ms, half lit
+	const IndicatorCount c = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, c.left, "the left indicator blinked for a right steering");
+	TEST_ASSERT_TRUE_MESSAGE(c.right >= 15u && c.right <= 25u, "the right indicator is not half lit");
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::HAZARDS_BUS));
+
+		// Back to the centre: off, and it stays off
+	setA(AnalogComBusID::STEERING_STICK, kRest);
+	loops(3u);
+	const IndicatorCount off = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT32(0u, off.left + off.right);
+}
+
+
+void test_flasher_a_soft_fault_blinks_both_sides_in_step_in_idle(void)
+{
+	setA(AnalogComBusID::STEERING_STICK, kRest);
+	setD(DigitalComBusID::FAILSAFE_SOFT, true);                  // the run-level chain sends the machine to IDLE
+	loops(3u);
+
+	const IndicatorCount c = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT16(static_cast<uint16_t>(RunLevel::IDLE), getA(AnalogComBusID::RUNLEVEL));
+	TEST_ASSERT_TRUE(getD(DigitalComBusID::HAZARDS_BUS));
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u, c.apart, "the two sides of the hazards are not in step");
+	TEST_ASSERT_TRUE_MESSAGE(c.both >= 15u && c.both <= 25u, "the hazards are not half lit");
+
+		// The fault gone: off
+	setD(DigitalComBusID::FAILSAFE_SOFT, false);
+	setRunLevel(RunLevel::RUNNING);
+	loops(3u);
+	TEST_ASSERT_FALSE(getD(DigitalComBusID::HAZARDS_BUS));
+	const IndicatorCount off = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT32(0u, off.left + off.right);
+}
+
+
+	/// The hours of a test of the block are counted from here: the clock never goes back.
+static uint32_t s_flasherBase = 0u;
+
+static void flasherStart(void) { s_flasherBase = s_now + 1000u; }
+
+
+/** @brief One call of the flasher at the hour `at` of the test, the steering as a share of a side (permil). */
+
+static LightFlasherIo flasherAt(const LightFlasherCfg& cfg, LightFlasherState& st, uint32_t at, int32_t steerPermil,
+                                bool soft = false, RunLevel level = RunLevel::RUNNING)
+{
+	LightFlasherIo io {};
+
+	s_now       = s_flasherBase + at;
+	io.steering = static_cast<int32_t>(static_cast<int64_t>(CbusSide) * steerPermil / 1000);
+	io.soft     = soft ? 1 : 0;
+	io.level    = static_cast<int32_t>(level);
+	light_flasher_update(cfg, st, io);
+	return io;
+}
+
+
+void test_flasher_block_the_thresholds_the_hold_and_the_way_back(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+		// Under 40 %: nothing, however long
+	flasherAt(cfg, st, 1000u, 390);
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(cfg, st, 2000u, 390).right);
+
+		// Beyond 40 %: the side waits 300 ms
+	flasherAt(cfg, st, 3000u, 410);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, flasherAt(cfg, st, 3290u, 410).right, "the indicator started before the hold");
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 3300u, 410).right);   // the first flash at once
+
+		// Back to 21 %: it goes on; under 20 %: off
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 3310u, 210).right);
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(cfg, st, 3320u, 190).right);
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(cfg, st, 3500u, 300).right);   // beyond 20 %, under 40 %: stays off
+
+		// A break in the hold starts it again
+	flasherAt(cfg, st, 4000u, 410);
+	flasherAt(cfg, st, 4200u, 300);
+	flasherAt(cfg, st, 4250u, 410);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, flasherAt(cfg, st, 4500u, 410).right, "a break in the hold was not counted");
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 4550u, 410).right);
+
+		// The left side, from the negative steering; inverted: the other way
+	LightFlasherState left {};
+	flasherAt(cfg, left, 5000u, -410);
+	const LightFlasherIo l = flasherAt(cfg, left, 5300u, -410);
+	TEST_ASSERT_EQUAL_INT32(1, l.left);
+	TEST_ASSERT_EQUAL_INT32(0, l.right);
+
+	const LightFlasherCfg inv { .inverted = true };
+	LightFlasherState     ist {};
+	flasherAt(inv, ist, 6000u, 410);
+	const LightFlasherIo i = flasherAt(inv, ist, 6300u, 410);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(1, i.left, "inverted: the positive steering is the left side");
+	TEST_ASSERT_EQUAL_INT32(0, i.right);
+}
+
+
+void test_flasher_block_the_rhythm_of_1_5_hz_half_lit(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+	flasherAt(cfg, st, 1000u, 0, true);                                   // the hazards start: the first flash
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 1332u, 0, true).left);
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(cfg, st, 1333u, 0, true).left);
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(cfg, st, 1666u, 0, true).left);
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 1667u, 0, true).left);  // the next period
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 1667u, 0, true).right);
+
+		// The flasher stopped, then started again: a flash at once, whatever the old phase
+	flasherAt(cfg, st, 2000u, 0, false);
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 2100u, 0, true).left);
+}
+
+
+void test_flasher_block_the_hazards_by_run_level_and_over_the_indicator(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+		// The right indicator on, then a soft fault: both sides, in step
+	flasherAt(cfg, st, 1000u, 500);
+	flasherAt(cfg, st, 1300u, 500);
+	const LightFlasherIo h = flasherAt(cfg, st, 1310u, 500, true);
+	TEST_ASSERT_EQUAL_INT32(1, h.hazards);
+	TEST_ASSERT_EQUAL_INT32(h.right, h.left);
+
+		// IDLE: the hazards; no automatic indicator
+	TEST_ASSERT_EQUAL_INT32(1, flasherAt(cfg, st, 1320u, 500, true, RunLevel::IDLE).hazards);
+	LightFlasherState idle {};
+	flasherAt(cfg, idle, 2000u, 500, false, RunLevel::IDLE);
+	const LightFlasherIo a = flasherAt(cfg, idle, 2400u, 500, false, RunLevel::IDLE);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, a.right, "an automatic indicator out of the levels of the drive");
+
+		// SLEEPING, SHUTDOWN, an unknown level: nothing
+	const RunLevel offLevels[] = { RunLevel::SLEEPING, RunLevel::SHUTDOWN, RunLevel::COUNT };
+	for (RunLevel level : offLevels) {
+		const LightFlasherIo o = flasherAt(cfg, st, 3000u, 500, true, level);
+		TEST_ASSERT_EQUAL_INT32(0, o.hazards);
+		TEST_ASSERT_EQUAL_INT32(0, o.left + o.right);
+	}
+
+		// runAtFailsafe false: no hazards, the automatic indicator still runs
+	const LightFlasherCfg noHaz { .runAtFailsafe = false };
+	LightFlasherState     nst {};
+	TEST_ASSERT_EQUAL_INT32(0, flasherAt(noHaz, nst, 4000u, 0, true, RunLevel::IDLE).hazards);
+	flasherAt(noHaz, nst, 5000u, 500, true);
+	const LightFlasherIo n = flasherAt(noHaz, nst, 5300u, 500, true);
+	TEST_ASSERT_EQUAL_INT32(0, n.hazards);
+	TEST_ASSERT_EQUAL_INT32(1, n.right);
+	TEST_ASSERT_EQUAL_INT32(0, n.left);
+}
+
+
+/** @brief One call of the flasher with the buttons by hand, at the hour `at` of the test. */
+
+static LightFlasherIo manualAt(const LightFlasherCfg& cfg, LightFlasherState& st, uint32_t at, int32_t steerPermil,
+                               bool left, bool right, RunLevel level = RunLevel::RUNNING)
+{
+	LightFlasherIo io {};
+
+	s_now       = s_flasherBase + at;
+	io.steering = static_cast<int32_t>(static_cast<int64_t>(CbusSide) * steerPermil / 1000);
+	io.leftBtn  = left  ? 1 : 0;
+	io.rightBtn = right ? 1 : 0;
+	io.level    = static_cast<int32_t>(level);
+	light_flasher_update(cfg, st, io);
+	return io;
+}
+
+
+	/// A press of a side by hand, at `at` (down), then released 20 ms later; the io at the press.
+static LightFlasherIo pressSide(const LightFlasherCfg& cfg, LightFlasherState& st, uint32_t at, bool left,
+                                int32_t steerPermil = 0)
+{
+	const LightFlasherIo io = manualAt(cfg, st, at, steerPermil, left, !left);
+	manualAt(cfg, st, at + 20u, steerPermil, false, false);
+	return io;
+}
+
+
+void test_flasher_block_by_hand_on_off_and_the_other_side(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+	manualAt(cfg, st, 0u, 0, false, false);                               // the first call: the buttons seen
+
+		// Left on, at once; the same press off
+	LightFlasherIo io = pressSide(cfg, st, 1000u, true);
+	TEST_ASSERT_EQUAL_INT32(1, io.left);
+	TEST_ASSERT_EQUAL_INT32(0, io.right);
+	TEST_ASSERT_EQUAL_INT32(0, pressSide(cfg, st, 2000u, true).left);
+
+		// Right on; left while right: it switches
+	TEST_ASSERT_EQUAL_INT32(1, pressSide(cfg, st, 3000u, false).right);
+	io = pressSide(cfg, st, 3667u, true);                                 // the rhythm goes on: a period after 3000
+	TEST_ASSERT_EQUAL_INT32(1, io.left);
+	TEST_ASSERT_EQUAL_INT32(0, io.right);
+
+		// A button held: one press only (left on → off at the press, and it stays off while held)
+	manualAt(cfg, st, 5000u, 0, true, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherNone, st.manual);
+	manualAt(cfg, st, 5100u, 0, true, false);
+	manualAt(cfg, st, 5800u, 0, true, false);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(kFlasherNone, st.manual, "a held button toggled it again");
+
+		// A button already down at the first call is not a press
+	LightFlasherState held {};
+	manualAt(cfg, held, 6000u, 0, true, false);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, manualAt(cfg, held, 6100u, 0, true, false).left,
+	                                "a button held at boot turned the indicator on");
+}
+
+
+void test_flasher_block_by_hand_cancels_after_the_turn(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+	manualAt(cfg, st, 0u, 0, false, false);
+	pressSide(cfg, st, 1000u, false);                                     // right by hand
+
+		// Not beyond 40 % towards its side: it stays
+	manualAt(cfg, st, 1100u, 390, false, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherRight, st.manual);
+	manualAt(cfg, st, 1200u, 0, false, false);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(kFlasherRight, st.manual, "it cancelled without a turn");
+
+		// The other way, far: it stays (a turn of the other side is no turn of its own)
+	manualAt(cfg, st, 1300u, -800, false, false);
+	manualAt(cfg, st, 1400u, 0, false, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherRight, st.manual);
+
+		// Beyond 40 % its way, back to 21 %: it stays; under 20 %: it cancels
+	manualAt(cfg, st, 1500u, 410, false, false);
+	manualAt(cfg, st, 1600u, 210, false, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherRight, st.manual);
+	const LightFlasherIo io = manualAt(cfg, st, 1700u, 190, false, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherNone, st.manual);
+	TEST_ASSERT_EQUAL_INT32(0, io.left + io.right);
+
+		// The end of a turn to the right, the left asked meanwhile: back at the centre, the left stays
+	pressSide(cfg, st, 1800u, false, 0);                                  // right by hand
+	manualAt(cfg, st, 1900u, 500, false, false);                          // the turn to the right
+	pressSide(cfg, st, 2000u, true, 500);                                 // the left asked, still turned right
+	manualAt(cfg, st, 2100u, 0, false, false);                            // back at the centre
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(kFlasherLeft, st.manual, "the turn of the right cancelled the left asked after it");
+
+		// inverted: its way is the other sign
+	const LightFlasherCfg inv { .inverted = true };
+	LightFlasherState     ist {};
+	manualAt(inv, ist, 2000u, 0, false, false);
+	pressSide(inv, ist, 2100u, false);                                    // right by hand
+	manualAt(inv, ist, 2200u, -410, false, false);                        // inverted: the negative steering is the right
+	manualAt(inv, ist, 2300u, 0, false, false);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(kFlasherNone, ist.manual, "inverted: the turn of its side was not seen");
+}
+
+
+void test_flasher_block_by_hand_over_the_automatic_under_the_hazards(void)
+{
+	flasherStart();
+	const LightFlasherCfg cfg {};
+	LightFlasherState     st {};
+
+		// The automatic left on, then right by hand: the right only
+	manualAt(cfg, st, 0u, -500, false, false);
+	manualAt(cfg, st, 400u, -500, false, false);
+	TEST_ASSERT_EQUAL_INT32(kFlasherLeft, st.side);
+	LightFlasherIo io = pressSide(cfg, st, 500u, false, -500);
+	TEST_ASSERT_EQUAL_INT32(0, io.left);
+
+		// A soft fault: both sides
+	LightFlasherIo h {};
+	s_now      = s_flasherBase + 600u;
+	h.steering = 0;
+	h.soft     = 1;
+	h.level    = static_cast<int32_t>(RunLevel::RUNNING);
+	light_flasher_update(cfg, st, h);
+	TEST_ASSERT_EQUAL_INT32(1, h.hazards);
+	TEST_ASSERT_EQUAL_INT32(h.left, h.right);
+
+		// MANUAL: the steering held starts nothing; by hand works
+	const LightFlasherCfg handOnly { .indicators = FlasherMode::MANUAL };
+	LightFlasherState     hst {};
+	manualAt(handOnly, hst, 1000u, 500, false, false);
+	io = manualAt(handOnly, hst, 1500u, 500, false, false);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.right, "MANUAL: an automatic indicator");
+	TEST_ASSERT_EQUAL_INT32(1, pressSide(handOnly, hst, 2000u, true).left);
+
+		// Out of the levels of the drive: forgotten, not back at RUNNING
+	manualAt(handOnly, hst, 2100u, 0, false, false, RunLevel::IDLE);
+	TEST_ASSERT_EQUAL_INT32(kFlasherNone, hst.manual);
+	TEST_ASSERT_EQUAL_INT32(0, manualAt(handOnly, hst, 2200u, 0, false, false).left);
+
+		// AUTO: a press does nothing; the steering held still starts its side
+	const LightFlasherCfg autoOnly { .indicators = FlasherMode::AUTO };
+	LightFlasherState     ast {};
+	manualAt(autoOnly, ast, 3000u, 0, false, false);
+	io = pressSide(autoOnly, ast, 3100u, true);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, io.left, "AUTO: a press turned an indicator on");
+	TEST_ASSERT_EQUAL_INT32(kFlasherNone, ast.manual);
+	manualAt(autoOnly, ast, 3200u, 500, false, false);
+	TEST_ASSERT_EQUAL_INT32(1, manualAt(autoOnly, ast, 3500u, 500, false, false).right);
+}
+
+
+void test_flasher_a_button_by_hand_blinks_its_side(void)
+{
+	setRunLevel(RunLevel::RUNNING);
+	setA(AnalogComBusID::STEERING_STICK, kRest);
+	loops(2u);
+
+	press(DigitalComBusID::INDICATOR_LEFT_BTN);
+	const IndicatorCount c = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT32(0u, c.right);
+	TEST_ASSERT_TRUE_MESSAGE(c.left >= 15u && c.left <= 25u, "the left indicator by hand is not half lit");
+
+	press(DigitalComBusID::INDICATOR_LEFT_BTN);                           // the same press: off
+	const IndicatorCount off = countIndicators(40u);
+	TEST_ASSERT_EQUAL_UINT32(0u, off.left + off.right);
+}
+
+
+void test_the_flasher_is_found_with_its_setting(void)
+{
+	const CbBlock* flasher = chains_find_block("flasher");
+
+	TEST_ASSERT_NOT_NULL_MESSAGE(flasher, "the chain flasher is a block");
+	TEST_ASSERT_NOT_NULL(flasher->cfg);
+
+	const LightFlasherCfg& cfg = *static_cast<const LightFlasherCfg*>(flasher->cfg);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(667u, cfg.periodMs,         "its rhythm, as its chain sets it");
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(250u, cfg.linkJitterPermil, "its tolerance for the links");
+
+	TEST_ASSERT_NULL_MESSAGE(chains_find_block("no_such_chain"), "an unknown name: none");
+	TEST_ASSERT_NULL_MESSAGE(chains_find_block(nullptr),         "no name: none");
 }
 
 
@@ -1713,6 +2359,25 @@ void setup()
 	RUN_TEST(test_back_to_minimal_the_steering_is_immediate_again);
 	RUN_TEST(test_sim_a_machine_that_is_not_running_keeps_no_simulation_state);
 	RUN_TEST(test_minimal_a_machine_that_is_not_running_still_follows_the_sticks);
+
+	RUN_TEST(test_lights_the_switch_and_the_levels_add_up);
+	RUN_TEST(test_lights_off_they_keep_their_level_and_ignore_the_arrows);
+	RUN_TEST(test_lights_the_run_level_switches_the_commands_off);
+	RUN_TEST(test_lights_the_beacon_and_the_work_lights_toggle_apart);
+	RUN_TEST(test_lights_the_beacon_asks_its_mode_while_on);
+	RUN_TEST(test_the_flasher_is_found_with_its_setting);
+	RUN_TEST(test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand);
+	RUN_TEST(test_lights_a_button_already_down_at_the_start_is_not_a_press);
+	RUN_TEST(test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand);
+	RUN_TEST(test_flasher_the_steering_held_blinks_its_side_and_the_centre_stops_it);
+	RUN_TEST(test_flasher_a_soft_fault_blinks_both_sides_in_step_in_idle);
+	RUN_TEST(test_flasher_block_the_thresholds_the_hold_and_the_way_back);
+	RUN_TEST(test_flasher_block_the_rhythm_of_1_5_hz_half_lit);
+	RUN_TEST(test_flasher_block_the_hazards_by_run_level_and_over_the_indicator);
+	RUN_TEST(test_flasher_block_by_hand_on_off_and_the_other_side);
+	RUN_TEST(test_flasher_block_by_hand_cancels_after_the_turn);
+	RUN_TEST(test_flasher_block_by_hand_over_the_automatic_under_the_hazards);
+	RUN_TEST(test_flasher_a_button_by_hand_blinks_its_side);
 
 	UNITY_END();
 }

@@ -1,0 +1,33 @@
+# light_switch.cbchain — the light switch: on or off, the level of the beams, the cab light (the light module)
+#
+#   LIGHT_SWITCH_BTN   a press: the lights on or off, at the level last chosen
+#   LIGHT_UP_BTN       a press: the level above   (position → low beam → high beam, stopped at the ends)
+#   LIGHT_DOWN_BTN     a press: the level below
+#   LIGHTS_BUS         the position lights, at every level
+#   LOW_BEAM_BUS       with the low beam and the high beam (the levels add up)
+#   HIGH_BEAM_BUS      with the high beam
+#   CAB_LIGHT_BUS      with the position lights (cabWithLights)
+#
+#   body  the block light_switch_update (light_switch.h).  The run level switches the commands
+#         off outside STARTING, RUNNING, TURNING_OFF; in IDLE the position lights stay on with
+#         keepInIdle (a parked vehicle).
+#
+#   A machine may write its own copy: a closer configuration, or other steps.
+
+chain: light_switch
+in:  LIGHT_SWITCH_BTN
+out: LIGHTS_BUS
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_MANAGER]
+
+block: light_switch_update
+reads:
+  button: LIGHT_SWITCH_BTN
+  up: LIGHT_UP_BTN
+  down: LIGHT_DOWN_BTN
+  level: RUNLEVEL
+writes:
+  lights: LIGHTS_BUS
+  low: LOW_BEAM_BUS
+  high: HIGH_BEAM_BUS
+  cab: CAB_LIGHT_BUS
+cfg: {}                               # the defaults: the cab light with the lights, nothing kept in IDLE

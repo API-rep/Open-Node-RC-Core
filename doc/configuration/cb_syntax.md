@@ -77,6 +77,39 @@ base:
 
 A choice redefines nothing of the model: the same name has the same type and safe value everywhere, on the machine and on the coupler. A `.cb` written outside the catalogue cannot declare a `BASE` channel, except a channel on trial (`candidate: true`), which becomes a model once validated. The `BASE` of a node is the models its `.mtype` picks, plus those of the couplers the node declares.
 
+### Packs
+
+A **pack** is a group of models, taken or left whole. One pack per file, in `src/core/config/combus/sets/`, and the name of the file is the name of the pack:
+
+```yaml
+# core/config/combus/sets/light_13pin.cbset
+infoName: "Lights, 13-pin base"
+nodeDirection: uplink          # its direction on a coupler, when the coupler gives none
+
+channels:
+  - LIGHTS_BUS
+  - INDICATOR_LEFT_BUS
+  - BRAKE_BUS
+```
+
+A machine type or a coupler takes a pack with `set:`, in its `base:` section:
+
+```yaml
+# machines/dumper_truck/dumper_truck.mtype
+base:
+  - BRAKE_BUS
+  - set: light_core
+  - set: light_13pin
+  - set: light_truck
+```
+
+**A type with lights always takes `light_core`**: it holds `LIGHT_OFF`, which every light module reads. A coupler that carries lights takes it too.
+
+* The pack is unfolded at its place, in the order of its file.
+* A model named directly and by a pack is **one channel**: it keeps its first place. Here `BRAKE_BUS` stays where the type wrote it.
+* A pack redefines nothing of its models. It only names them.
+* On a coupler, the pack gives its `nodeDirection`; the coupler may write its own (`- set: light_13pin` and `nodeDirection: downlink` on the next line).
+
 ### The Directions
 
 A channel writes the direction that fits its `scope`, and no other:
@@ -130,6 +163,9 @@ Only on an input of the machine type (a `BOARD` channel under `requires: [HAS_RE
 | `` channel 'X' is BASE: a BASE channel is a model of the catalogue `` | move the definition to `core/config/combus/channels/` and pick it in the `.mtype`, or mark a channel on trial `candidate: true` |
 | `` model 'X' is not in the catalogue `` | write the model in `core/config/combus/channels/`, or fix the name in the `base:` section |
 | `` a choice redefines nothing of it `` | in `base:`, name the model only: its fields are the model's |
+| `` pack 'X' does not exist `` | write `core/config/combus/sets/X.cbset`, or fix the name after `set:` |
+| `` one pack per file `` | split the file: one pack per `.cbset`, named by its file (no `sets:`, no `id:`) |
+| `` comes twice with other parameters `` | a model named directly and by a pack, with two directions: write the same one, or keep only one choice |
 | a conflict between two `uplink` | only one board produces a channel: the others declare `downlink`, or nothing |
 | `` `direction` is removed `` | write `boardDirection` (a `SYSTEM` channel) or `nodeDirection` (a channel of a coupler); a `BOARD` channel and the `BASE` of a machine type write none |
 | `` `downlink_pt` is removed `` | in a coupler, a value the machine computes and sends to the plug is `nodeDirection: uplink`; the `BASE` is broadcast in the node without any word |

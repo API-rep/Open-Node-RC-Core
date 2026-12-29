@@ -162,6 +162,41 @@ uint32_t combus_link_load_pct( const ComDevMap& map )
 }
 
 
+uint32_t combus_link_tx_period_ms( const ComDevMap& map )
+{
+		// Check for an end that sends, with a rate
+	if (!map.dev || !map.dev->protocol || !endTransmits(map.end)) { return 0u; }
+
+	const uint32_t txHz = map.dev->protocol->txHz;
+
+	return (txHz >= 1u && txHz <= 1000u) ? 1000u / txHz : 0u;
+}
+
+
+bool combus_link_sends_digital( const ComDevMap& map, uint8_t id )
+{
+		// Check for an end that sends
+	if (!map.dev || !endTransmits(map.end)) { return false; }
+
+		// A table: a position of the channel that this end does not receive
+	if (map.dev->peer) {
+		const ComLinkTable& t = map.dev->peer->digital;
+
+		for (uint8_t i = 0u; i < t.count; ++i) {
+			if (t.ids[i] == id && !t.rx[i]) { return true; }
+		}
+		return false;
+	}
+
+		// The view of its scope
+	uint8_t nAnalog  = 0u;
+	uint8_t nDigital = 0u;
+
+	wireCounts(map.dev->scope, nAnalog, nDigital);
+	return id < nDigital;
+}
+
+
 /**
  * @brief Wiring validator. Refuses a bad description before any port is claimed.
  *

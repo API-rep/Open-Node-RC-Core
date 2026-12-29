@@ -5,6 +5,8 @@
 
 #include "chain_runner.h"
 
+#include <string.h>          // strcmp()
+
 #include <combus.h>          // AnalogComBusID, DigitalComBusID (generated)
 #include <combus_chains.h>   // the chains and the blocks of each stage (generated)
 
@@ -127,5 +129,28 @@ ChainStage chains_active_stage(uint8_t i)
 
 
 bool chains_sim_level(void) { return s_sim; }
+
+
+	/** The block of a chain in one stage, or nullptr. */
+static const CbBlock* findIn(const CbBlock* blocks, uint8_t count, const char* name)
+{
+	for (uint8_t i = 0u; i < count; ++i) {
+		if (blocks[i].name != nullptr && strcmp(blocks[i].name, name) == 0) { return &blocks[i]; }
+	}
+	return nullptr;
+}
+
+
+const CbBlock* chains_find_block(const char* name)
+{
+		// Check
+	if (name == nullptr) { return nullptr; }
+
+	const CbBlock* b = findIn(kBodyBlocks, kBodyBlockCount, name);
+
+	if (b == nullptr) { b = findIn(kProcessingBlocks, kProcessingBlockCount, name); }
+	if (b == nullptr) { b = findIn(kSimulationBlocks, kSimulationBlockCount, name); }
+	return b;
+}
 
 // EOF chain_runner.cpp

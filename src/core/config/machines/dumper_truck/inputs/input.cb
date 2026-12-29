@@ -125,3 +125,63 @@ channels:
   scope: BOARD
   requires: [HAS_REMOTE]
   value: low
+
+# The lights: CROSS is the modifier of the command matrix of the source (remote_map.h).
+# Tapped alone it gives LIGHT_SWITCH_BTN; held, the arrows give the other four.
+- id: LIGHT_SWITCH_BTN
+  infoName: "Lights on/off (CROSS tapped alone)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: LIGHT_UP_BTN
+  infoName: "Lights a level up (CROSS + UP_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: LIGHT_DOWN_BTN
+  infoName: "Lights a level down (CROSS + DOWN_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: BEACON_BTN
+  infoName: "Beacon on/off (CROSS + RIGHT_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: WORK_LIGHTS_BTN
+  infoName: "Work lights on/off (CROSS + LEFT_ARROW)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+# The indicators by hand: a press on, the same press off, the other side switches; they cancel
+# by themselves after the turn (the flasher, core/system/modules/light/).
+- id: INDICATOR_LEFT_BTN
+  infoName: "Left indicator by hand (CROSS + L1)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low
+
+- id: INDICATOR_RIGHT_BTN
+  infoName: "Right indicator by hand (CROSS + R1)"
+  type: digital
+  theme: light
+  scope: BOARD
+  requires: [HAS_REMOTE]
+  value: low

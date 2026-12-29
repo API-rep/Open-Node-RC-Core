@@ -526,7 +526,7 @@ static void test_rx_base_link_refuses_system_channels(void) {
 //   - RUNLEVEL (SYSTEM analog): present in combus + combus_system, absent
 //     from combus_base (BASE-only view).
 //   - LIGHTS_BUS (BASE digital): present in all 3 views.
-//   - BRAKING (SYSTEM digital): present in combus + combus_system, absent
+//   - FAILSAFE_SOFT (SYSTEM digital): present in combus + combus_system, absent
 //     from combus_base.
 //   The inputs of the type (*_STICK, *_BTN) are BOARD under HAS_REMOTE: not
 //   generated in this env.
@@ -593,14 +593,16 @@ static void test_same_memory_object_digital_base(void) {
 
 /** Digital: a SYSTEM-only channel must be the same object in combus + combus_system. */
 static void test_same_memory_object_digital_system_only(void) {
-    DigitalComBus& via_full  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::BRAKING)];
-    DigitalComBus& via_system = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::BRAKING)];
+    DigitalComBus& via_full  = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusID::FAILSAFE_SOFT)];
+    DigitalComBus& via_system = DigitalComBusArray[static_cast<uint8_t>(DigitalComBusSystemID::FAILSAFE_SOFT)];
 
     TEST_ASSERT_EQUAL_PTR(&via_full, &via_system);
 
-    via_system.value = true;
-    TEST_ASSERT_TRUE(via_full.value);
-    via_full.value = false;
+        // Write via one view, read via the other; FAILSAFE_SOFT is given back its value.
+    const bool saved = via_full.value;
+    via_system.value = !saved;
+    TEST_ASSERT_EQUAL(!saved, via_full.value);
+    via_full.value = saved;
 }
 
 /** Prefix alignment: the 3 enums must agree on numeric values for shared channels. */
@@ -633,8 +635,8 @@ static void test_id_prefix_alignment_digital(void) {
                             static_cast<uint8_t>(DigitalComBusSystemID::LIGHTS_BUS));
 
     // SYSTEM-only channels.
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::BRAKING),
-                            static_cast<uint8_t>(DigitalComBusSystemID::BRAKING));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DigitalComBusID::FAILSAFE_SOFT),
+                            static_cast<uint8_t>(DigitalComBusSystemID::FAILSAFE_SOFT));
 }
 
 
@@ -1880,7 +1882,9 @@ static void test_contract_handshake_with_counts_refused(void) {
         combus_frame_crc_put(frame, (uint8_t)(payload + 19u));
         s_port->write(s_port->ctx, frame, sizeof(frame));
         delay(kRxPollMs);
-        pumpRx();
+            // Several polls: a byte of the refused frame may look like a SOF (its CRC may be 0xAA),
+            // and each false start costs the reception one poll before it finds the next frame
+        for (uint8_t poll = 0u; poll < 8u; ++poll) { pumpRx(); }
     };
 
     sendRequest(1u);

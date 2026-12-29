@@ -37,6 +37,7 @@
   "files.associations": {
     "*.cb": "yaml",
     "*.cbchain": "yaml",
+    "*.cbset": "yaml",
     "*.mtype": "yaml",
     "*.coupler": "yaml"
   }

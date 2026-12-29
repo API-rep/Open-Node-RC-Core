@@ -1,0 +1,29 @@
+# light_state.cb — the state of the light modules (SYSTEM)
+#
+# As the enable pin of a chip, the light modules have a command and a state.  The command,
+# LIGHT_OFF, is a BASE model of the catalogue (core/config/combus/channels/light.cb, the pack
+# light_core): it reaches every node.  The state is here.  One channel per node, never one per
+# light bus: the health is the one of a module, not of each lamp.
+#
+# - LIGHT_FAULT: 1 = a light module of the node cannot serve (its table refused at boot, no
+#   memory for its states).  Written by the render of each module (HAS_LIGHT_MODULE) at each
+#   loop, from its health only, never from its outputs: the indicators would make it flash.
+#   Turned off is not a fault: LIGHT_FAULT stays at 0 under LIGHT_OFF.
+# - both_or: a node may have several boards with lamps; each writes its own term, the channel
+#   reads the OR of them: one module in fault is enough.
+# - At 0 until a module first writes it, at its first loop (a safe value at 1 is kept for the
+#   alarms of the failsafe).
+# - A board of lamps that is gone is not seen here: its link lost raises BOARD_LINK_FAIL (the
+#   failsafe).  The reaction belongs to the machine (a contributor of the failsafe, the remote,
+#   or nothing).  It stays in its node: a trailer has its own.
+
+channels:
+
+- id: LIGHT_FAULT
+  infoName: "Light module fault (1 = cannot serve)"
+  type: digital
+  theme: light
+  scope: SYSTEM
+  boardDirection: both_or
+  value: low
+  requires: [HAS_LIGHT_MODULE]

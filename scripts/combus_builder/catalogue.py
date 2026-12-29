@@ -10,6 +10,11 @@ coupler, gives the `nodeDirection`).
 
 The catalogue is read APART, like the couplers: discovery never enters it, and only
 the models picked by the node enter its ComBus.  See doc/WIP - Common channels.md.
+
+A PACK groups models of the catalogue, taken or left whole (`- set: <name>` in a `base`
+section): one pack per file, `core/config/combus/sets/<name>.cbset`, the name of the file
+being its id.  A pack redefines nothing; it may give the default `nodeDirection` of its
+channels on a coupler.  See doc/WIP - Light rework.md, §3 decies.
 """
 
 from __future__ import annotations
@@ -18,10 +23,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from .canon.channels import ChannelConflictError, ChannelError, validate_channel
 from .parser import CONFIG_EXTENSIONS, is_catalogue_path, parse_yaml_file
 
 CATALOGUE_PARTS = ("core", "config", "combus", "channels")
+PACKS_PARTS     = ("core", "config", "combus", "sets")
+PACK_EXTENSION  = ".cbset"
+
+# The fields of a pack file.
+PACK_FIELDS = ("infoName", "nodeDirection", "channels")
 
 # What belongs to the USE of a channel, never to a model: a model is a validated, stable BASE.
 USE_FIELDS = ("candidate", "requires", "nodeDirection", "boardDirection", "direction", "safeAtInit")
@@ -120,6 +132,63 @@ def picked_documents(buildroot: Path, picks: list[tuple[str, dict[str, Any]]]) -
         raw.update(params)
         documents.append((model.path, "channel_def", {"channels": [raw]}))
     return documents
+
+
+# =============================================================================
+# PACKS
+# =============================================================================
+
+@dataclass(frozen=True)
+class Pack:
+    """One pack: its id (the name of its file), its file, its models in order, its default direction."""
+    id: str
+    path: Path
+    channels: tuple[str, ...]
+    node_direction: str | None = None
+
+
+def packs_folder(buildroot: Path) -> Path:
+    """core/config/combus/sets/ under the build root."""
+    return Path(buildroot).joinpath(*PACKS_PARTS)
+
+
+def load_pack(buildroot: Path, name: str) -> Pack:
+    """Read the pack `name`: core/config/combus/sets/<name>.cbset.
+
+    Refused (CatalogueError): a pack that does not exist, a file that is not a mapping, a field
+    that is not a field of a pack (two packs in one file: `sets:` or `id:`), `channels` missing,
+    empty, not a list of names, or with a name twice, a model the catalogue does not have.
+    """
+    path = packs_folder(buildroot) / f"{name}{PACK_EXTENSION}"
+    if not path.is_file():
+        raise CatalogueError(f"pack {name!r} does not exist (no {path})")
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise CatalogueError(f"{path.name}: a pack is a mapping (infoName, nodeDirection, channels)")
+
+    unknown = sorted(set(data) - set(PACK_FIELDS))
+    if unknown:
+        hint = " (one pack per file: the name of the file is its id)" if {"sets", "id"} & set(unknown) else ""
+        raise CatalogueError(f"{path.name}: unknown field(s) {unknown}{hint}")
+
+    channels = data.get("channels")
+    if not isinstance(channels, list) or not channels or not all(isinstance(c, str) for c in channels):
+        raise CatalogueError(f"{path.name}: `channels` is a non-empty list of model names")
+    if len(set(channels)) != len(channels):
+        twice = sorted({c for c in channels if channels.count(c) > 1})
+        raise CatalogueError(f"{path.name}: model(s) {twice} listed twice")
+
+    catalogue = load_catalogue(buildroot)
+    missing = [c for c in channels if c not in catalogue]
+    if missing:
+        raise CatalogueError(f"{path.name}: model(s) {missing} not in the catalogue ({catalogue_folder(buildroot)})")
+
+    direction = data.get("nodeDirection")
+    if direction is not None and not isinstance(direction, str):
+        raise CatalogueError(f"{path.name}: `nodeDirection` is a direction name")
+
+    return Pack(name, path, tuple(channels), direction)
 
 
 # EOF catalogue.py

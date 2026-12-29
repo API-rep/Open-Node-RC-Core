@@ -68,7 +68,7 @@ import yaml
 
 from .canon import canonize
 from .canon.channels import REMOTE_INPUT_FLAG, ChannelDefinition
-from .catalogue import MODEL_FIELDS, check_no_local_base, picked_documents
+from .catalogue import MODEL_FIELDS, check_no_local_base, load_pack, picked_documents
 from .parser import CONFIG_EXTENSIONS, parse_yaml_file
 
 SOCKET_FLAG_PREFIX = "HAS_COUPLER_SOCKET_"   # the side that carries (0 to n)
@@ -211,7 +211,8 @@ def load_coupler_channels(buildroot: Path, name: str) -> list[ChannelDefinition]
         unknown = set(data) - {"base"}
         if unknown:
             raise LinkError(f"{descriptor.name}: unknown field(s) {sorted(unknown)}")
-        picks = parse_picks(data.get("base"), descriptor, allowed=("nodeDirection",), required=("nodeDirection",))
+        picks = parse_picks(data.get("base"), descriptor, allowed=("nodeDirection",), required=("nodeDirection",),
+                            buildroot=buildroot)
     channels = _folder_channels(folder, picked_documents(buildroot, picks))
     if not channels:
         raise LinkError(f"coupler {name!r}: no channel in {folder} (a passive coupler has at least its local channels)")
@@ -342,42 +343,93 @@ class MachineTypeConfig:
     base: tuple[str, ...] = ()      # the models of the catalogue the type picks (catalogue.py)
 
 
-def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required: tuple[str, ...] = ()):
+def _check_params(where: Path, what: str, params: dict, allowed: tuple[str, ...], required: tuple[str, ...]) -> None:
+    """The parameters of a choice: never a field of the model, only those allowed, the required ones present."""
+    for key in params:
+        if key in MODEL_FIELDS:
+            raise LinkError(f"{where.name}: `base` entry {what}: `{key}` is the model's, a choice redefines nothing of it")
+        if key not in allowed:
+            raise LinkError(f"{where.name}: `base` entry {what}: `{key}` is not accepted here "
+                            f"(allowed: {', '.join(allowed) or 'none'})")
+    for key in required:
+        if key not in params:
+            raise LinkError(f"{where.name}: `base` entry {what}: `{key}` is required")
+
+
+def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required: tuple[str, ...] = (),
+                buildroot: Path | None = None, origins: dict[str, str] | None = None):
     """The `base` section of a .mtype or of a .coupler: [(model id, {parameters})].
 
-    An entry is a model name, or `{ id: NAME, <parameter>: ... }`.  `allowed` lists the
+    An entry is a model name, `{ id: NAME, <parameter>: ... }`, or a pack, `{ set: NAME,
+    <parameter>: ... }`, unfolded at its place (catalogue.load_pack()).  `allowed` lists the
     parameters of the use (a coupler's `nodeDirection`), `required` those that must be
-    written.  Refused (LinkError): a section that is not a list, an entry that is neither
-    a name nor a mapping with an `id`, a model picked twice, a parameter that is not
-    allowed here, one that is required and missing, and any field of the model itself
-    (a choice redefines nothing of it).
+    written; a pack gives its own `nodeDirection` as a default.
+
+    The order is the order of the choices; a model already present (named directly, or
+    brought by a pack above) keeps its first place: a model named directly and by a pack is
+    one channel.  Refused (LinkError): a section that is not a list, an entry that is
+    neither a name, nor a mapping with an `id`, nor a pack; a model named directly twice; a
+    pack twice; a model that comes twice with other parameters; a parameter that is not
+    allowed here, one that is required and missing, and any field of the model itself (a
+    choice redefines nothing of it).
+
+    `origins`, optional: filled with where each model comes from, at its first place: `""`
+    named directly, or the name of its pack (the trace of combus_opt.h, optional.py).
     """
     if entries is None:
         return []
     if not isinstance(entries, list):
         raise LinkError(f"{where.name}: `base` is a list of model names, got {type(entries).__name__}")
-    picks, seen = [], set()
+
+    picks: list[tuple[str, dict]] = []
+    params_of: dict[str, dict] = {}       # the parameters a model came with, at its first place
+    direct: set[str] = set()              # the models named directly
+    packs: set[str] = set()
+
+    def add(name: str, params: dict, what: str, pack: str = "") -> None:
+        if name in params_of:
+            if params_of[name] != params:
+                raise LinkError(f"{where.name}: `base`: model {name!r} comes twice with other parameters "
+                                f"({params_of[name]} and {params}, {what})")
+            return                        # already present: it keeps its first place
+        params_of[name] = params
+        picks.append((name, params))
+        if origins is not None:
+            origins[name] = pack
+
     for entry in entries:
+        if isinstance(entry, dict) and "set" in entry:
+            pack_name = entry["set"]
+            if not isinstance(pack_name, str):
+                raise LinkError(f"{where.name}: `base` entry {entry!r}: `set` is the name of a pack")
+            if buildroot is None:
+                raise LinkError(f"{where.name}: `base` entry {entry!r}: a pack needs the build root")
+            if pack_name in packs:
+                raise LinkError(f"{where.name}: `base`: pack {pack_name!r} taken twice")
+            packs.add(pack_name)
+            pack = load_pack(buildroot, pack_name)
+
+            params = {k: v for k, v in entry.items() if k != "set"}
+            if pack.node_direction is not None and "nodeDirection" in allowed and "nodeDirection" not in params:
+                params["nodeDirection"] = pack.node_direction
+            _check_params(where, f"set {pack_name!r}", params, allowed, required)
+
+            for name in pack.channels:
+                add(name, dict(params), f"pack {pack_name!r}", pack_name)
+            continue
+
         if isinstance(entry, str):
             name, params = entry, {}
         elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
             name = entry["id"]
             params = {k: v for k, v in entry.items() if k != "id"}
         else:
-            raise LinkError(f"{where.name}: `base` entry {entry!r} must be a model name, or `{{ id: NAME }}`")
-        if name in seen:
+            raise LinkError(f"{where.name}: `base` entry {entry!r} must be a model name, `{{ id: NAME }}` or `{{ set: PACK }}`")
+        if name in direct:
             raise LinkError(f"{where.name}: `base`: model {name!r} picked twice")
-        seen.add(name)
-        for key in params:
-            if key in MODEL_FIELDS:
-                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is the model's, a choice redefines nothing of it")
-            if key not in allowed:
-                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is not accepted here "
-                                f"(allowed: {', '.join(allowed) or 'none'})")
-        for key in required:
-            if key not in params:
-                raise LinkError(f"{where.name}: `base` entry {name!r}: `{key}` is required")
-        picks.append((name, params))
+        direct.add(name)
+        _check_params(where, repr(name), params, allowed, required)
+        add(name, params, "named directly")
     return picks
 
 
@@ -394,7 +446,7 @@ def load_machine_type_config(buildroot: Path, type_dir: str) -> MachineTypeConfi
     unknown = set(couplers) - {SOCKET, PLUG}
     if unknown:
         raise LinkError(f"{path.name}: couplers: unknown side(s) {sorted(unknown)}")
-    base = tuple(name for name, _params in parse_picks(data.get("base"), path))
+    base = tuple(name for name, _params in parse_picks(data.get("base"), path, buildroot=buildroot))
     return MachineTypeConfig(socket=tuple(couplers.get(SOCKET) or ()), plug=tuple(couplers.get(PLUG) or ()), base=base)
 
 
