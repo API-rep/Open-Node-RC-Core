@@ -24,7 +24,7 @@ Tout est **à décider** : rien n'est validé au-delà du principe.
 3. **L'UART est sur-défini.** `comPorts[0]` « USB » ([envCfg.cpp:174](../src/machines/config/machines/volvo_A60H_bruder/board/mainboard/ESP32_8M_6S/envCfg.cpp#L174)) n'est jamais ouvert par lui (le debug ouvre `Serial` en direct) ; `SerialExt` ([ESP32_8M_6S.h:105](../src/machines/config/boards/ESP32_8M_6S.h#L105)) n'est utilisé nulle part ; le numéro d'UART est écrit dans `ComPortCfg` et redéduit du pointeur `Serial` ([uart_port.cpp:126-128](../src/core/system/hw/transport/uart_port.cpp#L126-L128)).
 4. **Des broches jamais réclamées** : les mesures de batterie (36, 39, 35), les switches, les `sensePin` des servos.
 5. **Du code mort et des rôles vides** : `esc_init()` n'est appelé nulle part, et teste `PinOwner::Esc`, que personne ne réclame ([esc_dev.cpp:100](../src/core/system/hw/dev/esc_dev.cpp#L100)) ; `pin_claim_batch()` et `PinDesc` (une table de broches par carte) jamais utilisés ; `PinOwner::Light`, `NeoPixel`, `Shaker`, `Sound`, `ServoIn`, `Switch` sans réclamant.
-6. **Un refus est un arrêt muet** : `while (true)` ([pin_reg.cpp:126](../src/core/system/hw/pin_reg.cpp#L126), [:141](../src/core/system/hw/pin_reg.cpp#L141), [hw_init.cpp:29](../src/machines/init/hw/hw_init.cpp#L29)), contre la règle du projet (une alerte ou un blocage au boot, remonté par le retour de santé) ; le watchdog peut redémarrer en boucle.
+6. **Un refus est un arrêt muet, ou une carte qui continue sans le dire** : `while (true)` ([pin_reg.cpp:126](../src/core/system/hw/pin_reg.cpp#L126), [:141](../src/core/system/hw/pin_reg.cpp#L141), [drv_dev.cpp:95](../src/core/system/hw/dev/drv_dev.cpp#L95), le parent d'un clone introuvable), contre la règle du projet (une alerte ou un blocage au boot, remonté par le retour de santé) ; le watchdog peut redémarrer en boucle. À l'inverse, une config des drivers refusée par `checkDrvHwConfig` fait seulement sortir `dcDriverInit` ([drv_dev.cpp:184-187](../src/core/system/hw/dev/drv_dev.cpp#L184-L187)) : un log « FATAL », puis la carte démarre sans moteur, rien ne remonte à la santé. Le `while(1)` de [hw_init.cpp:29](../src/machines/init/hw/hw_init.cpp#L29) est dans `checkHwConfig()`, une fonction `static` jamais appelée : du code mort (relu le 2026-12-29).
 7. **Les contraintes du contrôleur ne sont pas décrites** : rien ne vérifie les broches en entrée seule (34 à 39), les broches de strapping (0, 2, 12 et 15 servent de PWM ou de frein : ça marche, mais c'est fragile au boot), l'ADC2 inutilisable avec le WiFi (ESP-NOW arrive).
 8. **L'expandeur n'a pas de registre** : deux devices sur un même canal ne sont pas vus (WIP Light rework, point 9).
 
@@ -75,7 +75,16 @@ Une source fiable pour le profil d'un contrôleur : ce qu'on trouve, vérifié s
 - **Ce qu'aucun en-tête ne dit** : les broches de strapping (0, 2, 5, 12, 15), les broches de la flash (6 à 11), la règle de l'ADC2 avec le WiFi. Source : la fiche technique et le manuel de référence d'Espressif (texte, pas de format machine).
 - **D'autres familles de contrôleurs** : ST publie « STM32 Open Pin Data » (un XML de chaque broche et de ses fonctions alternatives, celui de CubeMX) ; Zephyr décrit le brochage de nombreux MCU en devicetree (`pinctrl`). Un modèle si le projet sort un jour de l'ESP32.
 
-**Décidé le 2026-12-29** (propriétaire) : **un fichier par contrôleur, gardé dans le projet et soigné**, ses listes faites au cas par cas. La forme reste à écrire. **Piste** : une table par puce, chaque ligne avec sa source ; la partie lisible par un programme vérifiée contre les en-têtes SoC du framework installé (un test qui les lit), le reste (strapping, flash, ADC2) écrit à la main depuis la fiche technique, sa référence à côté.
+**Décidé le 2026-12-29** (propriétaire) : **un fichier par contrôleur, gardé dans le projet et soigné**, ses listes faites au cas par cas. Sa forme : §5, question 3.
+
+**Les paramètres du contrôleur dispersés dans le code** (relevé du 2026-12-29), à rassembler dans ce fichier (propriétaire : un fichier de définition unique) :
+- le nombre d'UART : `UartHwChannelMax` = 3 ([uart_port.h:101](../src/core/system/hw/transport/uart_port.h#L101)), et la table index → `Serial` de `uart_serial_for()` ([uart_port.cpp](../src/core/system/hw/transport/uart_port.cpp)) ;
+- les broches par défaut de l'UART0 : `Txd0Pin` / `Rxd0Pin` = 1 / 3, rangées dans la carte ([ESP32_8M_6S.h](../src/machines/config/boards/ESP32_8M_6S.h)) ;
+- la taille du registre des broches : `PinRegMaxEntry` = 32, rangée dans la carte, commentée « ESP32 has 40 GPIOs » ;
+- la pleine échelle de l'ADC : `ADC_MAX_COUNT` = 4095 ([const.h:20](../include/const.h#L20)) ;
+- la référence de l'ADC : `AdcRefVoltage` = 3,3 V, dans la carte ; elle dépend aussi de l'atténuation de l'ADC, que le code ne règle nulle part.
+
+Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF directement. On la laisse.
 
 ---
 
@@ -83,8 +92,28 @@ Une source fiable pour le profil d'un contrôleur : ce qu'on trouve, vérifié s
 
 À faire quand la norme est posée : son schéma PDF, puis sa description par IA, comme le ferait un utilisateur du grand public. On en tirera un guide : décrire une carte à partir de son schéma.
 
-## 5. Questions ouvertes
+## 5. Décisions du 2026-12-29 (propriétaire) et questions ouvertes
 
-1. Le découpage du chantier : les pistes 1 à 3 d'abord (décrire la carte son proprement), ou tout le paquet ?
-2. La carte son a son propre firmware : une carte du nœud, son propre `envCfg` et sa propre table de ports ?
-3. La forme du fichier d'un contrôleur (§3, un fichier par contrôleur, décidé) : ses colonnes, et ce qu'un test vérifie contre les en-têtes SoC.
+**1. Le découpage : décidé.** Les pistes 1 à 6 ; la piste 7 (tables de comportement au run level, `DevChannel` unique, coup de frais sur `drv_dev`) reste au builder YAML. Une branche `hardware-ports`, en étapes, chacune avec ses règles et ses tests :
+- (a) le fichier du contrôleur et son test ; ne touche ni `DriverPort`, ni `PortExpander`, ni `port_provider`, ni `pin_reg` ;
+- (b) une table de ports par carte, et des devices qui désignent un port et demandent une capacité (pistes 1 et 2) ; migration de `ESP32_8M_6S` et de la Volvo ; les nouveaux noms choisis là, sans renommage en masse de ce que l'étape ne touche pas ;
+- (c) la priorité déclarée et le refus remonté (pistes 3 et 5) : la carte réserve d'abord ses broches (le debug, les liens, les broches internes), un port réclame ses broches même sans device, un connecteur décrit deux fois est refusé ;
+- (d) le profil du contrôleur vérifié au boot (piste 4) ;
+- (e) le ménage (piste 6) ;
+- (f) l'épreuve : la carte son.
+
+**Avec la PCA9685** : (a) ne touche aucune structure, donc l'étape (e) des feux peut être mergée pendant ce temps. (b) part alors d'un `main` qui a déjà la PCA9685 : c'est la norme qui s'y adapte, `light-rework` n'a rien à rebaser. `PortExpander` reste tel quel : le port générique le portera en champ optionnel.
+
+**2. La carte son : décidé.** Pas d'env propre à la carte. Elle est décrite de façon générique dans `boards/` (ses capacités, ses broches), puis instanciée comme une carte d'un nœud de dumper. Plusieurs cartes peuvent remplir le même rôle, une seule active à la fois, pour qu'on puisse les échanger. Le choix passe par le flag `BOARD_*`, comme dans `mainboard.h`. Pas de `sound_node_*` (CLAUDE.md). La carte physique existe, non branchée : un ESP32 classique, comme les modules de test.
+- **Le niveau de l'instance : décidé** (2026-12-29). Par machine, `volvo_A60H_bruder/board/<sorte>/<CARTE>/envCfg`. Il n'y a que deux sortes de cartes, la carte mère et l'extension (`IS_MAINBOARD` / `IS_EXT_BOARD`), qui séparent les deux comportements. Pas de rôle par fonction (son, feux) : une carte peut tenir plusieurs fonctions, et un rôle par fonction serait compliqué à gérer. La carte son sera donc une extension.
+- **Constaté** : [volvo_A60H_bruder.h:85-86](../src/machines/config/machines/volvo_A60H_bruder/volvo_A60H_bruder.h#L85-L86) inclut `ext_board/ext_board.h` sous `IS_EXT_BOARD`. Ce fichier n'existe pas, et son chemin ne suit pas celui de la carte mère (`board/mainboard/`). Aucun build ne le voit : `test_node_extboard` n'est jamais compilé, seul le hook le lit. À créer à l'étape (f), en `board/extboard/extboard.h`, sur le modèle de `mainboard.h`.
+
+**3. Le fichier d'un contrôleur : décidé.** Un en-tête C++ par puce (`src/core/system/hw/controllers/esp32.h`, par exemple) : une table `static constexpr` indexée par GPIO, plus les limites de la puce (UART, LEDC, I2C). On ajustera si besoin. Le YAML vient plus tard, avec le builder.
+- Les colonnes d'une ligne : existe, sortie possible, ADC (unité et canal), tactile, RTC (lues des en-têtes SoC) ; strapping, réservée à la flash, et une note avec la référence de la fiche (écrites à la main, fiche Espressif).
+- Le test : une suite Unity (`test_controller`) qui inclut `soc_caps.h` et `adc_channel.h` et compare chaque ligne à leurs macros. Aucun analyseur Python ne lit du C++. Les colonnes écrites à la main restent « non testées, avec la raison ».
+- Les paramètres du contrôleur dispersés dans le code (relevé au §3) y sont rassemblés.
+
+**La sévérité au boot : décidée.** Un refus pour un défaut franc, une alerte pour un « peut-être » (elle reste utile au debug) :
+- une sortie sur une broche en entrée seule : refus ;
+- une broche de strapping : alerte (`ESP32_8M_6S` utilise 0, 2, 12 et 15, et ça marche) ;
+- l'ADC2 avec le WiFi ou ESP-NOW actifs : refus. Avec le Bluetooth seul (la PS4) : à vérifier dans la fiche avant d'écrire la règle.
