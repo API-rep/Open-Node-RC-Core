@@ -2,7 +2,39 @@
 
 This folder is what the core knows of the hardware of a board: its communication ports, its devices (`dev/`), its drivers (`drv.h`), its sound output (`sound/`) and the registry of its pins (`pin_reg.*`). A lamp is a `DcDevice`, like a motor: the [light module](../modules/light/README.md) writes its level on a channel, and `hw_update` applies it.
 
-Only the communication ports are described here for now.
+Described here: the devices and their ports, then the communication ports.
+
+## Devices and Their Ports
+
+### Applying the Devices
+
+Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device of the machine. Each device has a **policy**: the mode it takes at each run level.
+
+| Mode | What the device does |
+|---|---|
+| `SLEEP` | stopped, asleep, disabled |
+| `STANDBY` | stopped, awake, disabled |
+| `ARMED` | stopped, awake, enabled: ready |
+| `DRIVEN` | applied from its channel, at every loop |
+
+A motor is driven in `RUNNING` only (`kHwMotorPolicy`). A lamp is driven at every level except `SLEEPING` and `SHUTDOWN` (`kHwLightPolicy`): the light module decides what it shows. `POWER_SW` is driven at every level, `SHUTDOWN` included (`kHwAlwaysPolicy`).
+
+`hw_update` knows the modes, never the hardware. A **backend** per family of devices (`dc_backend` for the DC devices today) knows how its hardware enters each mode and how it reads its channel. What a hardware cannot do (a servo does not sleep) is the choice of its backend.
+
+### The Capability of a Port
+
+Behind one connector, there may be an H-bridge (a motor), a MOSFET on a PWM pin (a lamp at levels) or a MOSFET or a relay on a simple pin (on/off). So the capability belongs to the **port**, not to the device: each `DriverPort` says what it can deliver (`caps`, a mask of `PortCap`: `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`). The device says what it asks (its `signal`). At boot, the check of the drivers refuses a device whose port cannot deliver its signal.
+
+### Port Providers
+
+The controller has few PWM channels, and the motors and the servos share them. A board that needs more outputs takes them from a **PWM expander** (a PCA9685, for example: 16 channels, on I2C).
+
+- An expander is an optional module. At boot, it starts its chip, then registers as a **provider** ([`port_provider.h`](port_provider.h)): a name, and one verb, a level written on one of its channels. An expander that cannot start does not register.
+- A port on an expander says so with its optional field `expander` (`PortExpander`): the provider and the channel. Without it, the port is on the controller's pins. The same structure will serve the other families of ports.
+- A device on an expander never uses the controller's PWM: its backend writes its level through the provider. It is one way or on/off (a lamp, a relay).
+- At boot, a device whose provider is not registered is refused.
+
+No expander module exists yet: only the hook. Two devices on the same channel of an expander are not detected yet.
 
 ## Communication Ports
 

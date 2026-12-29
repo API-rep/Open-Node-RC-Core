@@ -2,7 +2,7 @@
 
 The lights of a machine. They follow the shape of the run level: one manager, and modules that are its clients.
 - **The light manager** (`HAS_LIGHT_MANAGER`, one board per machine): its chains turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...). Its flasher is the only generator of the rhythm.
-- **The light modules** (`HAS_LIGHT_MODULE`, any number of boards): each board that carries lamps renders them from these channels, with a table of its lamps (`light_render.h`). Its full description comes at the end of the rework.
+- **The light modules** (`HAS_LIGHT_MODULE`, any number of boards): each board that carries lamps renders them from these channels, with a table of its lamps (`light_render.h`). See [The Render](#the-render).
 
 The manager runs on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`). The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
 
@@ -76,6 +76,68 @@ The chains switch their commands off outside the run levels of the drive. The tr
 | SLEEPING, SHUTDOWN, an unknown value | off |
 
 The buttons act at any level, as the switch of a dashboard moves with the contact off. Only the commands follow the run level. A button already down at boot is not a press.
+
+## The Render
+
+On a board that carries lamps (`HAS_LIGHT_MODULE`), the module turns the light channels into a level for each lamp.
+
+### One Table, One Line per Lamp
+
+The board describes its lamps in one table, `LightCfg`, in its config (`EnvCfg::light`). One line is one lamp, so one output:
+- its name;
+- the roles it serves, each with its own level;
+- one effect for the whole lamp: none, a fade, or a xenon start;
+- its output: an analog `BOARD` channel of its own.
+
+For example, the rear left light of a truck serves three roles:
+
+| Role | Level |
+|---|---|
+| position | 30 % |
+| stop | 100 % |
+| left indicator | 100 % |
+
+At each loop, the lamp takes the strongest of its roles that are on, and writes it on its output. With the position lights on, it shows 30 %. When the driver brakes, or when the left indicator flashes, it shows 100 %.
+
+The lamp never knows its pin. Its `DcDevice` reads the output channel, as a motor does, and `hw_update` applies it. The pin, the PWM and the capability of the port belong to the device ([Hardware](../../hw/README.md)). So the same table works with a pin of the controller or with a channel of an expander. A board without a table lights nothing.
+
+### The Roles
+
+Each role follows its command channel: the position lights, the two beams, the two indicators, the rear fog light, the beacon, the work lights and the cab light. Two roles come from the drive:
+- **the stop**: `BRAKE_BUS` beyond `brakeOnPermil` (5 % of its scale by default);
+- **the reverse**: `DIRECTION_BUS` below 0.
+
+A role whose channel the machine type does not have stays off.
+
+### The Run Level
+
+| Run level | Roles |
+|---|---|
+| STARTING, RUNNING, TURNING_OFF | every role |
+| IDLE | the commands only: no stop, no reverse |
+| SLEEPING, SHUTDOWN, an unknown value | none: everything off |
+
+The commands already follow the run level in the chains of the manager. The render checks it again, for the stop and the reverse, which have no chain.
+
+### The Effects
+
+- **Fade**: a straight ramp, the full scale in `fadeMs` (60 ms by default), when the lamp goes on, off, or from one level to another. It looks like a bulb.
+- **Xenon**: from off, a short flash, then a rise from 30 % to the level in about one second, with a light flicker. Going off, or changing level, works as the fade.
+- **A lamp that serves an indicator never fades**: the indicator carries the rhythm itself, and a fade would blur it.
+
+### The External Beacons
+
+Some beacons make their own effect: they only take a mode, set by pulses on their input. The device steps through a cycle (off, then mode 1, 2...), one step per pulse. Each one is a line of its own in the table (`LightBeacon`): its modes, the length of a pulse, the pulses at boot, its output.
+
+The render cannot read the state of such a beacon. It assumes it, and sends the pulses that are missing, one by one:
+- at boot, a whole cycle (5 pulses by default) brings it back to off;
+- while the beacon role is on, it brings it to the mode asked on `BEACON_MODE` (a beacon with fewer modes takes its last one); otherwise, to off.
+
+A lost pulse shifts the mode until the next boot. The length of a pulse (100 ms) is still a guess: it is to measure on the real device.
+
+### At Boot
+
+The table is checked once: a line without its roles, a level above 100 %, two lamps or beacons on one output, a beacon without modes or without a pulse length. A wrong table is not rendered, and the module reports it on `LIGHT_FAULT` (below). The state of each lamp is allocated at boot, at the size of the table: there is no limit on the number of lamps.
 
 ## The Enable and the State
 
