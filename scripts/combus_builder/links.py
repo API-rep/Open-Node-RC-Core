@@ -357,7 +357,7 @@ def _check_params(where: Path, what: str, params: dict, allowed: tuple[str, ...]
 
 
 def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required: tuple[str, ...] = (),
-                buildroot: Path | None = None):
+                buildroot: Path | None = None, origins: dict[str, str] | None = None):
     """The `base` section of a .mtype or of a .coupler: [(model id, {parameters})].
 
     An entry is a model name, `{ id: NAME, <parameter>: ... }`, or a pack, `{ set: NAME,
@@ -372,6 +372,9 @@ def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required
     pack twice; a model that comes twice with other parameters; a parameter that is not
     allowed here, one that is required and missing, and any field of the model itself (a
     choice redefines nothing of it).
+
+    `origins`, optional: filled with where each model comes from, at its first place: `""`
+    named directly, or the name of its pack (the trace of combus_opt.h, optional.py).
     """
     if entries is None:
         return []
@@ -383,7 +386,7 @@ def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required
     direct: set[str] = set()              # the models named directly
     packs: set[str] = set()
 
-    def add(name: str, params: dict, what: str) -> None:
+    def add(name: str, params: dict, what: str, pack: str = "") -> None:
         if name in params_of:
             if params_of[name] != params:
                 raise LinkError(f"{where.name}: `base`: model {name!r} comes twice with other parameters "
@@ -391,6 +394,8 @@ def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required
             return                        # already present: it keeps its first place
         params_of[name] = params
         picks.append((name, params))
+        if origins is not None:
+            origins[name] = pack
 
     for entry in entries:
         if isinstance(entry, dict) and "set" in entry:
@@ -410,7 +415,7 @@ def parse_picks(entries, where: Path, *, allowed: tuple[str, ...] = (), required
             _check_params(where, f"set {pack_name!r}", params, allowed, required)
 
             for name in pack.channels:
-                add(name, dict(params), f"pack {pack_name!r}")
+                add(name, dict(params), f"pack {pack_name!r}", pack_name)
             continue
 
         if isinstance(entry, str):

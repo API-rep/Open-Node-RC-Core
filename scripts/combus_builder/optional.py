@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""
+combus_builder/optional.py — combus_opt.h: one optional ID per model of the catalogue.
+
+Why: a module of the core reads BASE channels that not every machine type has (the light
+module reads BEACON_BUS, a submarine has no beacon).  Naming an absent enumerator is an
+error of the compiler, not a `false`.  This file gives every model of the catalogue a
+constant in `combus::opt`, on every board:
+  - the ID of the channel when the board has it;
+  - `std::nullopt` when it does not.
+A module reads `combus::opt::BEACON_BUS` through the optional overloads of combus_access.h
+(an absent channel reads false, a write does nothing), without a single `#if`.
+
+Only a list is generated, never logic.  The trace is in the file and in the build log:
+  - each present line says where the channel comes from: the `base:` of the type, one of
+    its packs, or a coupler of the node;
+  - the absent models are grouped at the end, the test models apart (test_models.cb);
+  - one log line: `[combus_builder] opt: <n> present, <n> absent (...)`.
+
+The constants are `static constexpr`: the xtensa toolchain rejects `inline constexpr` at
+namespace scope in some configurations (README, §7).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+from .catalogue import load_catalogue
+
+# The file of the models used only by the test suites.
+TEST_MODELS_FILE = "test_models.cb"
+
+
+# =============================================================================
+# 1. WHERE A MODEL COMES FROM
+# =============================================================================
+
+def model_origins(buildroot: Path, machine_type: str | None, couplers: list[str]) -> dict[str, str]:
+    """{model id: where it comes from}, for the models the node picks.
+
+    In order, the first one wins: the `base:` of the type (`base of <type>`, or `pack <name>`
+    for a model a pack brings), then each coupler of the node (`coupler <name>`).
+    """
+    from .links import parse_picks
+
+    origins: dict[str, str] = {}
+    root = Path(buildroot)
+
+        # 1. The type
+    if machine_type is not None:
+        path = root / "core" / "config" / "machines" / machine_type / f"{machine_type}.mtype"
+        if path.is_file():
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            found: dict[str, str] = {}
+            parse_picks(data.get("base"), path, buildroot=root, origins=found)
+            for name, pack in found.items():
+                origins.setdefault(name, f"pack {pack}" if pack else f"base of {machine_type}")
+
+        # 2. The couplers
+    for name in couplers:
+        path = root / "core" / "config" / "couplers" / name / f"{name}.coupler"
+        if not path.is_file():
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        found = {}
+        parse_picks(data.get("base"), path, allowed=("nodeDirection",), buildroot=root, origins=found)
+        for model in found:
+            origins.setdefault(model, f"coupler {name}")
+    return origins
+
+
+# =============================================================================
+# 2. THE HEADER
+# =============================================================================
+
+def _line(model_id: str, type_: str, present: bool, origin: str = "") -> str:
+    enum = "AnalogComBusID" if type_ == "analog" else "DigitalComBusID"
+    value = f"{enum}::{model_id}" if present else "std::nullopt"
+    comment = f"   // {origin}" if origin else ""
+    return f"static constexpr std::optional<{enum}> {model_id} = {value};{comment}"
+
+
+def render_opt_header(buildroot: Path, present: set[str], origins: dict[str, str], ids_header: str,
+                      prologue: str) -> tuple[str, dict[str, list[str]]]:
+    """The text of combus_opt.h, and its groups {"present", "absent", "test"} for the log.
+
+    `present`: the ids of the BASE channels of the board.  A present model without a known
+    origin (none expected) says so: `picked`.
+    """
+    models = load_catalogue(buildroot)
+    groups: dict[str, list[str]] = {"present": [], "absent": [], "test": []}
+    for model_id in sorted(models):
+        if model_id in present:
+            groups["present"].append(model_id)
+        elif models[model_id].path.name == TEST_MODELS_FILE:
+            groups["test"].append(model_id)
+        else:
+            groups["absent"].append(model_id)
+
+    def type_of(model_id: str) -> str:
+        return models[model_id].raw.get("type", "digital")
+
+    body: list[str] = [prologue, "", "#pragma once", "", "#include <optional>", "",
+                       f'#include "{ids_header}"', "",
+                       "// The models of the catalogue (core/config/combus/channels/), for this board: the ID of a",
+                       "// channel the board has, std::nullopt for one it has not.  Read through the optional",
+                       "// overloads of combus_access.h: an absent channel reads false, a write does nothing.",
+                       "// Generated by scripts/combus_builder/optional.py: a list only, no logic.", "",
+                       "namespace combus::opt {", ""]
+
+    body.append(f"\t// --- Present ({len(groups['present'])}): where each one comes from ---")
+    for model_id in groups["present"]:
+        body.append(_line(model_id, type_of(model_id), True, origins.get(model_id, "picked")))
+    body.append("")
+
+    body.append(f"\t// --- Absent ({len(groups['absent'])}): picked neither by the type, nor by its packs, "
+                f"nor by a coupler of the node ---")
+    for model_id in groups["absent"]:
+        body.append(_line(model_id, type_of(model_id), False))
+    body.append("")
+
+    body.append(f"\t// --- Absent, test models ({len(groups['test'])}): only for the test suites "
+                f"({TEST_MODELS_FILE}) ---")
+    for model_id in groups["test"]:
+        body.append(_line(model_id, type_of(model_id), False))
+    body.append("")
+
+    body.append("}  // namespace combus::opt")
+    body.append("")
+    body.append("// EOF")
+    return "\n".join(body) + "\n", groups
+
+
+def log_line(groups: dict[str, list[str]], board: str = "") -> str:
+    """One line for the build log: the counts, and the absent models that are not test models."""
+    absent = ", ".join(groups["absent"]) or "none"
+    return (f"[combus_builder] opt: {len(groups['present'])} present, "
+            f"{len(groups['absent']) + len(groups['test'])} absent "
+            f"(test models: {len(groups['test'])}; others: {absent}){board}")
+
+
+# EOF optional.py

@@ -1019,9 +1019,11 @@ def test_generate_does_not_emit_system_base_h_cpp(tmp_path):
     assert (tmp_path / "combus_wire_common.h").is_file()
     # Links between nodes: always written, empty without peer
     assert (tmp_path / "combus_peer_links.h").is_file()
-    # Total: 10 files
+    # One optional ID per model of the catalogue: always written
+    assert (tmp_path / "combus_opt.h").is_file()
+    # Total: 11 files
     all_files = sorted(p.name for p in tmp_path.iterdir())
-    assert len(all_files) == 10, f"Expected 10 files, got {len(all_files)}: {all_files}"
+    assert len(all_files) == 11, f"Expected 11 files, got {len(all_files)}: {all_files}"
 
 
 def test_md5_payload_built_from_view_model_not_files(tmp_path):

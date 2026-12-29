@@ -1049,6 +1049,7 @@ def generate(
     5. Emit MD5 artifacts (combus_md5.h, combus_system_md5.h,
        combus_base_md5.h, combus_wire_common.h) and log the set hashes.
     6. Emit combus_peer_links.h (the links between nodes).
+    7. Emit combus_opt.h (one optional ID per model of the catalogue, optional.py).
 
     `project_version`: optional (major, minor, dev) written in
     combus_wire_common.h (see md5.read_project_version()).
@@ -1090,7 +1091,30 @@ def generate(
     hashes = _emit_md5_files(sel, out_dir, filename_prefix, project_version)
     _print_set_hashes(sel, hashes, filename_prefix)
     _emit_peer_links(active, couplers, contract, ctx, out_dir, filename_prefix)
+    _emit_opt(sel, ctx, out_dir, filename_prefix, inherits)
     return sel
+
+
+def _emit_opt(sel: ViewSelection, ctx: BuildContext, out_dir: Path, filename_prefix: str,
+              inherits: BuildContext | None) -> None:
+    """combus_opt.h: one optional ID per model of the catalogue (optional.py), and its log line.
+
+    The couplers are those of the node: an extension takes those of its main board.
+    """
+    from .links import coupler_sides
+    from .machine_type import detect_machine_type
+    from .optional import log_line, model_origins, render_opt_header
+
+    declared = inherits if inherits is not None else ctx
+    couplers = sorted(coupler_sides(declared))
+    origins = model_origins(ctx.buildroot, detect_machine_type(ctx), couplers)
+    present = {vc.ch.id for vc in sel.full.channels if vc.ch.scope == "BASE"}
+    prologue = _HEADER_PROLOGUE.replace("<view_name>", "combus_opt").replace("<ctx_summary>", _ctx_summary(ctx))
+    text, groups = render_opt_header(ctx.buildroot, present, origins,
+                                     f"{_file_base('combus', filename_prefix)}_ids.h", prologue)
+    _safe_write(out_dir / f"{_file_base('combus_opt', filename_prefix)}.h", text)
+    board = f"  [{filename_prefix}]" if filename_prefix else ""
+    print(log_line(groups, board))
 
 
 def _remote_contract(channels: list[ChannelDefinition], ctx: BuildContext):

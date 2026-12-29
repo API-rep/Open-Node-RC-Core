@@ -84,18 +84,19 @@ def test_skip_not_requested_when_unset(hook, monkeypatch):
 # Expected artefacts
 # =============================================================================
 
-TEN = {
+ELEVEN = {
     "combus.cpp", "combus.h", "combus_ids.h",
     "combus_system_ids.h", "combus_base_ids.h",
     "combus_system_md5.h", "combus_base_md5.h", "combus_md5.h",
     "combus_wire_common.h",
     "combus_peer_links.h",
+    "combus_opt.h",
 }
 
 
-def test_expected_artifacts_are_the_ten_files(hook):
-    assert set(hook.EXPECTED_ARTIFACTS) == TEN
-    assert len(hook.EXPECTED_ARTIFACTS) == 10
+def test_expected_artifacts_are_the_eleven_files(hook):
+    assert set(hook.EXPECTED_ARTIFACTS) == ELEVEN
+    assert len(hook.EXPECTED_ARTIFACTS) == 11
 
 
 def test_expected_artifacts_single_board_is_unchanged(hook):
@@ -108,15 +109,15 @@ def test_expected_artifacts_node_prefixes_only_the_other_boards(hook):
               ("soundboard", "volvo_soundboard")]
     got = hook._expected_artifacts_for_node(
         boards, is_node=True, current_env="volvo_mainboard")
-    # 10 unprefixed (current board) + 9 prefixed for the one other board.
-    assert len(got) == 10 + 9
+    # 11 unprefixed (current board) + 10 prefixed for the one other board.
+    assert len(got) == 11 + 10
     assert set(hook.EXPECTED_ARTIFACTS) <= set(got)
     prefix = "soundboard"
     assert {
         f"combus_{prefix}.h", f"combus_{prefix}.cpp", f"combus_{prefix}_ids.h",
         f"combus_system_{prefix}_ids.h", f"combus_base_{prefix}_ids.h",
         f"combus_{prefix}_md5.h", f"combus_system_{prefix}_md5.h",
-        f"combus_base_{prefix}_md5.h",
+        f"combus_base_{prefix}_md5.h", f"combus_opt_{prefix}.h",
     } <= set(got)
     # The current board is never prefixed; the wire header is never prefixed.
     assert not any("mainboard" in n for n in got)
@@ -360,7 +361,7 @@ def _node_staging(hook, tmp_path, current_env="test_node_mainboard", project_ver
 def test_node_mode_produces_every_expected_artefact(hook, tmp_path, current, other):
     staging, boards = _node_staging(hook, tmp_path, current)
     expected = hook._expected_artifacts_for_node(boards, is_node=True, current_env=current)
-    assert len(expected) == 10 + 9
+    assert len(expected) == 11 + 10
     missing = [n for n in expected if not (staging / n).is_file()]
     assert not missing, f"files not generated: {missing}"
     # Nothing prefixed for the current board, nothing unexpected overall.

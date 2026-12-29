@@ -62,7 +62,7 @@ Node mode (several boards):
          combus_<prefix>.cpp, combus_system_<prefix>_ids.h,
          combus_base_<prefix>_ids.h, combus_<prefix>_md5.h,
          combus_system_<prefix>_md5.h, combus_base_<prefix>_md5.h,
-         combus_peer_links_<prefix>.h).  combus_wire_common.h is shared
+         combus_peer_links_<prefix>.h, combus_opt_<prefix>.h).  combus_wire_common.h is shared
          (not prefixed).  The mother env is a meta env (shared
          build_flags only): it generates nothing.
   - Single-board mode (no sister sub-env detected): the unprefixed
@@ -112,6 +112,8 @@ EXPECTED_ARTIFACTS = (
     "combus_wire_common.h",
     # Links between nodes: always written, empty without peer.
     "combus_peer_links.h",
+    # One optional ID per model of the catalogue (optional.py).
+    "combus_opt.h",
 )
 
 
@@ -223,6 +225,7 @@ def _expected_artifacts_for_node(
             f"combus_system_{prefix}_md5.h",
             f"combus_base_{prefix}_md5.h",
             f"combus_peer_links_{prefix}.h",
+            f"combus_opt_{prefix}.h",
         ])
     return artifacts
 
@@ -1181,6 +1184,7 @@ def _register_deferred_task(env) -> None:
                     str(out_dir / f"combus_system_{prefix}_md5.h"),
                     str(out_dir / f"combus_base_{prefix}_md5.h"),
                     str(out_dir / f"combus_peer_links_{prefix}.h"),
+                    str(out_dir / f"combus_opt_{prefix}.h"),
                 ])
     except Exception:
         # If node detection fails at registration time, fall back to
