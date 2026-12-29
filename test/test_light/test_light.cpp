@@ -9,6 +9,7 @@
  *   - each role on its own channel, the strongest role, the stop threshold, the reverse;
  *   - the run level: every role in the drive, the commands only in IDLE, off elsewhere;
  *   - the effects: the fade, the xenon start, never on an indicator, across the wrap of millis();
+ *   - the channels a type may lack (combus::opt): an absent one reads off, a present one its value;
  *   - the enable and the state: LIGHT_OFF turns every role off, LIGHT_FAULT follows the health;
  *   - the junction: a lamp read by its DcDevice through hw_update gives its percent.
  *
@@ -19,6 +20,7 @@
 #include <unity.h>
 
 #include "combus.h"
+#include "combus_opt.h"                                // combus::opt: the channels a type may lack
 #include <core/system/combus/combus_access.h>
 #include <core/system/combus/combus_res.h>           // CbusMaxVal, CbusNeutral
 #include <core/system/combus/processors/cb_time.h>  // cb_time_set_source()
@@ -571,6 +573,30 @@ void test_the_check_refuses_a_wrong_beacon(void)
 
 
 // =============================================================================
+// THE CHANNELS A TYPE MAY LACK (combus::opt, combus_opt.h)
+// =============================================================================
+
+void test_an_absent_channel_reads_off_and_a_present_one_reads_its_value(void)
+{
+		// Absent from the dumper truck: test models of the catalogue
+	static_assert(!combus::opt::TEST_FOG.has_value(), "TEST_FOG is not a channel of the dumper truck");
+	static_assert(!combus::opt::TEST_BRAKE_BUS.has_value(), "TEST_BRAKE_BUS is not a channel of the dumper truck");
+	TEST_ASSERT_FALSE_MESSAGE(combus_get_digital(comBus, combus::opt::TEST_FOG), "an absent digital channel reads off");
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, combus_get_analog(comBus, combus::opt::TEST_BRAKE_BUS), "an absent analog channel reads 0");
+
+		// Present: the value of the channel
+	static_assert(combus::opt::BEACON_BUS.has_value(), "BEACON_BUS is a channel of the dumper truck");
+	combus_set_digital(comBus, DigitalComBusID::BEACON_BUS, true);
+	TEST_ASSERT_TRUE(combus_get_digital(comBus, combus::opt::BEACON_BUS));
+	combus_set_digital(comBus, DigitalComBusID::BEACON_BUS, false);
+	TEST_ASSERT_FALSE(combus_get_digital(comBus, combus::opt::BEACON_BUS));
+	combus_set_analog(comBus, AnalogComBusID::BEACON_MODE, 3);
+	TEST_ASSERT_EQUAL_INT32(3, combus_get_analog(comBus, combus::opt::BEACON_MODE));
+}
+
+
+
+// =============================================================================
 // THE ENABLE AND THE STATE (light_state.cb)
 // =============================================================================
 
@@ -828,6 +854,7 @@ void setup() {
 	RUN_TEST(test_a_beacon_is_off_out_of_the_levels_of_the_commands);
 	RUN_TEST(test_a_beacon_on_without_a_mode_takes_its_first);
 	RUN_TEST(test_the_check_refuses_a_wrong_beacon);
+	RUN_TEST(test_an_absent_channel_reads_off_and_a_present_one_reads_its_value);
 	RUN_TEST(test_light_off_turns_every_role_off);
 	RUN_TEST(test_light_off_brings_the_beacons_back_to_off);
 	RUN_TEST(test_the_state_follows_the_health_of_the_module);

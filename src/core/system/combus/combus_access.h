@@ -110,6 +110,15 @@ bool combus_set_analog(ComBus& bus, AnalogComBusID ch, int32_t val);
 int32_t combus_get_analog(const ComBus& bus, AnalogComBusID ch);
 
 
+	/// Optional channel (combus::opt, combus_opt.h): its logical zero, 0, when it is absent.
+inline int32_t combus_get_analog(const ComBus& bus, const std::optional<AnalogComBusID>& ch)
+{
+	if (!ch.has_value()) return 0;
+
+	return combus_get_analog(bus, ch.value());
+}
+
+
 /**
  * @brief The logical value of a raw value of an analog channel, as its .cb codes it.
  *
@@ -161,6 +170,21 @@ inline bool combus_set_digital(ComBus& bus, const std::optional<DigitalComBusID>
 	if (!ch.has_value()) return false;
 
 	return combus_set_digital(bus, ch.value(), val);
+}
+
+
+	/// Read a digital channel.
+inline bool combus_get_digital(const ComBus& bus, DigitalComBusID ch) {
+	return bus.digitalBus[static_cast<uint8_t>(ch)].value;
+}
+
+
+	/// Optional channel (combus::opt, combus_opt.h): false when it is absent.
+inline bool combus_get_digital(const ComBus& bus, const std::optional<DigitalComBusID>& ch)
+{
+	if (!ch.has_value()) return false;
+
+	return combus_get_digital(bus, ch.value());
 }
 
 

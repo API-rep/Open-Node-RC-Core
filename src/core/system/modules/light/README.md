@@ -6,7 +6,7 @@ The lights of a machine. They follow the shape of the run level: one manager, an
 
 The manager runs on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`). The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
 
-**A machine type with lights takes the pack `light_core`** (`core/config/combus/sets/`), beside its norm (`light_13pin`, ...). A coupler that carries lights carries it too. It holds `LIGHT_OFF`, which every light module reads: a type without it does not build.
+**A machine type with lights takes the pack `light_core`** (`core/config/combus/sets/`), beside its norm (`light_13pin`, ...). A coupler that carries lights carries it too. It holds `LIGHT_OFF`, which every light module reads: a type without it does not build. The other channels of the norm are optional: the module reads them through `combus::opt` (the generated `combus_opt.h`), so a type takes only the packs it needs, and a role whose channel the type lacks stays off (a submarine has no beacon).
 
 | File | Role |
 |------|------|

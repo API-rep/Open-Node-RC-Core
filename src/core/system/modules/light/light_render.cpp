@@ -10,7 +10,8 @@
 #include "light_render.h"
 #include "light_levels.h"   // light_level_lit(), light_level_parked()
 
-#include <core/system/combus/combus_access.h>        // combus_get_analog(), combus_set_analog()
+#include <core/system/combus/combus_access.h>        // combus_get_analog(), combus_get_digital(), combus_set_analog()
+#include <combus_opt.h>                               // combus::opt: the channels of the norm the type may lack (generated)
 #include <core/system/combus/combus_res.h>           // CbusMaxVal
 #include <core/system/combus/processors/cb_time.h>  // cb_now_ms()
 
@@ -68,15 +69,12 @@ static int32_t ofScale(uint32_t percent)
 }
 
 
-	/// A digital channel of the bus.
-static bool digitalOn(const ComBus& bus, DigitalComBusID ch)
-{
-	return bus.digitalBus[static_cast<uint8_t>(ch)].value;
-}
-
-
 /**
  * @brief Which roles are on, at this loop.
+ *
+ * @details The channels of the norm are read through combus::opt: a type that lacks one (a
+ *   submarine has no beacon) leaves its role off.  LIGHT_OFF is read directly: it is the contract
+ *   of the module (the pack light_core), its absence is an error at the build.
  *
  * @param bus  The commands, the brake, the direction, the run level.
  * @param on   Out: one flag per role.
@@ -92,18 +90,18 @@ static void rolesOn(const ComBus& bus, bool on[])
 
 		// Check: everything off outside the drive and IDLE, and when the module is turned off
 	if (!drive && !parked) { return; }
-	if (digitalOn(bus, DigitalComBusID::LIGHT_OFF)) { return; }
+	if (combus_get_digital(bus, DigitalComBusID::LIGHT_OFF)) { return; }
 
 		// 1. The commands of the norm
-	on[static_cast<uint8_t>(LightRole::POSITION)]        = digitalOn(bus, DigitalComBusID::LIGHTS_BUS);
-	on[static_cast<uint8_t>(LightRole::LOW_BEAM)]        = digitalOn(bus, DigitalComBusID::LOW_BEAM_BUS);
-	on[static_cast<uint8_t>(LightRole::HIGH_BEAM)]       = digitalOn(bus, DigitalComBusID::HIGH_BEAM_BUS);
-	on[static_cast<uint8_t>(LightRole::INDICATOR_LEFT)]  = digitalOn(bus, DigitalComBusID::INDICATOR_LEFT_BUS);
-	on[static_cast<uint8_t>(LightRole::INDICATOR_RIGHT)] = digitalOn(bus, DigitalComBusID::INDICATOR_RIGHT_BUS);
-	on[static_cast<uint8_t>(LightRole::FOG_REAR)]        = digitalOn(bus, DigitalComBusID::FOG_REAR_BUS);
-	on[static_cast<uint8_t>(LightRole::BEACON)]          = digitalOn(bus, DigitalComBusID::BEACON_BUS);
-	on[static_cast<uint8_t>(LightRole::WORK)]            = digitalOn(bus, DigitalComBusID::WORK_LIGHTS_BUS);
-	on[static_cast<uint8_t>(LightRole::CAB)]             = digitalOn(bus, DigitalComBusID::CAB_LIGHT_BUS);
+	on[static_cast<uint8_t>(LightRole::POSITION)]        = combus_get_digital(bus, combus::opt::LIGHTS_BUS);
+	on[static_cast<uint8_t>(LightRole::LOW_BEAM)]        = combus_get_digital(bus, combus::opt::LOW_BEAM_BUS);
+	on[static_cast<uint8_t>(LightRole::HIGH_BEAM)]       = combus_get_digital(bus, combus::opt::HIGH_BEAM_BUS);
+	on[static_cast<uint8_t>(LightRole::INDICATOR_LEFT)]  = combus_get_digital(bus, combus::opt::INDICATOR_LEFT_BUS);
+	on[static_cast<uint8_t>(LightRole::INDICATOR_RIGHT)] = combus_get_digital(bus, combus::opt::INDICATOR_RIGHT_BUS);
+	on[static_cast<uint8_t>(LightRole::FOG_REAR)]        = combus_get_digital(bus, combus::opt::FOG_REAR_BUS);
+	on[static_cast<uint8_t>(LightRole::BEACON)]          = combus_get_digital(bus, combus::opt::BEACON_BUS);
+	on[static_cast<uint8_t>(LightRole::WORK)]            = combus_get_digital(bus, combus::opt::WORK_LIGHTS_BUS);
+	on[static_cast<uint8_t>(LightRole::CAB)]             = combus_get_digital(bus, combus::opt::CAB_LIGHT_BUS);
 
 		// Check: the stop and the reverse in the levels of the drive only
 	if (!drive) { return; }
@@ -111,8 +109,8 @@ static void rolesOn(const ComBus& bus, bool on[])
 		// 2. The drive
 	const int32_t brakeOn = static_cast<int32_t>(static_cast<int64_t>(CbusMaxVal) * s_board->brakeOnPermil / 1000);
 
-	on[static_cast<uint8_t>(LightRole::STOP)]    = combus_get_analog(bus, AnalogComBusID::BRAKE_BUS) > brakeOn;
-	on[static_cast<uint8_t>(LightRole::REVERSE)] = combus_get_analog(bus, AnalogComBusID::DIRECTION_BUS) < 0;
+	on[static_cast<uint8_t>(LightRole::STOP)]    = combus_get_analog(bus, combus::opt::BRAKE_BUS) > brakeOn;
+	on[static_cast<uint8_t>(LightRole::REVERSE)] = combus_get_analog(bus, combus::opt::DIRECTION_BUS) < 0;
 }
 
 
@@ -416,7 +414,7 @@ void light_update(ComBus& bus)
 	}
 
 		// 5. The external beacons
-	const int32_t mode = combus_get_analog(bus, AnalogComBusID::BEACON_MODE);
+	const int32_t mode = combus_get_analog(bus, combus::opt::BEACON_MODE);
 	const int32_t ask  = on[static_cast<uint8_t>(LightRole::BEACON)] ? ((mode < 1) ? 1 : mode) : 0;
 
 	for (uint8_t i = 0u; i < s_board->beaconCount; ++i) {
