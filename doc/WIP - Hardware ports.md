@@ -32,6 +32,23 @@ Tout est **à décider** : rien n'est validé au-delà du principe.
 
 ---
 
+## 1 bis. Les acquis du chantier des feux, à respecter (mergés le 2026-12-29)
+
+Construits pendant le chantier des feux (WIP Light rework §3 nonies et étape (d)), validés par le propriétaire. La norme les généralise, elle ne les défait pas.
+
+- **`hw_update`, deux couches** ([hw_update.h](../src/core/system/hw/hw_update.h)) : il ne connaît que les modes (`SLEEP`, `STANDBY`, `ARMED`, `DRIVEN`) et les politiques par run level (`kHwMotorPolicy`, `kHwLightPolicy`, `kHwAlwaysPolicy`, ou `DcDevice::policy`) ; un **backend par famille** (`HwBackend`, `dc_backend` aujourd'hui) sait réaliser chaque mode sur son matériel. Une API générale ne porte jamais un nom « DC » (propriétaire). `STANDBY` et pas `DISABLED` : l'Arduino de l'ESP32 définit déjà une macro `DISABLED`.
+- **La capacité appartient au port, pas au device** (`PortCap`, un masque : `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`) : derrière un même connecteur, un pont en H, un MOSFET sur une broche PWM ou un relais. Le port dit ce qu'il sait faire, le device ce qu'il demande (`signal`), le boot vérifie l'accord (`dc_dev_problem()`). Pas de `static_assert` sur la config : une alerte ou un blocage au boot (règle du projet).
+- **Le fournisseur de ports** ([port_provider.h](../src/core/system/hw/port_provider.h)) : un expandeur s'inscrit au boot (un nom, un verbe : un niveau sur un canal), s'il a démarré sa puce. Un port le désigne par **une structure dédiée, en champ optionnel** (`std::optional<PortExpander> expander`), pas par des champs à plat : la même structure servira toutes les familles de ports, et grandira avec les réglages d'un canal (propriétaire). Les réglages de la puce (adresse I2C, fréquence commune) restent dans son module. Un device sur un expandeur ne passe ni par DcMotorCore, ni par PwmBroker, ni par le registre des broches. **La PCA9685 arrive** : l'étape (e) des feux en fera le premier vrai fournisseur, sur la branche `light-rework`.
+- **Un `DcDevice` sans pont en H** : `ON_OFF` (une sortie simple, sans canal LEDC), commandé par un canal numérique (`digitalChannel`, ou `comChannel` analogique : exactement l'un des deux). Le modèle `POWER_SW` (envCfg.cpp) est le cas d'école d'un device sur un port d'une autre famille : provisoire, en attendant les ports logiques.
+- **Les sorties d'un module passent par un canal `BOARD`** : le module de feux écrit le niveau d'une lampe sur un canal à elle, que son `DcDevice` lit comme un moteur. Le module ne connaît jamais une broche ; la technologie (broche, PWM, expandeur) reste rangée avec les devices.
+- **Une sortie peut aussi être un enable matériel** : `LIGHT_OFF` est un switch virtuel qui pourra sortir sur la broche EN d'un circuit, par un device on/off qui lit le canal (`polInv` pour un EN actif bas, `kHwAlwaysPolicy`).
+- **Les canaux qu'un type peut ne pas avoir** : `combus_opt.h` (généré) donne un identifiant facultatif par modèle du catalogue (`combus::opt::BEACON_BUS`), lu par les surcharges `std::optional` de `combus_access.h`. Un canal qu'un module ne peut pas omettre reste lu en direct : son absence est une erreur au build, voulue.
+- **L'allocation au boot, sans limite arbitraire** : les états d'une table (lampes, gyrophares) sont alloués une fois au boot à la taille de la table (`new (std::nothrow)`), comme les drivers des moteurs. Pas de `kMax` sans raison matérielle (propriétaire).
+- **Les structures longues** : segmentées par des petits titres de groupe (`// The port`, `// Controller's pins`, `// Driver capability`) ; **ne jamais réordonner leurs champs** (les configs utilisent des initialiseurs désignés, dans l'ordre de déclaration). Les commentaires restent neutres : « Controller's pins », « the controller », jamais « ESP32 » hors du code qui en dépend.
+- **Le compilateur xtensa** refuse parfois `inline constexpr` au niveau d'un namespace : `static constexpr` (README du builder, §7).
+
+---
+
 ## 2. Les pistes (à décider)
 
 1. **Un port = un connecteur physique, décrit une fois** : son nom sérigraphié, ses broches, un masque de capacités étendu à toutes les familles (sortie servo, entrée numérique, entrée PWM/RC, on/off, PWM simple, pont en H, entrée analogique, UART…). Une seule table de ports par carte. Le connecteur normé du §3 bis (un JST PH à 2, 3 ou 4 broches, le principe Grove) en est la forme matérielle.
