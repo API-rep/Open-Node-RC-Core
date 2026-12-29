@@ -27,6 +27,8 @@ base:
   - HORN_BUS
   - STEERING_BUS
   - TRACTION_BUS
-  # the lights: the 13-pin base (BRAKE_BUS and DIRECTION_BUS are already above: one channel each), the pack of a truck
+  # the lights: the core (every type with lights takes it), the 13-pin base (BRAKE_BUS and DIRECTION_BUS are
+  # already above: one channel each), the pack of a truck
+  - set: light_core
   - set: light_13pin
   - set: light_truck

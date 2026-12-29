@@ -1,0 +1,19 @@
+# light_core.cbset — the core of the lights: what every light module reads, whatever the norm
+#
+#   RULE: every machine type with lights takes this pack, and every coupler that carries lights
+#   carries it too, beside its norm (light_13pin, ...).  The render of the lights reads its
+#   channels: a type that forgets it does not build (an error at the build, never a silent
+#   miss).  Not tied to a plug: no norm defines these wires.
+#
+#   - LIGHT_OFF: the enable of the light modules (core/config/combus/channels/light.cb).  In
+#     BASE, so that it reaches every board of the node and every node behind a coupler (a
+#     trailer goes dark with its truck).
+
+infoName: "Lights, core"
+nodeDirection: uplink                  # on a coupler: from the towing vehicle to the trailer
+
+channels:
+
+  - LIGHT_OFF                          # 1 = every lamp off
+
+# EOF light_core.cbset

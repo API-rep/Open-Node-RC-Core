@@ -1,10 +1,12 @@
 # Light module
 
-The lights of a machine. The module holds two parts:
-- the **commands**: the chains of the main board that turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...);
-- the **render**: on the board that carries the lamps, a table of its lamps turned into a level per lamp (`light_render.h`, with `HAS_LIGHT_MODULE`). Its full description comes at the end of the rework.
+The lights of a machine. They follow the shape of the run level: one manager, and modules that are its clients.
+- **The light manager** (`HAS_LIGHT_MANAGER`, one board per machine): its chains turn the buttons of the driver, the steering and the faults into the channels of the light norm (`LIGHTS_BUS`, `LOW_BEAM_BUS`, the indicators...). Its flasher is the only generator of the rhythm.
+- **The light modules** (`HAS_LIGHT_MODULE`, any number of boards): each board that carries lamps renders them from these channels, with a table of its lamps (`light_render.h`). Its full description comes at the end of the rework.
 
-The chains run on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`), with `HAS_LIGHT_MANAGER`. The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
+The manager runs on the board that acquires the commands and owns the run level (`HAS_INPUT_PROC`, `HAS_REMOTE`, `HAS_RUNLEVEL_MANAGER`). The flasher also needs the failsafe (`HAS_FAILSAFE`). A machine type without the light inputs leaves the flag out. Each chain is a block in the body, so it runs at every level.
+
+**A machine type with lights takes the pack `light_core`** (`core/config/combus/sets/`), beside its norm (`light_13pin`, ...). A coupler that carries lights carries it too. It holds `LIGHT_OFF`, which every light module reads: a type without it does not build.
 
 | File | Role |
 |------|------|
@@ -19,7 +21,7 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
 | `work_lights.cbchain` | The chain `work_lights`: the work lights. |
 | `light_render.h/.cpp` | The render: the table of the lamps of a board (`LightDev`), a level per lamp on its output; the external beacons (`LightBeacon`), brought to their mode by pulses. |
-| `light_state.cb` | The enable of the module and its state: `LIGHT_OFF`, `LIGHT_FAULT` (SYSTEM). |
+| `light_state.cb` | The state of the light modules: `LIGHT_FAULT` (SYSTEM). Their enable, `LIGHT_OFF`, is a BASE model (pack `light_core`). |
 | `test_lamps.cb` | The outputs of the lamps of the suite `test_light`, never loaded by a real machine. |
 
 ## Commands, not Lamps
@@ -77,11 +79,13 @@ The buttons act at any level, as the switch of a dashboard moves with the contac
 
 ## The Enable and the State
 
-The module works as a chip with an enable pin. Two channels per node, never one per light:
-- **`LIGHT_OFF`**, the command: at 1, the render turns every lamp off, at any run level. The lamps go out through their effect, and the beacons go back to off. A new bus is at 0, so the lights stay on by default. The reason to turn the lights off belongs to the machine: on the Volvo, a "mute" switch.
-- **`LIGHT_FAULT`**, the state: at 1, the module cannot serve (its table was refused at boot). The render writes it at every loop. A board without a table has no fault, and a module turned off has no fault either.
+A light module works as a chip with an enable pin. Two channels, never one per light:
+- **`LIGHT_OFF`**, the command (`BASE`, pack `light_core`): at 1, each module turns every lamp off, at any run level. The lamps go out through their effect, and the beacons go back to off. A new bus is at 0, so the lights stay on by default. In `BASE`, it reaches every board of the node and every node behind a coupler: a trailer goes dark with its truck.
+- **`LIGHT_FAULT`**, the state (`SYSTEM`, `both_or`): at 1, a module of the node cannot serve (its table was refused at boot). Each module writes its own term at every loop; one module in fault is enough. A board without a table has no fault, and a module turned off has no fault either.
 
-The state comes from the health of the module only, never from its outputs: the indicators would make it flash. A lost board of lamps is not seen here: its lost link raises `BOARD_LINK_FAIL`, in the failsafe. The machine decides what to do with `LIGHT_FAULT`: feed the failsafe, show it on the remote, or nothing.
+`LIGHT_OFF` is a virtual switch. A chain of the manager writes it, for the reason the machine chooses (a "mute" switch, for example; none on the Volvo yet). It may also be wired to a hardware switch, the enable pin (EN) of a chip: an on/off device that reads the channel (`digitalChannel`, `polInv` for an EN active low), driven at every run level (`kHwAlwaysPolicy`), as `POWER_SW`.
+
+The state comes from the health of the module only, never from its outputs: the indicators would make it flash. A lost board of lamps is not seen here: its lost link raises `BOARD_LINK_FAIL`, in the failsafe. The machine decides what to do with `LIGHT_FAULT`: feed the failsafe, show it on the remote, or nothing. It stays in its node: a trailer has its own.
 
 ## Changing It for a Machine
 

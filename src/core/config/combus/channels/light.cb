@@ -17,6 +17,10 @@
 #   its last one.
 # - WORK_LIGHTS_BUS: work lights.
 # - CAB_LIGHT_BUS: cab light.
+# - LIGHT_OFF: the enable of the light modules, 1 = every lamp off (the pack light_core, taken by
+#   every type with lights).  A "virtual" switch: written by a chain of the light manager, it may
+#   also be wired to a hardware switch, the enable pin (EN) of a chip, through an on/off device
+#   that reads the channel.  The polarity "off": a new bus, at 0, leaves the lights on.
 #
 # Written by the chains of the main board (from the remote, or emulated), read by the light module.
 # The commands of the driver: core/system/modules/light/ (light_switch, beacon, work_lights).
@@ -95,6 +99,13 @@ channels:
 
 - id: CAB_LIGHT_BUS
   infoName: "Cab light"
+  type: digital
+  theme: light
+  scope: BASE
+  value: low
+
+- id: LIGHT_OFF
+  infoName: "Light modules off (1 = off)"
   type: digital
   theme: light
   scope: BASE

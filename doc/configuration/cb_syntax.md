@@ -98,9 +98,12 @@ A machine type or a coupler takes a pack with `set:`, in its `base:` section:
 # machines/dumper_truck/dumper_truck.mtype
 base:
   - BRAKE_BUS
+  - set: light_core
   - set: light_13pin
   - set: light_truck
 ```
+
+**A type with lights always takes `light_core`**: it holds `LIGHT_OFF`, which every light module reads. A coupler that carries lights takes it too.
 
 * The pack is unfolded at its place, in the order of its file.
 * A model named directly and by a pack is **one channel**: it keeps its first place. Here `BRAKE_BUS` stays where the type wrote it.

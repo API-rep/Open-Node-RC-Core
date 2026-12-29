@@ -27,12 +27,13 @@
  *     light flicker (computed, never random); off and the changes of level, as `FADE`;
  *   - a lamp that serves an indicator never fades: the indicator carries its own rhythm.
  *
- *   The enable and the state (light_state.cb), as the enable pin of a chip:
- *   - `LIGHT_OFF` at 1 turns every role off, at any run level: the lamps go out through their
- *     effect, the beacons are brought back to off;
- *   - `LIGHT_FAULT`, written at every loop: 1 when the table was refused at boot (no memory
- *     included), 0 otherwise; no table is not a fault, and turned off is not a fault.  Only the
- *     health of the module, never its outputs: the indicators would make the state flash.
+ *   The enable and the state, as the enable pin of a chip:
+ *   - `LIGHT_OFF` (BASE, the pack light_core) at 1 turns every role off, at any run level: the
+ *     lamps go out through their effect, the beacons are brought back to off;
+ *   - `LIGHT_FAULT` (SYSTEM both_or, light_state.cb), the term of this board written at every
+ *     loop: 1 when the table was refused at boot (no memory included), 0 otherwise; no table is
+ *     not a fault, and turned off is not a fault.  Only the health of the module, never its
+ *     outputs: the indicators would make the state flash.
  *
  *   The external beacons (`LightBeacon`): a device that makes its own effect, its mode set by
  *   pulses.  Each one is brought to the mode asked (`BEACON_MODE` while `BEACON_BUS` is on and the
@@ -41,7 +42,7 @@
  *
  *   The table is in the config of the board (`EnvCfg::light`).  A board without a table lights
  *   nothing.  Compiled with HAS_LIGHT_MODULE: the board carries lamps, and its machine type has
- *   the light channels (the pack light_truck).
+ *   the light channels (the packs light_core, then those of its norm).
  *****************************************************************************/
 #pragma once
 
