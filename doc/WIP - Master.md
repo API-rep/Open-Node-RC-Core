@@ -11,7 +11,9 @@ Convention : un sous-WIP (`doc/WIP - <sujet>.md`) est en français tant que son 
 
 ## 1. Chantier en cours
 
-**Le chantier suivant est les feux** ([WIP Light rework](<WIP - Light rework.md>)) : une carte externe « son et lumière » reliée à la carte mère par UART, un module écrit de zéro (décisions du propriétaire du 2026-12-24) ; cahier des charges décidé le 2026-12-26 et 27. C'est un petit écart de la roadmap principale (la télécommande), fait dans l'optique de la future norme matérielle (§3 bis).
+**Le chantier en cours est les feux** ([WIP Light rework](<WIP - Light rework.md>)) : un module écrit de zéro (décisions du propriétaire du 2026-12-24) ; cahier des charges décidé le 2026-12-26 et 27 ; étapes (a) à (d) faites et **mergées dans `main` le 2026-12-29** (`--no-ff`, tag `test/light-rework-2026-12-29`), la branche `light-rework` gardée ouverte pour l'étape (e) (propriétaire : la PCA9685 arrive dans une semaine, et deux reworks simultanés posent souvent souci). **Revu le 2026-12-29** (propriétaire) : il se termine sur un module PWM externe en I2C, une PCA9685 (commandée le 2026-12-29), premier vrai fournisseur de ports ; la carte son et lumière sort du chantier, elle devient l'épreuve de la norme matérielle (§2, ordre 5).
+
+**Le chantier suivant est la norme matérielle** ([WIP Hardware ports](<WIP - Hardware ports.md>)) : les ports comme des connecteurs, leurs capacités, les réclamations des broches ; son épreuve, la carte son définie par IA à partir de son schéma (propriétaire, 2026-12-29 : un exercice d'application du projet au grand public).
 
 **La clé, propriété de la source, est close et archivée** : [archive du chantier](<archives/2026-12 - Key source.md>) (la clé automatique d'une source sans bouton, le 0 qui désactive les délais, `HAS_IGNIT_KEY` retiré). Branche `key-source`, validation interne verte et essais du camion validés le 2026-12-26 ; tag `test/key-source-2026-12-26`.
 
@@ -43,10 +45,11 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 | Norme des processors et niveau d'exécution | effectué | interne + externe (le camion) | tag `test/processors-rework-2026-12-19` (branche supprimée après merge) | mergé dans `main` (`925f11e`, 2026-12-19, `--no-ff`) | interne : pytest 1949, monkey de la génération et des chaînes (6000 graines chacun), mutants, 10 compilations, 8 suites Unity (410 cas), banc 53/53 ; externe : essais du propriétaire sur le camion (clé, refus, faute douce, `SHUTDOWN` par coupure) ([archive](<archives/2026-12 - ComBus processors.md>)). **Reste** : revue indépendante en batterie, sur le tag ; le passage automatique en `IDLE` après 2 min, pas essayé |
 | Traction simulée et chaîne de simulation | effectué | interne + externe (le camion) | tag `test/traction-rework-2026-12-24` (branche supprimée après merge) | mergé dans `main` (`01f9e07`, 2026-12-24, `--no-ff`) | interne : pytest 1957, mutants à chaque règle, 10 compilations, 8 suites Unity sur la carte de test ; externe : essais du propriétaire sur le camion, du 2026-12-20 au 2026-12-24 ([archive](<archives/2026-12 - Traction.md>)). **Reste** : revue indépendante en batterie, sur le tag ; la veille automatique sous régulateur, pas essayée |
 | Clé, propriété de la source | effectué | interne + externe (le camion) | tag `test/key-source-2026-12-26` (branche supprimée après merge) | mergé dans `main` (2026-12-26, `--no-ff`) | interne : pytest 1957, 10 mutants, 10 compilations, 8 suites Unity sur la carte de test ; externe : essais du propriétaire sur le camion (PS4 en clé automatique, puis firmware normal) ([archive](<archives/2026-12 - Key source.md>)). **Reste** : revue indépendante en batterie, sur le tag ; une vraie source sans bouton de clé |
-| Feux | en cours : étapes (a) à (d) faites, (e) à définir | interne + externe (le camion, au tableau de bord) | branche `light-rework` (poussée) | non | interne : pytest 1987, mutants à chaque règle, 10 compilations, 10 suites Unity sur la carte de test (`test_light` 32, `test_chains_volvo` 107, `test_hw_update` 25…) ; externe : le camion, commandes des feux et clignotants vus au tableau de bord (le Volvo n'a pas de sortie de feux). **Reste** : (e) la carte auxiliaire son et lumière, à définir à partir de son schéma ; les essais réels l'attendent ; l'empreinte `BASE` du dumper a changé (`LIGHT_OFF`) : télécommande et camion à reflasher ensemble |
-| Télécommande | à faire | non | — | — | §2, ordre 5 ; l'embryon 4.0 existe (`3b284d9`) |
-| Transports (ESP-NOW d'abord) | à faire | non | — | — | §2, ordre 6 |
-| Builder de configuration YAML | à faire | non | — | — | §2, ordre 7, sans WIP |
+| Feux | en cours : étapes (a) à (d) mergées, (e) à faire sur la PCA9685 | interne + externe (le camion, au tableau de bord) | branche `light-rework` gardée ouverte pour (e) ; tag `test/light-rework-2026-12-29` | mergé dans `main` (2026-12-29, `--no-ff`), étapes (a) à (d) | interne : pytest 1987, mutants à chaque règle, 10 compilations, 10 suites Unity sur la carte de test (`test_light` 32, `test_chains_volvo` 107, `test_hw_update` 25…) ; externe : le camion, commandes des feux et clignotants vus au tableau de bord (le Volvo n'a pas de sortie de feux). **Reste** : (e) la fin sur la PCA9685 (premier fournisseur de ports, le reste de la librairie essayé dessus), puis un second merge et l'archive ; la doc écrite le 2026-12-29, mergée sans relecture du propriétaire (liste au WIP Light rework) ; l'empreinte `BASE` du dumper a changé (`LIGHT_OFF`) : télécommande et camion à reflasher ensemble |
+| Norme matérielle | à faire | non | — | — | §2, ordre 5 ; analyse du code faite le 2026-12-29 ([WIP Hardware ports](<WIP - Hardware ports.md>)) |
+| Télécommande | à faire | non | — | — | §2, ordre 6 ; l'embryon 4.0 existe (`3b284d9`) |
+| Transports (ESP-NOW d'abord) | à faire | non | — | — | §2, ordre 7 |
+| Builder de configuration YAML | à faire | non | — | — | §2, ordre 8, sans WIP |
 | Première carte fille : son `HALT` | à faire | non | — | — | §4 ; décidé, à faire avec la première carte fille |
 | Logs qui n'attendent jamais | à faire | non | — | — | §4 ; mesuré au levier 0 du link rework |
 
@@ -67,10 +70,11 @@ Pour reprendre les tests à un moment donné : `git switch --detach <tag de test
 | 1 | Norme des channels communs, bibliothèques de processors et de coupleurs types | fait ([archive Common channels](<archives/2026-12 - Common channels.md>)) | les chantiers suivants reposent sur ces noms |
 | 2 | Norme des processors (chaînes, pile, redéfinition par couche) | fait ([archive](<archives/2026-12 - ComBus processors.md>)) | préalable à la chaîne de simulation |
 | 3 | Chaîne de simulation (entrées → simulation → sorties `BASE`), traction simulée | fait ([archive Traction](<archives/2026-12 - Traction.md>)) | s'appuie sur la norme des processors |
-| 4 | Feux | [Light rework](<WIP - Light rework.md>) | consommateur des sorties de la simulation |
-| 5 | Télécommande | [Remote firmware](<WIP - Remote firmware.md>) | grande utilisatrice des channels communs |
-| 6 | Transports (ESP-NOW d'abord, I2C, CAN, contrat `SYSTEM`) | [Node transports](<WIP - Node transports.md>) | la télécommande et la remorque sans fil |
-| 7 | Builder de configuration à partir de fichiers YAML | — (pas encore de WIP) | voir §3 |
+| 4 | Feux, fin sur la PCA9685 | [Light rework](<WIP - Light rework.md>) | consommateur des sorties de la simulation |
+| 5 | Norme matérielle : ports, capacités, réclamations ; épreuve : la carte son définie par IA | [Hardware ports](<WIP - Hardware ports.md>) | la carte son ne se décrit pas proprement sans elle, la télécommande aura ses ports (propriétaire, 2026-12-29 : nécessaire maintenant) |
+| 6 | Télécommande | [Remote firmware](<WIP - Remote firmware.md>) | grande utilisatrice des channels communs |
+| 7 | Transports (ESP-NOW d'abord, I2C, CAN, contrat `SYSTEM`) | [Node transports](<WIP - Node transports.md>) | la télécommande et la remorque sans fil |
+| 8 | Builder de configuration à partir de fichiers YAML | — (pas encore de WIP) | voir §3 ; la norme matérielle est écrite pour qu'il n'ait qu'à produire ses tables |
 
 ## 3. Futur rework sans WIP : builder de configuration YAML
 
@@ -81,9 +85,9 @@ Générer la configuration (dont `platformio.ini`) à partir de fichiers YAML, c
 - la table des liens d'une carte (`comLinks[]`, aujourd'hui dans son `envCfg.h`) et le paramétrage des `ComDev` du cœur ;
 - **`doc/board_architecture.md` à remanier** avec ce rework (décision du propriétaire, 2026-11-11) : le document n'est pas vraiment défini ; il trouvera sa place dans la section configuration YAML et dans la section flags du script. Laissé en l'état d'ici là (catégorie, arbre de configuration, fonctions d'une carte, `PERIPH_` réservé, relevés sur le code).
 
-## 3 bis. Futur rework sans WIP : la norme matérielle
+## 3 bis. La norme matérielle : les idées d'origine
 
-Un gros chantier, sans doute l'hiver prochain (décision du propriétaire, 2026-12-27), à mener avec le builder de configuration YAML (§3) et la conception des cartes des machines (roadmap). Les feux en sont un petit écart, fait maintenant dans cette optique pour en faciliter la migration (WIP Light rework §3 nonies). Idées à y reprendre :
+**Avancé le 2026-12-29** (propriétaire : « un gros rework, à part, mais nécessaire maintenant ») : c'est l'ordre 5 du §2, avec son [WIP Hardware ports](<WIP - Hardware ports.md>), qui reprend ces idées et l'analyse du code ; en C++ d'abord, dans la forme du builder YAML (§3), qui viendra après. Le texte d'origine : un gros chantier, sans doute l'hiver prochain (décision du propriétaire, 2026-12-27), à mener avec le builder de configuration YAML (§3) et la conception des cartes des machines (roadmap). Les feux en sont un petit écart, fait maintenant dans cette optique pour en faciliter la migration (WIP Light rework §3 nonies). Idées à y reprendre :
 
 - **Des ports normés, comme des connecteurs** : le port d'une carte fait office de connecteur normé (par exemple un JST PH à 2 broches pour les `DcDevice`, à 3 broches pour les `SrvDevice`, à 4 broches pour la communication). Un port porte sa **norme de connecteur** (le nombre de broches, le brochage) et sa **capacité**, qui vient de l'électronique de la carte (`BIDIR_PWM`, `PWM`, `ONOFF`, `SERVO`, `UART`…), et pourra porter son courant maximal. Plusieurs types de devices sont mappables sur un port. Le principe est celui des connecteurs Grove.
 - **Un mappage entre ports logiques et physiques** : la machine ne cite que des ports logiques (`DC_OUT_3`) ; chaque carte relie ses ports logiques à ses broches et à son électronique. Une config de machine devient portable d'une carte à l'autre (une révision de carte, une carte auxiliaire) ; le registre des broches (`PinReg`) continue d'empêcher les conflits.
