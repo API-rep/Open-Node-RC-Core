@@ -13,6 +13,7 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `light_toggle.h/.cpp` | The block `light_toggle_update`: one light on or off by a button. |
 | `light_beacon.h/.cpp` | The block `light_beacon_update`: the toggle of the beacon, and the mode it asks. |
 | `light_flasher.h/.cpp` | The block `light_flasher_update`: the automatic indicators, the hazards, their rhythm. |
+| `light_flasher_links.h/.cpp` | The links that carry the rhythm: the limit, from the setting of the flasher, and the check at boot. |
 | `flasher.cbchain` | The chain `flasher`: the only generator of the rhythm of the node. |
 | `light_switch.cbchain` | The chain `light_switch`: the switch and the beams. |
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
@@ -57,6 +58,7 @@ The flasher is the only generator of the rhythm of the node. The indicator chann
 - **The side**: the positive steering is the right side; `inverted` swaps them, for both modes.
 - **The hazards**: a soft fault (`FAILSAFE_SOFT`) blinks both indicators, over the automatic ones, and sets `HAZARDS_BUS`. A soft fault sends the machine to IDLE, so the hazards run in IDLE too. The loss of the command source is a soft fault: the hazards blink until the controller connects. `runAtFailsafe: false` turns them off.
 - **The rhythm**: 1.5 Hz, half lit (90 flashes a minute, the road norm). The first flash comes at once.
+- **The links that carry it**: the other boards copy the on and off of the indicators. An edge waits for the next frame of a link, so a slow link makes the flashes uneven. At boot, the main board warns of each link that sends an indicator less often than a share of the shortest phase (`linkJitterPermil`, 25 %: 83 ms at 1.5 Hz). See `light_flasher_links.h`.
 
 The flasher only reads `FAILSAFE_SOFT`, never a contributor of the failsafe: a contributor is raised again after every read, and the hazards would blink all the time.
 

@@ -24,6 +24,9 @@
 #include <core/system/modules/light/light_render.h>
 #include <core/system/hw/hw_update.h>
 #include <core/system/hw/dev/dc_backend.h>
+#include <core/system/modules/light/light_flasher_links.h>
+#include <core/system/combus/protocol/link/combus_peer_link_defs.h>   // ComPeerLink
+#include <core/system/combus/protocol/link/combus_link_setup.h>       // combus_link_tx_period_ms()
 
 
 
@@ -566,6 +569,99 @@ void test_the_check_refuses_a_wrong_beacon(void)
 
 
 // =============================================================================
+// THE FLASHER AND THE LINKS (light_flasher_links)
+// =============================================================================
+
+	/// Two rates: a frame every 20 ms (50 Hz), every 100 ms (10 Hz).
+static const ComProtocolCfg kFast = { .rate = 115200u, .txHz = 50u, .linkTimeoutMs = 500u };
+static const ComProtocolCfg kSlow = { .rate = 115200u, .txHz = 10u, .linkTimeoutMs = 500u };
+
+static const ComDev kBoardFast = { .name = "board fast", .scope = LinkScope::INTRA_NODE, .type = LinkType::UNIDIRECTIONAL,
+                                   .protocol = &kFast, .activation = LinkActivation::ALWAYS, .coupling = nullptr };
+static const ComDev kBoardSlow = { .name = "board slow", .scope = LinkScope::INTRA_NODE, .type = LinkType::UNIDIRECTIONAL,
+                                   .protocol = &kSlow, .activation = LinkActivation::ALWAYS, .coupling = nullptr };
+
+	/// A link between nodes with a table: the left indicator sent, the right one received, a third channel sent.
+static const uint8_t kTableIds[]   = { static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT_BUS),
+                                       static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT_BUS),
+                                       static_cast<uint8_t>(DigitalComBusID::LIGHTS_BUS) };
+static const bool    kSendsLeft[]  = { false, true,  false };   // rx: the left one sent
+static const bool    kSendsNone[]  = { true,  true,  false };   // rx: both indicators received, LIGHTS_BUS sent
+static const ComPeerLink kPeerLeft = { .coupler = "left", .role = ComLinkRole::SOCKET, .announced = {}, .expected = {},
+                                       .analog = {}, .digital = { 3u, 3u, kTableIds, kSendsLeft } };
+static const ComPeerLink kPeerNone = { .coupler = "none", .role = ComLinkRole::SOCKET, .announced = {}, .expected = {},
+                                       .analog = {}, .digital = { 3u, 3u, kTableIds, kSendsNone } };
+static const ComDev kNodeLeft = { .name = "node left", .scope = LinkScope::INTER_NODE, .type = LinkType::BIDIRECTIONAL,
+                                  .protocol = &kSlow, .activation = LinkActivation::ALWAYS, .coupling = nullptr, .peer = &kPeerLeft };
+static const ComDev kNodeNone = { .name = "node none", .scope = LinkScope::INTER_NODE, .type = LinkType::BIDIRECTIONAL,
+                                  .protocol = &kSlow, .activation = LinkActivation::ALWAYS, .coupling = nullptr, .peer = &kPeerNone };
+
+static const uint8_t kIndicators[] = { static_cast<uint8_t>(DigitalComBusID::INDICATOR_LEFT_BUS),
+                                       static_cast<uint8_t>(DigitalComBusID::INDICATOR_RIGHT_BUS) };
+
+static uint8_t slowOf(const ComDevMap& map, const LightFlasherCfg& cfg = LightFlasherCfg{})
+{
+	return light_flasher_slow_links(cfg, &map, 1u, kIndicators, 2u);
+}
+
+
+void test_the_limit_of_the_links_follows_the_rhythm(void)
+{
+	LightFlasherCfg cfg;
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(83u, light_flasher_max_frame_ms(cfg), "1.5 Hz, half on: 25 % of 333 ms");
+
+	cfg.onMs = 200u;
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(50u, light_flasher_max_frame_ms(cfg), "a flash of 200 ms: its 25 %");
+
+	cfg.onMs = 500u;
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(41u, light_flasher_max_frame_ms(cfg), "a pause of 167 ms: the shortest phase");
+
+	cfg = LightFlasherCfg{};
+	cfg.linkJitterPermil = 500u;
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(166u, light_flasher_max_frame_ms(cfg), "a tolerance of 50 %");
+}
+
+
+void test_a_board_link_is_slow_only_when_it_sends_too_slowly(void)
+{
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, slowOf({ &kBoardFast, nullptr, LinkEnd::TX }), "a frame every 20 ms: right");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, slowOf({ &kBoardSlow, nullptr, LinkEnd::TX }), "every 100 ms: too slow");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, slowOf({ &kBoardSlow, nullptr, LinkEnd::RX }), "an end that only receives sends nothing");
+
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, combus_link_tx_period_ms({ &kBoardSlow, nullptr, LinkEnd::TX }),    "the period it sends at: 100 ms");
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(100u, combus_link_tx_period_ms({ &kBoardSlow, nullptr, LinkEnd::TX_RX }), "both ways: it sends too");
+	TEST_ASSERT_EQUAL_UINT32_MESSAGE(0u,   combus_link_tx_period_ms({ &kBoardSlow, nullptr, LinkEnd::RX }),    "an end that only receives: no period");
+
+	LightFlasherCfg tolerant;
+	tolerant.linkJitterPermil = 400u;                  // 133 ms
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, slowOf({ &kBoardSlow, nullptr, LinkEnd::TX }, tolerant), "a wider tolerance: right");
+}
+
+
+void test_a_link_with_a_table_is_slow_only_when_it_sends_an_indicator(void)
+{
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(1u, slowOf({ &kNodeLeft, nullptr, LinkEnd::TX_RX }), "it sends the left indicator, too slowly");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(0u, slowOf({ &kNodeNone, nullptr, LinkEnd::TX_RX }), "it only receives the indicators");
+}
+
+
+void test_the_slow_links_are_counted_and_the_first_one_named(void)
+{
+	const ComDevMap maps[] = {
+		{ &kBoardFast, nullptr, LinkEnd::TX },
+		{ &kNodeNone,  nullptr, LinkEnd::TX_RX },
+		{ &kBoardSlow, nullptr, LinkEnd::TX },
+		{ &kNodeLeft,  nullptr, LinkEnd::TX_RX },
+	};
+	uint8_t first = 0xFFu;
+
+	TEST_ASSERT_EQUAL_UINT8(2u, light_flasher_slow_links(LightFlasherCfg{}, maps, 4u, kIndicators, 2u, &first));
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, first, "the first slow one: the third link");
+}
+
+
+
+// =============================================================================
 // THE JUNCTION: A LAMP READ BY ITS DCDEVICE
 // =============================================================================
 
@@ -633,6 +729,10 @@ void setup() {
 	RUN_TEST(test_a_beacon_is_off_out_of_the_levels_of_the_commands);
 	RUN_TEST(test_a_beacon_on_without_a_mode_takes_its_first);
 	RUN_TEST(test_the_check_refuses_a_wrong_beacon);
+	RUN_TEST(test_the_limit_of_the_links_follows_the_rhythm);
+	RUN_TEST(test_a_board_link_is_slow_only_when_it_sends_too_slowly);
+	RUN_TEST(test_a_link_with_a_table_is_slow_only_when_it_sends_an_indicator);
+	RUN_TEST(test_the_slow_links_are_counted_and_the_first_one_named);
 	RUN_TEST(test_a_lamp_drives_its_dc_device);
 
 	UNITY_END();

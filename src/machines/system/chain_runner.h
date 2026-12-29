@@ -101,6 +101,20 @@ uint8_t chains_active_block_count(void);
 
 
 /**
+ * @brief The block of a chain, by the name of its chain, in any stage, active or not.
+ *
+ * @details For a check at boot that needs the setting a machine gave to a block: the flasher
+ *   and the links (light_flasher_links.h).  The chain names are unique in a node (the builder),
+ *   and a machine's own copy of a chain keeps its name and its block.
+ *
+ * @param name  The name of the chain (`chain:` of its .cbchain).
+ * @return The block, or nullptr when no chain of this name is a block.
+ */
+
+const CbBlock* chains_find_block(const char* name);
+
+
+/**
  * @brief The level of the last loop: false = minimal, true = simulation.
  */
 

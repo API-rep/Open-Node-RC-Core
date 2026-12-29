@@ -20,6 +20,8 @@
  *     IDLE too, and off in SLEEPING and SHUTDOWN.  `runAtFailsafe` false: no hazards.
  *   - **The rhythm**: `periodMs` and `onMs` (1.5 Hz, half on, by default).  The first flash is
  *     immediate when the flasher starts.
+ *   - **The links that carry it**: `linkJitterPermil`, the delay a link may add to an edge, checked
+ *     at boot on the main board (light_flasher_links.h).
  *
  *   @code
  *     block: light_flasher_update
@@ -69,6 +71,9 @@ struct LightFlasherCfg {
 	bool        inverted      = false;               ///< The positive steering is the left side.
 	bool        runAtFailsafe = true;                ///< A soft fault turns the hazards on.
 	FlasherMode indicators    = FlasherMode::BOTH;   ///< The modes of the indicators: AUTO, MANUAL, BOTH.
+
+		// The links that carry the rhythm (light_flasher_links.h)
+	uint16_t    linkJitterPermil = 250u;             ///< The delay a link may add to an edge, at most, in ‰ of the shortest phase (25 %).
 };
 
 

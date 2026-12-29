@@ -2243,6 +2243,22 @@ void test_flasher_a_button_by_hand_blinks_its_side(void)
 }
 
 
+void test_the_flasher_is_found_with_its_setting(void)
+{
+	const CbBlock* flasher = chains_find_block("flasher");
+
+	TEST_ASSERT_NOT_NULL_MESSAGE(flasher, "the chain flasher is a block");
+	TEST_ASSERT_NOT_NULL(flasher->cfg);
+
+	const LightFlasherCfg& cfg = *static_cast<const LightFlasherCfg*>(flasher->cfg);
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(667u, cfg.periodMs,         "its rhythm, as its chain sets it");
+	TEST_ASSERT_EQUAL_UINT16_MESSAGE(250u, cfg.linkJitterPermil, "its tolerance for the links");
+
+	TEST_ASSERT_NULL_MESSAGE(chains_find_block("no_such_chain"), "an unknown name: none");
+	TEST_ASSERT_NULL_MESSAGE(chains_find_block(nullptr),         "no name: none");
+}
+
+
 
 // =============================================================================
 // 4. RUNNER
@@ -2349,6 +2365,7 @@ void setup()
 	RUN_TEST(test_lights_the_run_level_switches_the_commands_off);
 	RUN_TEST(test_lights_the_beacon_and_the_work_lights_toggle_apart);
 	RUN_TEST(test_lights_the_beacon_asks_its_mode_while_on);
+	RUN_TEST(test_the_flasher_is_found_with_its_setting);
 	RUN_TEST(test_lights_the_switch_block_keeps_the_position_lights_in_idle_on_demand);
 	RUN_TEST(test_lights_a_button_already_down_at_the_start_is_not_a_press);
 	RUN_TEST(test_lights_the_toggle_block_keeps_its_light_in_idle_on_demand);

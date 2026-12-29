@@ -128,6 +128,37 @@ uint32_t combus_link_load_pct( const ComDevMap& map );
 
 
 /**
+ * @brief The period of the frames this end sends: 1000 / txHz, a whole number of ms.
+ *
+ * @details An edge of a channel waits for the next frame: this period is the longest delay
+ *   the link adds to it, and it changes from one edge to the next.  A module whose channel
+ *   carries a rhythm (the indicators) checks it against what that rhythm bears.
+ *
+ * @param map  Wiring of the link.
+ *
+ * @return The period in ms; 0 for an end that does not send, or without a valid rate.
+ */
+
+uint32_t combus_link_tx_period_ms( const ComDevMap& map );
+
+
+/**
+ * @brief Whether this end sends a digital channel on the link.
+ *
+ * @details A link with a table sends the positions it does not receive; a link without one
+ *   sends the view of its scope (BASE between nodes, SYSTEM between boards), wire position =
+ *   channel ID.  An end that does not transmit sends nothing.
+ *
+ * @param map  Wiring of the link.
+ * @param id   The channel (a DigitalComBusID).
+ *
+ * @return true when the frames of this end carry it.
+ */
+
+bool combus_link_sends_digital( const ComDevMap& map, uint8_t id );
+
+
+/**
  * @brief Fill the ComBusLink descriptor of one wired link.
  *
  * @details Runs combus_link_check() first.  The scope gives the layer and the frame
