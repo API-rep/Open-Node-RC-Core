@@ -5,7 +5,7 @@
  * @details The behaviour is in light_render.h.
  *****************************************************************************/
 
-#if defined(HAS_LIGHT_RENDER)
+#if defined(HAS_LIGHT_MODULE)
 
 #include "light_render.h"
 #include "light_levels.h"   // light_level_lit(), light_level_parked()
@@ -427,6 +427,6 @@ void light_update(ComBus& bus)
 	}
 }
 
-#endif  // HAS_LIGHT_RENDER
+#endif  // HAS_LIGHT_MODULE
 
 // EOF light_render.cpp

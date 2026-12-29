@@ -17,7 +17,7 @@
 chain: light_switch
 in:  LIGHT_SWITCH_BTN
 out: LIGHTS_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_COMMANDS]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_MANAGER]
 
 block: light_switch_update
 reads:

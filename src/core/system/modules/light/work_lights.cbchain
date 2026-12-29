@@ -9,7 +9,7 @@
 chain: work_lights
 in:  WORK_LIGHTS_BTN
 out: WORK_LIGHTS_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_COMMANDS]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_MANAGER]
 
 block: light_toggle_update
 reads:

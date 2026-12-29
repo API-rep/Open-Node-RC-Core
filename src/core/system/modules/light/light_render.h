@@ -40,7 +40,7 @@
  *   board can differ (their modes, their pulses): one line each.
  *
  *   The table is in the config of the board (`EnvCfg::light`).  A board without a table lights
- *   nothing.  Compiled with HAS_LIGHT_RENDER: the board carries lamps, and its machine type has
+ *   nothing.  Compiled with HAS_LIGHT_MODULE: the board carries lamps, and its machine type has
  *   the light channels (the pack light_truck).
  *****************************************************************************/
 #pragma once
@@ -164,7 +164,7 @@ inline constexpr uint16_t kLightXenonFlickMs   = 50u;   ///< one dip every three
 // 2. API
 // =============================================================================
 
-#if defined(HAS_LIGHT_RENDER)
+#if defined(HAS_LIGHT_MODULE)
 
 #include <core/config/machines/combus_types.h>   // ComBus
 
@@ -187,6 +187,6 @@ const char* light_update_init(const LightCfg* board);
 
 void light_update(ComBus& bus);
 
-#endif  // HAS_LIGHT_RENDER
+#endif  // HAS_LIGHT_MODULE
 
 // EOF light_render.h

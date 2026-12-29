@@ -5,7 +5,7 @@
 # of the module, not of each lamp.
 #
 # - LIGHT_OFF: the command, 1 = the lamps off.  The polarity "off" rather than "on": a new bus,
-#   at 0, leaves the lights on.  Written by the board of the commands (HAS_LIGHT_COMMANDS), read
+#   at 0, leaves the lights on.  Written by the board of the commands (HAS_LIGHT_MANAGER), read
 #   by the render of each board with lamps (light_render.cpp): it turns every role off, the lamps
 #   go out through their effect, the beacons are brought back to off.  The reasons to turn off
 #   belong to the machine (on the Volvo: a "mute" switch).
@@ -29,7 +29,7 @@ channels:
   scope: SYSTEM
   boardDirection: uplink
   value: low
-  requires: [HAS_LIGHT_COMMANDS]
+  requires: [HAS_LIGHT_MANAGER]
 
 - id: LIGHT_FAULT
   infoName: "Light module fault (1 = cannot serve)"
@@ -38,4 +38,4 @@ channels:
   scope: SYSTEM
   boardDirection: uplink
   value: low
-  requires: [HAS_LIGHT_RENDER]
+  requires: [HAS_LIGHT_MODULE]

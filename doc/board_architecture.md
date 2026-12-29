@@ -43,7 +43,8 @@ What a board does is given by functional flags, not by its configuration:
 | `HAS_SIM_PROC` | runs the simulation chains |
 | `HAS_SIM_TRACTION` | runs the [traction module](../src/core/system/modules/traction/README.md); `HAS_SIM_CRUISE` and `HAS_SIM_SUBGEAR` add its cruise control and its sub-gears |
 | `HAS_SIM_BRAKE` | runs the reversal brake (a template chain of the core) |
-| `HAS_LIGHT_COMMANDS` | runs the commands of the [light module](../src/core/system/modules/light/README.md): the switch and the beams, the beacon, the work lights |
+| `HAS_LIGHT_MANAGER` | runs the commands of the [lights](../src/core/system/modules/light/README.md): the switch and the beams, the beacon, the work lights, the flasher (one board per machine, as `HAS_RUNLEVEL_MANAGER`) |
+| `HAS_LIGHT_MODULE` | carries lamps: renders them from the light channels (any number of boards) |
 | `HAS_RUNLEVEL_MANAGER` | owns the `RUNLEVEL` channel (one board per machine, the main board by convention) |
 | `HAS_COUPLER_SOCKET_<NAME>`, `HAS_COUPLER_PLUG_<NAME>` | carries a side of a coupler |
 | `HAS_<SOURCE>_FAILSAFE` | writes a failsafe contributor |

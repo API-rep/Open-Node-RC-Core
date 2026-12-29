@@ -19,7 +19,7 @@
 chain: flasher
 in:  HAZARDS_BUS                      # its own bus: the steering is read in the snapshot (the chain steering writes it)
 out: HAZARDS_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_FAILSAFE, HAS_LIGHT_COMMANDS]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_FAILSAFE, HAS_LIGHT_MANAGER]
 
 block: light_flasher_update
 reads:

@@ -226,7 +226,7 @@ typedef struct {
   uint8_t    srvDevCount;                                 // number of servo device configured
   SigDevice* sigDev       = nullptr;                      // signal device config structure (optional)
   uint8_t    sigDevCount  = 0;                            // number of signal devices configured
-  const LightCfg* light = nullptr;                        // the lamps of the board (HAS_LIGHT_RENDER); nullptr = none
+  const LightCfg* light = nullptr;                        // the lamps of the board (HAS_LIGHT_MODULE); nullptr = none
 } EnvCfg;
 
 

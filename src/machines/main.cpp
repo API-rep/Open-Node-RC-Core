@@ -13,7 +13,7 @@
 #include <machines/system/chain_runner.h>          // the stack of the chains
 #include <core/system/vbat/vbat_sense.h>
 #include <core/system/hw/hw_update.h>              // hw_update(): the devices, by their run-level policy
-#include <core/system/modules/light/light_render.h>   // light_update(): the lamps (HAS_LIGHT_RENDER)
+#include <core/system/modules/light/light_render.h>   // light_update(): the lamps (HAS_LIGHT_MODULE)
 
 #include <machines/system/sys_manager.h>
 #include <combus_base_ids.h>   // AnalogComBusBaseID / DigitalComBusBaseID
@@ -61,7 +61,7 @@ void loop() {
   lastRunLevel = curRunLevel;  // Capture BEFORE switch — prevents mid-loop transitions from masking isNewRunLevel
 
 	// --- 3. The lamps of the board: their level on their outputs, read by their devices just below.
-#if defined(HAS_LIGHT_RENDER)
+#if defined(HAS_LIGHT_MODULE)
   light_update(comBus);
 #endif
 

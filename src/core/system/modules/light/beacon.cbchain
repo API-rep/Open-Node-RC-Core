@@ -13,7 +13,7 @@
 chain: beacon
 in:  BEACON_BTN
 out: BEACON_BUS
-requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_COMMANDS]
+requires: [HAS_INPUT_PROC, HAS_REMOTE, HAS_RUNLEVEL_MANAGER, HAS_LIGHT_MANAGER]
 
 block: light_beacon_update
 reads:

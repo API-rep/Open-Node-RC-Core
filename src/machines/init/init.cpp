@@ -11,8 +11,8 @@
 #include "init.h"
 #include <core/system/hw/hw_update.h>          // hw_update_init()
 #include <core/system/hw/dev/drv_dev.h>        // drv_dev_backend()
-#include <core/system/modules/light/light_render.h>   // light_update_init() (HAS_LIGHT_RENDER)
-#if defined(HAS_LIGHT_COMMANDS)
+#include <core/system/modules/light/light_render.h>   // light_update_init() (HAS_LIGHT_MODULE)
+#if defined(HAS_LIGHT_MANAGER)
 #include <core/system/modules/light/light_flasher_links.h>          // light_flasher_slow_links()
 #include <core/system/combus/protocol/link/combus_link_setup.h>    // combus_link_tx_period_ms()
 #include <machines/config/config.h>                               // comLinks[], comLinksCount
@@ -28,7 +28,7 @@
 // 1. HELPERS
 // =============================================================================
 
-#if defined(HAS_LIGHT_COMMANDS)
+#if defined(HAS_LIGHT_MANAGER)
 
 /**
  * @brief The links of the board that carry the indicators too slowly: a warning each.
@@ -61,7 +61,7 @@ static void flasherLinksCheck()
   }
 }
 
-#endif  // HAS_LIGHT_COMMANDS
+#endif  // HAS_LIGHT_MANAGER
 
 
 
@@ -117,14 +117,14 @@ void machine_init() {
   backends.dc = &drv_dev_backend(machine);
   hw_update_init(machine, backends);               // every device stopped, asleep, disabled
 
-#if defined(HAS_LIGHT_RENDER)
+#if defined(HAS_LIGHT_MODULE)
   const char* lightProblem = light_update_init(machine.light);   // the lamps of the board, checked
   if (lightProblem != nullptr) {
     sys_log_warn("[LIGHT] table refused: %s, no lamp rendered\n", lightProblem);
   }
 #endif
 
-#if defined(HAS_LIGHT_COMMANDS)
+#if defined(HAS_LIGHT_MANAGER)
   flasherLinksCheck();                             // the links that carry the rhythm of the indicators
 #endif
 
