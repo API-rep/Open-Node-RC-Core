@@ -27,6 +27,13 @@
  *     light flicker (computed, never random); off and the changes of level, as `FADE`;
  *   - a lamp that serves an indicator never fades: the indicator carries its own rhythm.
  *
+ *   The enable and the state (light_state.cb), as the enable pin of a chip:
+ *   - `LIGHT_OFF` at 1 turns every role off, at any run level: the lamps go out through their
+ *     effect, the beacons are brought back to off;
+ *   - `LIGHT_FAULT`, written at every loop: 1 when the table was refused at boot (no memory
+ *     included), 0 otherwise; no table is not a fault, and turned off is not a fault.  Only the
+ *     health of the module, never its outputs: the indicators would make the state flash.
+ *
  *   The external beacons (`LightBeacon`): a device that makes its own effect, its mode set by
  *   pulses.  Each one is brought to the mode asked (`BEACON_MODE` while `BEACON_BUS` is on and the
  *   run level lights the commands, else off), by counting its pulses.  Several beacons of one
@@ -174,7 +181,8 @@ const char* light_update_init(const LightCfg* board);
 /**
  * @brief Once per loop, right before hw_update(): the level of each lamp, on its output.
  *
- * @param bus  The ComBus: the commands, BRAKE_BUS, DIRECTION_BUS, RUNLEVEL; the outputs.
+ * @param bus  The ComBus: the commands, BRAKE_BUS, DIRECTION_BUS, RUNLEVEL, LIGHT_OFF; the
+ *             outputs, LIGHT_FAULT.
  */
 
 void light_update(ComBus& bus);

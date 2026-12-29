@@ -19,6 +19,7 @@ The chains run on the board that acquires the commands and owns the run level (`
 | `beacon.cbchain` | The chain `beacon`: the rotating beacon. |
 | `work_lights.cbchain` | The chain `work_lights`: the work lights. |
 | `light_render.h/.cpp` | The render: the table of the lamps of a board (`LightDev`), a level per lamp on its output; the external beacons (`LightBeacon`), brought to their mode by pulses. |
+| `light_state.cb` | The enable of the module and its state: `LIGHT_OFF`, `LIGHT_FAULT` (SYSTEM). |
 | `test_lamps.cb` | The outputs of the lamps of the suite `test_light`, never loaded by a real machine. |
 
 ## Commands, not Lamps
@@ -73,6 +74,14 @@ The chains switch their commands off outside the run levels of the drive. The tr
 | SLEEPING, SHUTDOWN, an unknown value | off |
 
 The buttons act at any level, as the switch of a dashboard moves with the contact off. Only the commands follow the run level. A button already down at boot is not a press.
+
+## The Enable and the State
+
+The module works as a chip with an enable pin. Two channels per node, never one per light:
+- **`LIGHT_OFF`**, the command: at 1, the render turns every lamp off, at any run level. The lamps go out through their effect, and the beacons go back to off. A new bus is at 0, so the lights stay on by default. The reason to turn the lights off belongs to the machine: on the Volvo, a "mute" switch.
+- **`LIGHT_FAULT`**, the state: at 1, the module cannot serve (its table was refused at boot). The render writes it at every loop. A board without a table has no fault, and a module turned off has no fault either.
+
+The state comes from the health of the module only, never from its outputs: the indicators would make it flash. A lost board of lamps is not seen here: its lost link raises `BOARD_LINK_FAIL`, in the failsafe. The machine decides what to do with `LIGHT_FAULT`: feed the failsafe, show it on the remote, or nothing.
 
 ## Changing It for a Machine
 

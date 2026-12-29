@@ -1,0 +1,41 @@
+# light_state.cb — the enable of the light module, and its state (SYSTEM)
+#
+# As the enable pin of a chip: a command that turns the light module off, and a state that says
+# whether it can serve.  Two channels per node, never one per light bus: the health is the one
+# of the module, not of each lamp.
+#
+# - LIGHT_OFF: the command, 1 = the lamps off.  The polarity "off" rather than "on": a new bus,
+#   at 0, leaves the lights on.  Written by the board of the commands (HAS_LIGHT_COMMANDS), read
+#   by the render of each board with lamps (light_render.cpp): it turns every role off, the lamps
+#   go out through their effect, the beacons are brought back to off.  The reasons to turn off
+#   belong to the machine (on the Volvo: a "mute" switch).
+# - LIGHT_FAULT: the state, 1 = the module cannot serve (its table refused at boot, no memory
+#   for its states).  Written by the render at each loop, from its health only, never from its
+#   outputs: the indicators would make it flash.  Turned off is not a fault: LIGHT_FAULT stays at
+#   0 under LIGHT_OFF.  At 0 until the render first writes it, at its first loop (a safe value at
+#   1 is kept for the alarms of the failsafe).  A board of lamps that is gone is
+#   not seen here: its link lost raises BOARD_LINK_FAIL (the failsafe).  The reaction belongs to
+#   the machine (a contributor of the failsafe, the remote, or nothing).
+#
+# Both SYSTEM: the board of the lamps (the sound and light board, on a UART link) is not the
+# board of the commands.  Uplink: each one has a single writer.
+
+channels:
+
+- id: LIGHT_OFF
+  infoName: "Light module off (1 = off)"
+  type: digital
+  theme: light
+  scope: SYSTEM
+  boardDirection: uplink
+  value: low
+  requires: [HAS_LIGHT_COMMANDS]
+
+- id: LIGHT_FAULT
+  infoName: "Light module fault (1 = cannot serve)"
+  type: digital
+  theme: light
+  scope: SYSTEM
+  boardDirection: uplink
+  value: low
+  requires: [HAS_LIGHT_RENDER]

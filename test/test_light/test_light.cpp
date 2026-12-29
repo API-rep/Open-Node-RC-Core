@@ -9,6 +9,7 @@
  *   - each role on its own channel, the strongest role, the stop threshold, the reverse;
  *   - the run level: every role in the drive, the commands only in IDLE, off elsewhere;
  *   - the effects: the fade, the xenon start, never on an indicator, across the wrap of millis();
+ *   - the enable and the state: LIGHT_OFF turns every role off, LIGHT_FAULT follows the health;
  *   - the junction: a lamp read by its DcDevice through hw_update gives its percent.
  *
  *   No jumper needed.  Run: pio test -e test_light
@@ -84,6 +85,7 @@ void setUp(void)
 	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, 0);
 	combus_set_analog(comBus, AnalogComBusID::DIRECTION_BUS, 0);
 	combus_set_analog(comBus, AnalogComBusID::BEACON_MODE, 0);
+	combus_set_digital(comBus, DigitalComBusID::LIGHT_OFF, false);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_0, 0);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_1, 0);
 	combus_set_analog(comBus, AnalogComBusID::TEST_LAMP_2, 0);
@@ -569,6 +571,103 @@ void test_the_check_refuses_a_wrong_beacon(void)
 
 
 // =============================================================================
+// THE ENABLE AND THE STATE (light_state.cb)
+// =============================================================================
+
+	/** The state of the module, on the bus. */
+static bool fault(void) { return comBus.digitalBus[static_cast<uint8_t>(DigitalComBusID::LIGHT_FAULT)].value; }
+
+static void turnOff(bool off) { combus_set_digital(comBus, DigitalComBusID::LIGHT_OFF, off); }
+
+
+void test_light_off_turns_every_role_off(void)
+{
+	combus_set_digital(comBus, DigitalComBusID::LIGHTS_BUS, true);
+	combus_set_digital(comBus, DigitalComBusID::LOW_BEAM_BUS, true);
+	combus_set_analog(comBus, AnalogComBusID::BRAKE_BUS, pct(100u));
+	loopAfter(10u);
+	loopAfter(100u);
+	TEST_ASSERT_EQUAL_INT32(pct(100u), lamp(AnalogComBusID::TEST_LAMP_1));
+	TEST_ASSERT_EQUAL_INT32(pct(60u), lamp(AnalogComBusID::TEST_LAMP_3));
+
+	turnOff(true);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_1), "off: a lamp without effect, at once");
+	TEST_ASSERT_TRUE_MESSAGE(lamp(AnalogComBusID::TEST_LAMP_3) > 0 && lamp(AnalogComBusID::TEST_LAMP_3) < pct(60u),
+	                         "off: a lamp with a fade goes out through it");
+	loopAfter(100u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_3), "then out");
+
+	setLevel(RunLevel::IDLE);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(0, lamp(AnalogComBusID::TEST_LAMP_1), "off in IDLE too: no command");
+
+	turnOff(false);
+	loopAfter(10u);
+	TEST_ASSERT_EQUAL_INT32_MESSAGE(pct(30u), lamp(AnalogComBusID::TEST_LAMP_1), "on again: the commands of IDLE");
+}
+
+
+void test_light_off_brings_the_beacons_back_to_off(void)
+{
+	bootBeacons();
+	askBeacon(true, 1);
+	pulsesDuring(1500u);
+
+	turnOff(true);
+	const Pulses p = pulsesDuring(1500u);
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, p.a, "off: the rest of its cycle, back to off");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(2u, p.b, "off: the rest of its cycle, back to off");
+}
+
+
+void test_the_state_follows_the_health_of_the_module(void)
+{
+		// 1. A table accepted: no fault, written at every loop
+	combus_set_digital(comBus, DigitalComBusID::LIGHT_FAULT, true);
+	loopAfter(10u);
+	TEST_ASSERT_FALSE_MESSAGE(fault(), "a table accepted: no fault");
+
+		// 2. Turned off, or the indicators that flash: still no fault
+	turnOff(true);
+	loopAfter(10u);
+	TEST_ASSERT_FALSE_MESSAGE(fault(), "turned off is not a fault");
+	turnOff(false);
+	for (uint8_t i = 0u; i < 6u; ++i) {
+		combus_set_digital(comBus, DigitalComBusID::INDICATOR_LEFT_BUS, (i % 2u) == 0u);
+		loopAfter(333u);
+		TEST_ASSERT_FALSE_MESSAGE(fault(), "the state never follows the outputs");
+	}
+
+		// 3. A table refused: a fault, written at every loop, though nothing is rendered
+	static const LightDev twice[] = {
+		{ .infoName = "a", .roles = kTail, .roleCount = 2u, .out = AnalogComBusID::TEST_LAMP_0 },
+		{ .infoName = "b", .roles = kTail, .roleCount = 2u, .out = AnalogComBusID::TEST_LAMP_0 },
+	};
+	const LightCfg bTwice = { .dev = twice, .count = 2u };
+
+	TEST_ASSERT_NOT_NULL(light_update_init(&bTwice));
+	combus_set_digital(comBus, DigitalComBusID::LIGHT_FAULT, false);
+	loopAfter(10u);
+	TEST_ASSERT_TRUE_MESSAGE(fault(), "a table refused: a fault");
+
+		// 4. No table: nothing to serve, no fault
+	TEST_ASSERT_NULL(light_update_init(nullptr));
+	loopAfter(10u);
+	TEST_ASSERT_FALSE_MESSAGE(fault(), "no table is not a fault");
+
+		// 5. A table accepted again
+	TEST_ASSERT_NOT_NULL(light_update_init(&bTwice));
+	loopAfter(10u);
+	TEST_ASSERT_TRUE(fault());
+	TEST_ASSERT_NULL(light_update_init(&kBoard));
+	loopAfter(10u);
+	TEST_ASSERT_FALSE_MESSAGE(fault(), "accepted after a refused one: no fault");
+}
+
+
+
+// =============================================================================
 // THE FLASHER AND THE LINKS (light_flasher_links)
 // =============================================================================
 
@@ -729,6 +828,9 @@ void setup() {
 	RUN_TEST(test_a_beacon_is_off_out_of_the_levels_of_the_commands);
 	RUN_TEST(test_a_beacon_on_without_a_mode_takes_its_first);
 	RUN_TEST(test_the_check_refuses_a_wrong_beacon);
+	RUN_TEST(test_light_off_turns_every_role_off);
+	RUN_TEST(test_light_off_brings_the_beacons_back_to_off);
+	RUN_TEST(test_the_state_follows_the_health_of_the_module);
 	RUN_TEST(test_the_limit_of_the_links_follows_the_rhythm);
 	RUN_TEST(test_a_board_link_is_slow_only_when_it_sends_too_slowly);
 	RUN_TEST(test_a_link_with_a_table_is_slow_only_when_it_sends_an_indicator);

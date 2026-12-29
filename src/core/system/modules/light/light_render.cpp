@@ -52,6 +52,9 @@ static uint8_t      s_beaconCap = 0u;
 static uint32_t s_lastMs  = 0u;
 static bool     s_started = false;
 
+	/// The health of the module, published on LIGHT_FAULT: a table refused at boot.
+static bool s_fault = false;
+
 
 
 // =============================================================================
@@ -87,8 +90,9 @@ static void rolesOn(const ComBus& bus, bool on[])
 
 	for (uint8_t r = 0u; r < static_cast<uint8_t>(LightRole::COUNT); ++r) { on[r] = false; }
 
-		// Check: everything off outside the drive and IDLE
+		// Check: everything off outside the drive and IDLE, and when the module is turned off
 	if (!drive && !parked) { return; }
+	if (digitalOn(bus, DigitalComBusID::LIGHT_OFF)) { return; }
 
 		// 1. The commands of the norm
 	on[static_cast<uint8_t>(LightRole::POSITION)]        = digitalOn(bus, DigitalComBusID::LIGHTS_BUS);
@@ -296,16 +300,20 @@ static void driveBeacon(const LightBeacon& b, BeaconState& st, int32_t ask, uint
  * @details In order: no table; the lamps (a table without its lines, a line without its roles, a
  *   level above 100 %, two lamps on one output); the beacons (a table without its lines, a beacon
  *   without modes or without a length of pulse, an output already taken); then the states, at the
- *   size of the table, all at zero.  A wrong table is not rendered.
+ *   size of the table, all at zero.  A wrong table is not rendered, and is the fault of the module
+ *   (LIGHT_FAULT); no table is not a fault.
  */
 
 const char* light_update_init(const LightCfg* board)
 {
 	s_board   = nullptr;
 	s_started = false;
+	s_fault   = false;
 
 		// Check: no table, nothing to render
 	if (board == nullptr || (board->count == 0u && board->beaconCount == 0u)) { return nullptr; }
+
+	s_fault = true;                                          // until the table is accepted
 
 		// 1. The lines
 	if (board->count > 0u && board->dev == nullptr)          { return "no lamps in the table"; }
@@ -361,6 +369,7 @@ const char* light_update_init(const LightCfg* board)
 	for (uint8_t i = 0u; i < board->beaconCount; ++i) { s_beacon[i] = {}; s_beacon[i].syncLeft = board->beacon[i].syncPulses; }
 
 	s_board = board;
+	s_fault = false;
 	return nullptr;
 }
 
@@ -369,31 +378,36 @@ const char* light_update_init(const LightCfg* board)
  * @brief Once per loop.
  *
  * @details In order:
- *   1. The hour, and the time since the previous loop (0 at the first one).
- *   2. The roles that are on.
- *   3. Each lamp: its target, its effect, its output.
- *   4. Each external beacon: the mode asked (`BEACON_MODE`, at least 1, while its role is on;
+ *   1. The state of the module, on LIGHT_FAULT: its health only, at every loop, even without a
+ *      table to render.  Never from the outputs: the indicators would make it flash.
+ *   2. The hour, and the time since the previous loop (0 at the first one).
+ *   3. The roles that are on (none under LIGHT_OFF).
+ *   4. Each lamp: its target, its effect, its output.
+ *   5. Each external beacon: the mode asked (`BEACON_MODE`, at least 1, while its role is on;
  *      else off), its pulses, its output.
  */
 
 void light_update(ComBus& bus)
 {
+		// 1. The state
+	combus_set_digital(bus, DigitalComBusID::LIGHT_FAULT, s_fault);
+
 		// Check
 	if (s_board == nullptr) { return; }
 
-		// 1. The hour
+		// 2. The hour
 	const uint32_t now = cb_now_ms();
 	const uint32_t dt  = s_started ? (now - s_lastMs) : 0u;
 
 	s_lastMs  = now;
 	s_started = true;
 
-		// 2. The roles
+		// 3. The roles
 	bool on[static_cast<uint8_t>(LightRole::COUNT)];
 
 	rolesOn(bus, on);
 
-		// 3. The lamps
+		// 4. The lamps
 	for (uint8_t i = 0u; i < s_board->count; ++i) {
 		const LightDev& dev = s_board->dev[i];
 
@@ -401,7 +415,7 @@ void light_update(ComBus& bus)
 		combus_set_analog(bus, dev.out, s_lamp[i].out);
 	}
 
-		// 4. The external beacons
+		// 5. The external beacons
 	const int32_t mode = combus_get_analog(bus, AnalogComBusID::BEACON_MODE);
 	const int32_t ask  = on[static_cast<uint8_t>(LightRole::BEACON)] ? ((mode < 1) ? 1 : mode) : 0;
 
