@@ -72,7 +72,8 @@ Une source fiable pour le profil d'un contrôleur : ce qu'on trouve, vérifié s
   - `adc_channel.h` : quelle broche sur ADC1 ou ADC2 ;
   - `gpio_sig_map.h` et `io_mux_reg.h` : la matrice GPIO (sur l'ESP32, un UART, un I2C ou un PWM se route sur presque toute broche) et les fonctions directes de chaque broche ;
   - `uart_channel.h`, `touch_sensor_channel.h` : les broches natives de ces périphériques.
-- **Ce qu'aucun en-tête ne dit** : les broches de strapping (0, 2, 5, 12, 15), les broches de la flash (6 à 11), la règle de l'ADC2 avec le WiFi. Source : la fiche technique et le manuel de référence d'Espressif (texte, pas de format machine).
+- **Ce qu'aucun en-tête ne dit** : les broches de strapping (0, 2, 5, 12, 15), les pull internes (absents sur 34 à 39), la règle de l'ADC2 avec le WiFi. Source : la fiche technique et le manuel de référence d'Espressif (texte, pas de format machine).
+- **Corrigé le 2026-12-30** (relu dans les en-têtes) : les broches de la flash sont dans `spi_pins.h`, qui donne les broches IO_MUX du SPI de la flash (`SPI_IOMUX_PIN_NUM_CLK` 6, `MISO` 7, `MOSI` 8, `HD` 9, `WP` 10, `CS` 11). Ce sont des broches prises par le module, pas une capacité « SPI » (propriétaire : elles sont occupées). Le LEDC a 16 canaux : `SOC_LEDC_CHANNEL_NUM` = 8 par mode, et `SOC_LEDC_SUPPORT_HS_MODE` = 1, donc deux modes.
 - **D'autres familles de contrôleurs** : ST publie « STM32 Open Pin Data » (un XML de chaque broche et de ses fonctions alternatives, celui de CubeMX) ; Zephyr décrit le brochage de nombreux MCU en devicetree (`pinctrl`). Un modèle si le projet sort un jour de l'ESP32.
 
 **Décidé le 2026-12-29** (propriétaire) : **un fichier par contrôleur, gardé dans le projet et soigné**, ses listes faites au cas par cas. Sa forme : §5, question 3.
@@ -84,7 +85,7 @@ Une source fiable pour le profil d'un contrôleur : ce qu'on trouve, vérifié s
 - la pleine échelle de l'ADC : `ADC_MAX_COUNT` = 4095 ([const.h:20](../include/const.h#L20)) ;
 - la référence de l'ADC : `AdcRefVoltage` = 3,3 V, dans la carte ; elle dépend aussi de l'atténuation de l'ADC, que le code ne règle nulle part.
 
-Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF directement. On la laisse.
+Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF directement. On la laisse : c'est le broker qui alloue les canaux PWM, et le fichier du contrôleur ne les compte pas (propriétaire, 2026-12-30 : sinon les responsabilités s'éparpillent, et il faudrait modifier les librairies tierces).
 
 ---
 
@@ -109,11 +110,84 @@ Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF di
 - **Constaté** : [volvo_A60H_bruder.h:85-86](../src/machines/config/machines/volvo_A60H_bruder/volvo_A60H_bruder.h#L85-L86) inclut `ext_board/ext_board.h` sous `IS_EXT_BOARD`. Ce fichier n'existe pas, et son chemin ne suit pas celui de la carte mère (`board/mainboard/`). Aucun build ne le voit : `test_node_extboard` n'est jamais compilé, seul le hook le lit. À créer à l'étape (f), en `board/extboard/extboard.h`, sur le modèle de `mainboard.h`.
 
 **3. Le fichier d'un contrôleur : décidé.** Un en-tête C++ par puce (`src/core/system/hw/controllers/esp32.h`, par exemple) : une table `static constexpr` indexée par GPIO, plus les limites de la puce (UART, LEDC, I2C). On ajustera si besoin. Le YAML vient plus tard, avec le builder.
-- Les colonnes d'une ligne : existe, sortie possible, ADC (unité et canal), tactile, RTC (lues des en-têtes SoC) ; strapping, réservée à la flash, et une note avec la référence de la fiche (écrites à la main, fiche Espressif).
-- Le test : une suite Unity (`test_controller`) qui inclut `soc_caps.h` et `adc_channel.h` et compare chaque ligne à leurs macros. Aucun analyseur Python ne lit du C++. Les colonnes écrites à la main restent « non testées, avec la raison ».
+- Revu le 2026-12-30 : une ligne est un masque brut de capacités, chacune absente, capable, interdite ou à risque ; le détail et le test sont au §6.
+- Le test : une suite Unity (`test_controller`) qui inclut les en-têtes SoC et compare la table à leurs macros. Aucun analyseur Python ne lit du C++.
 - Les paramètres du contrôleur dispersés dans le code (relevé au §3) y sont rassemblés.
 
-**La sévérité au boot : décidée.** Un refus pour un défaut franc, une alerte pour un « peut-être » (elle reste utile au debug) :
-- une sortie sur une broche en entrée seule : refus ;
-- une broche de strapping : alerte (`ESP32_8M_6S` utilise 0, 2, 12 et 15, et ça marche) ;
+**La sévérité au boot : décidée.** Un refus pour un défaut franc, une alerte pour un « peut-être » (elle reste utile au debug). Elle se lit sur la ligne de la broche (§6, R4) :
+- une capacité absente (une sortie sur une broche en entrée seule) ou interdite : refus ;
+- une capacité à risque (une broche de strapping qui sort : `ESP32_8M_6S` utilise 0, 2, 12 et 15, et ça marche) : alerte ;
 - l'ADC2 avec le WiFi ou ESP-NOW actifs : refus. Avec le Bluetooth seul (la PS4) : à vérifier dans la fiche avant d'écrire la règle.
+
+**Le module de l'`ESP32_8M_6S` : à vérifier** (le propriétaire le lira sur le module). Sur un WROVER, les broches 16 et 17 sont prises par la PSRAM, et elles servent à SRV-2B et SRV-3B, jamais essayés : un défaut de conception possible de la carte. Les bancs sont des modules nus et ne disent rien de cette carte.
+
+---
+
+## 6. L'étape (a) : les règles du fichier du contrôleur (2026-12-30)
+
+Écrites selon ia-guidelines §3.7, revues par le propriétaire le 2026-12-30. Chaque macro citée existe dans les en-têtes SoC installés (IDF 4.4, `espressif32@6.7.0`).
+
+**R1 — Un fichier par puce, choisi par la cible du build.** `src/core/system/hw/controllers/esp32.h` décrit l'ESP32. Un en-tête neutre, `controller.h`, l'inclut selon la cible de l'IDF (`CONFIG_IDF_TARGET_ESP32`). Une cible sans fichier arrête la compilation par un `#error` qui la nomme : ce n'est pas un contrôle de la config, c'est le firmware qui ne connaît pas la puce, et rien ne peut démarrer (propriétaire : d'accord).
+*Exemple* : un build pour l'ESP32-S3 s'arrête sur « no controller file for this target ».
+
+**R2 — Le reste du code ne voit qu'une interface neutre** (`controller::`, nom à valider). Seuls le fichier de la puce et le code qui en dépend disent « ESP32 ».
+*Exemple* : la taille du registre des broches s'écrit `controller::kPinCount`.
+
+**R3 — Une ligne par GPIO, de 0 à `SOC_GPIO_PIN_COUNT − 1`, sans trou.** Une ligne vide veut dire que la broche n'existe pas.
+*Exemple* : la ligne 24 est vide.
+
+**R4 — Les capacités sont écrites en brut, broche par broche**, y compris celles qui passent par la matrice GPIO : pas de règle de routage, des lignes qu'une IA peut remplir (propriétaire). Chaque capacité a trois états sur une ligne :
+- **absente** : la broche ne sait pas le faire ;
+- **interdite** (un préfixe, `!` dans la forme texte) : la broche le sait, mais ne doit pas le faire. C'est un refus au boot ;
+- **à risque** (un autre préfixe, `~` dans la forme texte) : une broche exotique, avec beaucoup de « si » et de « sauf si ». C'est une alerte bienveillante au boot, sans logique pour le cas particulier, et franche sur l'usage.
+
+Une capacité a un seul état par ligne. En C++, une ligne porte trois masques : capable, interdite, à risque.
+
+La liste des capacités proposée (on ajustera) :
+
+| Groupe | Capacités |
+|---|---|
+| Numérique | `IN`, `OUT`, `PULL_UP`, `PULL_DOWN` |
+| Analogique et spécial | `ADC1`, `ADC2`, `DAC`, `TOUCH`, `RTC` |
+| Matrice, en sortie | `PWM` (servo, moteur, lampe), `UART_TX`, `CAN_TX`, `SPI` |
+| Matrice, en entrée | `UART_RX`, `CAN_RX`, `PULSE_IN` (entrée RC) |
+| Matrice, dans les deux sens | `I2C` |
+
+*Exemples* :
+- GPIO 21 : `IN OUT PULL_UP PULL_DOWN PWM UART_TX UART_RX CAN_TX CAN_RX I2C SPI PULSE_IN` ;
+- GPIO 34 : `IN ADC1 RTC UART_RX CAN_RX PULSE_IN` (pas de pull, pas de sortie) ;
+- GPIO 12, une broche de strapping : `… ~OUT ~PWM !PULL_UP` (le niveau et le pull au boot, à relever dans la fiche).
+
+**R5 — Une broche prise par le module est occupée (`BUSY`) : toutes ses capacités deviennent interdites.** Le fichier de la puce a une petite table par module, et la carte nomme son module. L'étape (a) n'écrit que le WROOM-32 (6 à 11 occupées). Un module peut aussi interdire ou marquer à risque une capacité qui dépend de lui (le pull de la broche 12 dépend de la tension de sa flash).
+*Exemple* : sur un WROVER, 16 et 17 seraient occupées aussi.
+
+**R6 — Les limites de la puce, seulement celles que le projet utilise et que personne d'autre ne tient** : 3 UART (`SOC_UART_NUM`), 2 I2C (`SOC_I2C_NUM`), un ADC sur 12 bits (`SOC_ADC_MAX_BITWIDTH`, donc une pleine échelle de 4095). Les canaux PWM restent au broker (§3).
+*Exemple* : `controller::kAdcMaxCount` vaut 4095 parce que la largeur est de 12 bits.
+
+**R7 — Un test garde la table** (une suite Unity, `test_controller`) :
+- `IN`, `OUT`, `ADC1`, `ADC2`, `DAC`, `TOUCH` et `RTC` sont comparées aux macros SoC, dans les deux sens (`SOC_GPIO_VALID_GPIO_MASK`, `SOC_GPIO_VALID_OUTPUT_GPIO_MASK`, `ADCn_GPIOxx_CHANNEL` et `ADCn_CHANNEL_m_GPIO_NUM`, `DAC_GPIOxx_CHANNEL`, `TOUCH_PAD_GPIOxx_CHANNEL`, `RTCIO_GPIOxx_CHANNEL`) ;
+- les capacités de la matrice sont vérifiées par leur direction : `UART_TX`, `CAN_TX`, `PWM`, `SPI` et `I2C` demandent `OUT` ; `UART_RX`, `CAN_RX` et `PULSE_IN` demandent `IN` ;
+- une capacité dans deux états à la fois fait échouer le test ;
+- `PULL_UP`, `PULL_DOWN`, les interdits et les risques sont marqués « non testés : la source est la fiche » ;
+- chaque vérification est prouvée par un mutant ;
+- un échec nomme la broche et la capacité.
+
+*Exemple* : `CAN_TX` sur la 34 donne « GPIO34 CAN_TX without OUT ».
+
+**R8 — Une seule source pour chaque paramètre du contrôleur** : les paramètres dispersés (§3) passent dans le fichier de la puce et disparaissent de leur ancienne place.
+
+| Aujourd'hui | Devient |
+|---|---|
+| `UartHwChannelMax` = 3 | `SOC_UART_NUM` |
+| `UartMaxPorts` = 3, la taille du pool d'UART | le nombre d'UART de la puce |
+| `Txd0Pin` / `Rxd0Pin` = 1 / 3, dans la carte | les broches directes de l'UART0 (`UART_NUM_0_TXD/RXD_DIRECT_GPIO_NUM`) |
+| `ADC_MAX_COUNT` = 4095 | R6 |
+| `PinRegMaxEntry` = 32 | le nombre de GPIO de la puce, 40 : une raison matérielle, pas un `kMax` |
+
+Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de son électronique) et `uart_serial_for()` (les objets `Serial` de l'Arduino).
+*Exemple* : `ESP32_8M_6S.h` ne déclare plus `Txd0Pin`.
+
+**R9 — La pleine échelle de l'ADC vient de la puce : c'est la valeur par défaut et le plafond** (propriétaire). Une carte peut la redéfinir plus bas ; au-dessus, ce sera un refus à l'étape (d). Pour l'étape (a), elle reste à 3,3 V (R10). La vraie valeur, qui dépend de l'atténuation de l'ADC, sera relevée dans la fiche et soumise au propriétaire.
+*Exemple* : `ESP32_8M_6S` ne déclare rien et prend la valeur de la puce.
+
+**R10 — Le firmware ne change pas de comportement.** La preuve : pytest inchangé, les 10 envs compilent, les 10 suites Unity passent, et le journal du registre des broches au boot est le même, sauf sa capacité (32 → 40).
