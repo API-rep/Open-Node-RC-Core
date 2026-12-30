@@ -68,7 +68,7 @@ typedef struct {
   std::optional<uint8_t> fltPin;
 
     // Driver capability
-  uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
+  uint16_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
 
     // Or a channel of an expander
   std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the controller's pins

@@ -215,7 +215,7 @@ const char* dc_dev_problem(const DcDevice& dev)
 	}
 
 		// 4. The signal against the port
-	const uint8_t need = portCapOf(dev.signal);
+	const uint16_t need = portCapOf(dev.signal);
 
 	if (dev.drvPort != nullptr && need != PortCap::NONE && (dev.drvPort->caps & need) == 0u) {
 		return "its port cannot deliver its signal";

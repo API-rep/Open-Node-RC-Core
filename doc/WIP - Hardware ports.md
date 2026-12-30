@@ -286,3 +286,7 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 **Rb10 — Le firmware ne change pas de comportement, et les nouveaux contrôles sont prouvés.**
 - Comme R10 : pytest inchangé, les 10 envs compilent, les suites Unity passent, et le firmware du Volvo flashé sur la carte de test boote avec ses 8 drivers sur les mêmes broches.
 - Une suite de test pour le contrôle de Rb5, sans cavalier : chaque refus et chaque accord, et un mutant pour chacun.
+
+**Décidé en codant (b)** (propriétaire, 2026-12-30) : l'alimentation portée par un connecteur est un booléen du port, `hasPowerSource` (le device demande `needsPowerSource`), pas une structure de rail : la mesure du rail appartient à la mesure de batterie, et le `sensePin` de `ServoPort` était écrit, jamais lu. La structure des lignes partagées d'un groupe de ponts s'appelle `BridgeControl`.
+
+**Pour l'étape (e) des feux** (branche `light-rework`) : la sous-étape 2 de (b) déplace `PortCap` de `machines_defs.h` vers `core/system/hw/board_port.h` (mêmes bits, 16 bits au lieu de 8), et `DriverPort::caps` passe en `uint16_t`. `PortExpander` et `port_provider` ne changent pas.
