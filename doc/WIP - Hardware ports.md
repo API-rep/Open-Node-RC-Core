@@ -109,7 +109,7 @@ Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF di
 - **Le niveau de l'instance : décidé** (2026-12-29). Par machine, `volvo_A60H_bruder/board/<sorte>/<CARTE>/envCfg`. Il n'y a que deux sortes de cartes, la carte mère et l'extension (`IS_MAINBOARD` / `IS_EXT_BOARD`), qui séparent les deux comportements. Pas de rôle par fonction (son, feux) : une carte peut tenir plusieurs fonctions, et un rôle par fonction serait compliqué à gérer. La carte son sera donc une extension.
 - **Constaté** : [volvo_A60H_bruder.h:85-86](../src/machines/config/machines/volvo_A60H_bruder/volvo_A60H_bruder.h#L85-L86) inclut `ext_board/ext_board.h` sous `IS_EXT_BOARD`. Ce fichier n'existe pas, et son chemin ne suit pas celui de la carte mère (`board/mainboard/`). Aucun build ne le voit : `test_node_extboard` n'est jamais compilé, seul le hook le lit. À créer à l'étape (f), en `board/extboard/extboard.h`, sur le modèle de `mainboard.h`.
 
-**3. Le fichier d'un contrôleur : décidé.** Un en-tête C++ par puce (`src/core/system/hw/controllers/esp32.h`, par exemple) : une table `static constexpr` indexée par GPIO, plus les limites de la puce (UART, LEDC, I2C). On ajustera si besoin. Le YAML vient plus tard, avec le builder.
+**3. Le fichier d'un contrôleur : décidé.** Un en-tête C++ par famille de puces (`src/core/system/hw/controllers/esp32/esp32.h`, revu le 2026-12-30, R12) : une table `static constexpr` indexée par GPIO, plus les limites de la puce (UART, LEDC, I2C). On ajustera si besoin. Le YAML vient plus tard, avec le builder.
 - Revu le 2026-12-30 : une ligne est un masque brut de capacités, chacune absente, capable, interdite ou à risque ; le détail et le test sont au §6.
 - Le test : une suite Unity (`test_controller`) qui inclut les en-têtes SoC et compare la table à leurs macros. Aucun analyseur Python ne lit du C++.
 - Les paramètres du contrôleur dispersés dans le code (relevé au §3) y sont rassemblés.
@@ -127,7 +127,7 @@ Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF di
 
 Écrites selon ia-guidelines §3.7, revues par le propriétaire le 2026-12-30. Chaque macro citée existe dans les en-têtes SoC installés (IDF 4.4, `espressif32@6.7.0`).
 
-**R1 — Un fichier par puce, choisi par la cible du build.** `src/core/system/hw/controllers/esp32.h` décrit l'ESP32. Un en-tête neutre, `controller.h`, l'inclut selon la cible de l'IDF (`CONFIG_IDF_TARGET_ESP32`). Une cible sans fichier arrête la compilation par un `#error` qui la nomme : ce n'est pas un contrôle de la config, c'est le firmware qui ne connaît pas la puce, et rien ne peut démarrer (propriétaire : d'accord).
+**R1 — Un dossier par famille de puces, choisi par la cible du build.** `src/core/system/hw/controllers/esp32/esp32.h` décrit les puces de la famille ESP32 (R12). Un en-tête neutre, `controller.h`, l'inclut selon la cible de l'IDF (`CONFIG_IDF_TARGET_ESP32`). Une cible sans fichier arrête la compilation par un `#error` qui la nomme : ce n'est pas un contrôle de la config, c'est le firmware qui ne connaît pas la puce, et rien ne peut démarrer (propriétaire : d'accord).
 *Exemple* : un build pour l'ESP32-S3 s'arrête sur « no controller file for this target ».
 
 **R2 — Le reste du code ne voit qu'une interface neutre** (`controller::`, nom à valider). Seuls le fichier de la puce et le code qui en dépend disent « ESP32 ».
@@ -158,8 +158,8 @@ La liste des capacités proposée (on ajustera) :
 - GPIO 34 : `IN ADC1 RTC UART_RX CAN_RX PULSE_IN` (pas de pull, pas de sortie) ;
 - GPIO 12, une broche de strapping : `… ~OUT ~PWM !PULL_UP` (le niveau et le pull au boot, à relever dans la fiche).
 
-**R5 — Une broche prise par le module est occupée (`BUSY`) : toutes ses capacités deviennent interdites.** Le fichier de la puce a une petite table par module, et la carte nomme son module. L'étape (a) n'écrit que le WROOM-32 (6 à 11 occupées). Un module peut aussi interdire ou marquer à risque une capacité qui dépend de lui (le pull de la broche 12 dépend de la tension de sa flash).
-*Exemple* : sur un WROVER, 16 et 17 seraient occupées aussi.
+**R5 — Une broche prise par un support (module ou devboard) est occupée (`BUSY`) : toutes ses capacités deviennent interdites.** Un fichier par module, la carte nomme son support le plus proche (R12). L'étape (a) n'écrit que le WROOM-32E (6 à 11, 20, 37 et 38 occupées). Relu à la fiche (tableau 6-1, note 9) : un pull mis par le firmware ne compte pas au moment des straps, pendant un reset chaque broche reprend son pull par défaut ; un module n'interdit donc pas un pull de la broche 12, ce sont les circuits branchés dessus qui comptent (les capacités d'une broche de strapping sont toutes à risque).
+*Exemple* : sur un WROVER, 16 serait occupée aussi (fiche du WROOM-32E, note 3).
 
 **R6 — Les limites de la puce, seulement celles que le projet utilise et que personne d'autre ne tient** : 3 UART (`SOC_UART_NUM`), 2 I2C (`SOC_I2C_NUM`), un ADC sur 12 bits (`SOC_ADC_MAX_BITWIDTH`, donc une pleine échelle de 4095). Les canaux PWM restent au broker (§3).
 *Exemple* : `controller::kAdcMaxCount` vaut 4095 parce que la largeur est de 12 bits.
@@ -201,6 +201,22 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 - **Les positions** (patte du boîtier, patte du module) sont des faits du boîtier ou du module. Elles iront dans leur table si le guide ou les logs en ont besoin.
 
 *Exemple* : la patte 25 du WROOM-32E, marquée « IO0 », s'écrit `0` ; les logs l'affichent `GPIO0` (`controller::pinName`), ou son nom sur le support (`controller::carrierName`).
+
+**R12 — Quatre niveaux, chacun dans ses fichiers** (propriétaire, 2026-12-30) :
+
+| Niveau | Exemple | Fichier | Ce qu'il dit | Sur quoi il repose |
+|---|---|---|---|---|
+| la puce | ESP32-D0WD-V3 | `controllers/esp32/esp32.h` | une ligne par GPIO : son nom, ses capacités | rien |
+| le module | ESP32-WROOM-32E | `controllers/esp32/modules/` | ses broches occupées, le nom des GPIO sur lui | une puce |
+| la devboard | ESP32-DevKitC V4 | `controllers/esp32/devboards/` | ce qu'elle prend en plus, le nom des GPIO sur elle | un module, ou directement une puce |
+| la carte du projet | ESP32_8M_6S | `machines/config/boards/` | ses ports, plus tard | le support le plus proche |
+
+- **Pas de clone de puce** (propriétaire) : chaque puce de la famille est écrite en entier. Toutes dérivent du D0WD-V3, la puce nue (rien dans son boîtier), et le fichier le dit. Une puce ne diffère de lui que par les broches de sa mémoire intégrée, toutes interdites (fiche v5.3, tableau 2-5) : le D0WDRH2-V3 (2 Mo de PSRAM : GPIO6, 7, 8, 9, 10, 16) et l'U4WDH (4 Mo de flash : GPIO6, 7, 8, 11, 16, 17 ; 9 et 10 libres). Le test le vérifie, avec la liste du tableau réécrite comme oracle. Pas écrits : les modèles NRND et EOL (tableau 1-1), les mêmes lignes que le D0WD-V3 quand rien n'est dans leur boîtier.
+- **Le module et la devboard ne se confondent jamais** : deux sous-dossiers, et une sorte dans le code (`ControllerCarrier::kind`, `MODULE` ou `DEVBOARD`). Un module repose sur une puce, et sur rien d'autre ; une devboard sur un module ou sur une puce, exactement l'un des deux, jamais sur une autre devboard (`carrierProblem`).
+- **Tous les niveaux parlent des GPIO de la puce** : aucun ne renumérote. Le long de la chaîne, une broche est occupée si un niveau la prend (ou si elle n'existe pas) ; son nom est celui du niveau le plus proche qui la nomme, sinon celui de la puce ; ses capacités sont celles de sa puce, un support ne change pas le silicium.
+- **Une broche peut être nommée et occupée** : l'ESP32-DevKitC sort GPIO6 à 11 (la flash) sous les noms `SD2`, `CMD`, `CLK`…
+- **Une famille de plus** (un ESP32-C3) : un dossier `controllers/esp32c3/`, la même forme, une ligne de plus dans `controller.h`. Ses faits sont à relever dans sa fiche ; à savoir déjà : pas de Bluetooth classique, donc pas de manette PS4.
+- **Vu au test, corrigé avant le commit** : `isBusy()` disait libre une broche qui n'existe pas (une ligne vide n'a rien d'interdit) ; une broche qui n'existe pas compte maintenant comme occupée.
 
 **Pour l'étape (b)** : les ports désigneront leurs broches par le nom du contrôleur, pas par un nombre nu.
 
