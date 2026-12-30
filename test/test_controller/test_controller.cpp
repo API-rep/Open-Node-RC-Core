@@ -12,7 +12,7 @@
  *     RTC pins (rtc_io_num_map), the touch pads (touch_sensor_channel_io_map);
  *   - the routed capabilities follow the direction of their pin;
  *   - a capability is in one state at most;
- *   - a pin that exists has its name in the datasheet (GPIOn);
+ *   - a pin that exists has its name in the datasheet (GPIOn), and a constant of that name;
  *   - a chip differs from the base of its family only on the pins of its in-package memory, all
  *     forbidden (table 2-5 of the datasheet, restated here);
  *   - the carriers: their rules, the chain (the chip, the busy pins, the names);
@@ -239,6 +239,47 @@ void test_a_pin_is_named_as_in_the_datasheet()
 }
 
 
+	// Rb6: a constant GPIOn per pin that exists, its value the pin of that name
+struct NamedPin {
+	uint8_t     pin;
+	const char* name;
+};
+
+#define NAMED_PIN(n) { GPIO##n, "GPIO" #n }
+
+static const NamedPin kNamedPins[] = {
+	NAMED_PIN(0),  NAMED_PIN(1),  NAMED_PIN(2),  NAMED_PIN(3),  NAMED_PIN(4),  NAMED_PIN(5),
+	NAMED_PIN(6),  NAMED_PIN(7),  NAMED_PIN(8),  NAMED_PIN(9),  NAMED_PIN(10), NAMED_PIN(11),
+	NAMED_PIN(12), NAMED_PIN(13), NAMED_PIN(14), NAMED_PIN(15), NAMED_PIN(16), NAMED_PIN(17),
+	NAMED_PIN(18), NAMED_PIN(19), NAMED_PIN(20), NAMED_PIN(21), NAMED_PIN(22), NAMED_PIN(23),
+	NAMED_PIN(25), NAMED_PIN(26), NAMED_PIN(27),
+	NAMED_PIN(32), NAMED_PIN(33), NAMED_PIN(34), NAMED_PIN(35), NAMED_PIN(36), NAMED_PIN(37),
+	NAMED_PIN(38), NAMED_PIN(39),
+};
+
+#undef NAMED_PIN
+
+void test_a_pin_constant_is_the_pin_of_its_name()
+{
+	uint64_t seen = 0u;
+
+	resetFails();
+
+	for (const NamedPin& p : kNamedPins) {
+		if (p.pin >= kPinCount || kPins[p.pin].infoName == nullptr || strcmp(kPins[p.pin].infoName, p.name) != 0) {
+			if (s_fails++ == 0u) { snprintf(s_msg, sizeof(s_msg), "%s = %u: not the pin of that name", p.name, p.pin); }
+		}
+		else if ((seen >> p.pin) & 1ULL) {
+			if (s_fails++ == 0u) { snprintf(s_msg, sizeof(s_msg), "%s: two constants for one pin", p.name); }
+		}
+		seen |= 1ULL << p.pin;
+	}
+
+	endTest();
+	TEST_ASSERT_MESSAGE(seen == SOC_GPIO_VALID_GPIO_MASK, "a pin that exists without its constant");
+}
+
+
 	// R12: a chip is the base of its family but for its in-package memory, every capability forbidden
 void test_a_chip_differs_from_the_base_only_by_its_in_package_memory()
 {
@@ -376,6 +417,7 @@ void setup() {
 	RUN_TEST(test_rtc_matches_the_map_of_the_idf);
 	RUN_TEST(test_the_routed_capabilities_follow_the_direction_of_their_pin);
 	RUN_TEST(test_a_pin_is_named_as_in_the_datasheet);
+	RUN_TEST(test_a_pin_constant_is_the_pin_of_its_name);
 	RUN_TEST(test_a_chip_differs_from_the_base_only_by_its_in_package_memory);
 	RUN_TEST(test_the_carriers_of_the_project_are_right);
 	RUN_TEST(test_the_rules_of_the_carriers_refuse_the_wrong_ones);

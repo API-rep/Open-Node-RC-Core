@@ -538,6 +538,49 @@ static constexpr ControllerChip kU4wdh = {
 static constexpr uint8_t              kPinCount = SOC_GPIO_PIN_COUNT;   ///< the pins of the family, numbered from 0
 static constexpr const ControllerPin* kPins     = esp32::kRowsD0wdV3;   ///< the lines of the base, D0WD-V3: the names of the pins, the same on every chip of the family
 
+	/// The pins by their name in the datasheet: a board writes GPIO32, never 32.  One per pin that
+	/// exists; test_controller checks each one against its line.
+static constexpr uint8_t GPIO0  = 0;
+static constexpr uint8_t GPIO1  = 1;
+static constexpr uint8_t GPIO2  = 2;
+static constexpr uint8_t GPIO3  = 3;
+static constexpr uint8_t GPIO4  = 4;
+static constexpr uint8_t GPIO5  = 5;
+static constexpr uint8_t GPIO6  = 6;
+static constexpr uint8_t GPIO7  = 7;
+static constexpr uint8_t GPIO8  = 8;
+static constexpr uint8_t GPIO9  = 9;
+static constexpr uint8_t GPIO10 = 10;
+static constexpr uint8_t GPIO11 = 11;
+static constexpr uint8_t GPIO12 = 12;
+static constexpr uint8_t GPIO13 = 13;
+static constexpr uint8_t GPIO14 = 14;
+static constexpr uint8_t GPIO15 = 15;
+static constexpr uint8_t GPIO16 = 16;
+static constexpr uint8_t GPIO17 = 17;
+static constexpr uint8_t GPIO18 = 18;
+static constexpr uint8_t GPIO19 = 19;
+static constexpr uint8_t GPIO20 = 20;
+static constexpr uint8_t GPIO21 = 21;
+static constexpr uint8_t GPIO22 = 22;
+static constexpr uint8_t GPIO23 = 23;
+// GPIO24  does not exist on the chip (SOC_GPIO_VALID_GPIO_MASK)
+static constexpr uint8_t GPIO25 = 25;
+static constexpr uint8_t GPIO26 = 26;
+static constexpr uint8_t GPIO27 = 27;
+// GPIO28  does not exist on the chip (SOC_GPIO_VALID_GPIO_MASK)
+// GPIO29  does not exist on the chip (SOC_GPIO_VALID_GPIO_MASK)
+// GPIO30  does not exist on the chip (SOC_GPIO_VALID_GPIO_MASK)
+// GPIO31  does not exist on the chip (SOC_GPIO_VALID_GPIO_MASK)
+static constexpr uint8_t GPIO32 = 32;
+static constexpr uint8_t GPIO33 = 33;
+static constexpr uint8_t GPIO34 = 34;
+static constexpr uint8_t GPIO35 = 35;
+static constexpr uint8_t GPIO36 = 36;
+static constexpr uint8_t GPIO37 = 37;
+static constexpr uint8_t GPIO38 = 38;
+static constexpr uint8_t GPIO39 = 39;
+
 	// The UART
 static constexpr uint8_t kUartCount  = SOC_UART_NUM;                     ///< the UART of the chip
 static constexpr int8_t  kUart0TxPin = UART_NUM_0_TXD_DIRECT_GPIO_NUM;   ///< the TX pin of UART0, wired to the USB bridge of most boards
