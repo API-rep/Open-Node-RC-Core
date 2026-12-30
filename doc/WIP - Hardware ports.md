@@ -191,3 +191,21 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 *Exemple* : `ESP32_8M_6S` ne déclare rien et prend la valeur de la puce.
 
 **R10 — Le firmware ne change pas de comportement.** La preuve : pytest inchangé, les 10 envs compilent, les 10 suites Unity passent, et le journal du registre des broches au boot est le même, sauf sa capacité (32 → 40).
+- **Constaté au code** : `pin_reg_dump()` n'est appelé nulle part, et le boot n'affiche jamais le registre. La preuve du journal est remplacée : le firmware du Volvo flashé sur la carte de test boote sans aucune ligne `[pin_reg]` ni `[UART_PORT]` d'erreur, et ses 8 drivers s'attachent sur les mêmes broches.
+
+**R11 — Une broche est désignée par l'identifiant de son contrôleur, celui de sa fiche et de ses registres** (propriétaire, 2026-12-30). Jamais par sa position sur le boîtier ou sur le module, jamais par un nom de carte (`D4`, `A0`, la sérigraphie).
+- **Une définition par puce** : chaque ligne porte le nom de la broche dans la fiche (`GPIO12` sur l'ESP32 ; plus tard, sur un ATSAM ou un STM32, le port et le bit, `PA05`). Dans le code, une broche est l'index de sa ligne.
+- **Un mappeur par support** (module ou devboard), plusieurs par puce : le nom de chaque broche de la puce sur ce support (`IO0`, `SENSOR_VP`, une sérigraphie). Sans table, il est symétrique : le nom de la puce. Pour l'instant, celui du WROOM-32E est symétrique.
+- **Le mappeur ne remplace pas les broches occupées** : un support peut nommer une broche occupée (l'ESP32-DevKitC sort GPIO6 à GPIO11, ceux de la flash, sous les noms `SD2`, `CMD`, `CLK`…). Les deux faits vivent dans la même structure, celle du support.
+- **Un garde au build** : si le cœur Arduino remappe les broches d'une carte (`BOARD_HAS_PIN_REMAP` sans `BOARD_USES_HW_GPIO_NUMBERS`, l'Arduino Nano ESP32), `controller.h` arrête la compilation. `pinMode(2)` y viserait D2, pas GPIO2. La macro vient d'un flag de build (le manifeste de la carte) : elle est vue partout.
+- **Les positions** (patte du boîtier, patte du module) sont des faits du boîtier ou du module. Elles iront dans leur table si le guide ou les logs en ont besoin.
+
+*Exemple* : la patte 25 du WROOM-32E, marquée « IO0 », s'écrit `0` ; les logs l'affichent `GPIO0` (`controller::pinName`), ou son nom sur le support (`controller::carrierName`).
+
+**Pour l'étape (b)** : les ports désigneront leurs broches par le nom du contrôleur, pas par un nombre nu.
+
+**Laissé à la décision du propriétaire** (étape (a)) :
+- la suite `test_combus_loopback` garde une copie morte de `UartMaxPorts` dans son `config/config.h` : personne ne la lit ;
+- la carte ne nomme pas encore son module : à l'étape (d), une fois vérifié celui de l'`ESP32_8M_6S`.
+
+**Pour l'étape (e) des feux** (branche `light-rework`) : l'étape (a) touche `pin_reg.h`, `pin_reg.cpp` et `pin_struct.h`, mais seulement dans leurs commentaires (`PinRegMaxEntry` devient `controller::kPinCount`). `DriverPort`, `PortExpander` et `port_provider` ne changent pas.
