@@ -119,7 +119,7 @@ Hors du projet : `PwmBroker` (librairie externe) lit `LEDC_CHANNEL_MAX` d'IDF di
 - une capacité à risque (une broche de strapping qui sort : `ESP32_8M_6S` utilise 0, 2, 12 et 15, et ça marche) : alerte ;
 - l'ADC2 avec le WiFi ou ESP-NOW actifs : refus. Avec le Bluetooth seul (la PS4) : à vérifier dans la fiche avant d'écrire la règle.
 
-**Le module de l'`ESP32_8M_6S` : à vérifier** (le propriétaire le lira sur le module). Sur un WROVER, les broches 16 et 17 sont prises par la PSRAM, et elles servent à SRV-2B et SRV-3B, jamais essayés : un défaut de conception possible de la carte. Les bancs sont des modules nus et ne disent rien de cette carte.
+**Le module de l'`ESP32_8M_6S` : vérifié le 2026-12-30** (propriétaire). C'est une devboard NodeMCU 38 broches avec un WROOM-32, comme les bancs (R12) : pas de PSRAM, donc les broches 16 et 17 de SRV-2B et SRV-3B sont libres. La crainte d'un WROVER est levée.
 
 ---
 
@@ -219,10 +219,70 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 - **Vu au test, corrigé avant le commit** : `isBusy()` disait libre une broche qui n'existe pas (une ligne vide n'a rien d'interdit) ; une broche qui n'existe pas compte maintenant comme occupée.
 - **Les cartes du projet** (propriétaire, 2026-12-30) : les bancs de test et l'`ESP32_8M_6S` reposent sur une devboard clone « NodeMCU 38 broches » (`devboards/nodemcu32_38.h`), qui porte un ESP32-WROOM-32 sans E (`modules/wroom32.h`). Sans fiche : la puce est une D0WD-V3 rev v3.1 et la flash 4 Mo externe (esptool sur la carte de test) ; les broches occupées sont celles du 32E (6 à 11 pour la flash, sorties en SD0 à SD3, CMD, CLK ; 20, 37 et 38 non sorties). LED sur GPIO2 et bouton BOOT sur GPIO0 : déjà à risque sur la puce, rien de plus sur la devboard.
 
-**Pour l'étape (b)** : les ports désigneront leurs broches par le nom du contrôleur, pas par un nombre nu.
+**Pour l'étape (b)** : les ports désigneront leurs broches par le nom du contrôleur, pas par un nombre nu (§7, Rb6).
 
 **Laissé à la décision du propriétaire** (étape (a)) :
 - la suite `test_combus_loopback` garde une copie morte de `UartMaxPorts` dans son `config/config.h` : personne ne la lit ;
 - la carte ne nomme pas encore son support : à l'étape (d) ; celui de l'`ESP32_8M_6S` est connu (la NodeMCU 38 broches, ci-dessus).
 
 **Pour l'étape (e) des feux** (branche `light-rework`) : l'étape (a) touche `pin_reg.h`, `pin_reg.cpp` et `pin_struct.h`, mais seulement dans leurs commentaires (`PinRegMaxEntry` devient `controller::kPinCount`). `DriverPort`, `PortExpander` et `port_provider` ne changent pas.
+
+---
+
+## 7. L'étape (b) : les règles des ports (2026-12-30)
+
+Écrites selon ia-guidelines §3.7, d'après les décisions du propriétaire du 2026-12-30. (b) se fait maintenant, sans attendre la PCA9685 (propriétaire : la carte arrive à la fin de ses vacances) : c'est l'étape (e) des feux qui se posera sur le port générique (Rb9).
+
+**Rb1 — Un port est un connecteur, décrit une fois, de façon générique.** Une structure `BoardPort` : son nom sérigraphié, ce que son signal sait faire (Rb2), la nature de ce signal (Rb3), son alimentation s'il en porte une (Rb3), et un pointeur vers l'électronique de la carte qui se trouve derrière lui. Une seule table de ports par carte, indexée par un enum de la carte ; elle remplace `drvPortArray` et `srvPortArray`.
+- **L'électronique derrière le port est typée** (propriétaire : le type est connu, le traitement se personnalise) : un `std::variant` de pointeurs vers une structure par sorte. Pour (b) :
+  - `BridgeOut`, une voie d'un pont en H : sa broche PWM et sa banque (`DriverBank` : le modèle de driver, le frein de son canal, EN, SLP, FLT), décrite une fois pour les ports qui la partagent ;
+  - `DirectPins`, de 1 à 4 broches directes du contrôleur, dans l'ordre du connecteur (le principe des JST PH à 2, 3 ou 4 broches) : le signal d'un port servo (une broche), une UART (TX, RX), un I2C (SDA, SCL). Plus de 4 broches : à voir plus tard (propriétaire) ;
+  - `ExpanderOut`, un canal d'expandeur : il remplace `std::optional<PortExpander>`, `PortExpander` garde sa forme.
+- **Pas de `std::optional` « au cas où »** (propriétaire) : chaque sorte n'a que ses vrais champs. Un champ n'est facultatif que si le matériel lui-même peut ne pas l'avoir.
+
+*Exemple* : `{ .infoName = "M-1A", .caps = TWO_WAY_PWM | ONE_WAY_PWM | ON_OFF, .level = POWER, .hw = &m1a }`, où `m1a` est une `BridgeOut` (GPIO32, la banque A).
+
+**Rb2 — `PortCap` est un masque de ce que le signal du port sait faire, pour toutes les familles.** Il passe sur 16 bits et garde ses valeurs : `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`. Il gagne les entrées : `DIGITAL_IN`, `PULSE_IN` (une voie de récepteur RC), `ANALOG_IN` ; et les bus : `UART`, `I2C` (plus tard `SPI`, `CAN`, `ONE_WIRE`, quand un device les demandera). C'est l'électronique de la carte qui les fixe : une sortie bufferisée ne lit rien. Le contrôle contre la ligne de la broche vient à l'étape (d).
+
+*Exemples* : SRV-1A offre `SERVO_SIG | ONE_WAY_PWM | ON_OFF | DIGITAL_IN | PULSE_IN` ; M-1A n'offre aucune entrée ; COM/GPIO (GPIO18, GPIO13) offre `UART | I2C | ON_OFF | DIGITAL_IN`.
+
+**Rb3 — Le signal d'un port a une nature électrique, `LOGIC` ou `POWER`, et le port peut porter une alimentation** (propriétaire).
+- **`LOGIC`** : le signal est au niveau du contrôleur, quelques mA, sans charge (le signal d'un port servo, une entrée).
+- **`POWER`** : le signal porte lui-même la charge, à la tension d'alimentation et au courant de la charge (une sortie de pont en H, un MOSFET).
+- **Une nature par port, par construction** : un champ `level`, pas deux bits.
+- **L'alimentation** : un port `LOGIC` peut porter, sur son connecteur, une alimentation de puissance à côté de son signal (le connecteur servo : signal, VCC du rail, GND). C'est un fait du port, `supply` : le rail qu'il porte (son nom, sa mesure), ou `nullptr`. Un module relais prend son signal sur la broche et son courant sur le rail.
+- **Une sortie `POWER` ne remplace pas une sortie `LOGIC`** : elle monte à la tension du moteur, qui peut détruire une entrée logique.
+
+- **La nature dit ce qu'est électriquement le signal, la capacité ce qu'il transporte** (question du propriétaire, le 1-Wire) : un 1-Wire en alimentation parasite reste `LOGIC` (le capteur puise quelques mA sur sa ligne de données ; un pull-up fort serait une sorte d'électronique de plus derrière le port) ; des données sur un rail d'alimentation (le DCC) sont `POWER`, la capacité dit le protocole.
+
+*Exemples* : M-1A est `POWER`, sans `supply` ; SRV-1A est `LOGIC`, avec le rail A (sa mesure : GPIO39).
+
+**Rb4 — Un device désigne un port et demande ce qu'il lui faut.** `DcDevice` et `SrvDevice` pointent vers un `BoardPort` (champ `port`, à la place de `drvPort` et `srvPort`) ; un port de communication (`ComPortCfg`) aussi, au lieu de porter ses broches, et le transport (l'UART, son débit) reste à `ComPort`. Le device demande :
+- une capacité (sa `DcDrvSignal`, par `portCapOf()` ; `SERVO_SIG` pour un servo) ;
+- une nature : `POWER` par défaut pour un `DcDevice` (les moteurs, une bobine de relais nue, une lampe), `LOGIC` pour un `SrvDevice` ; un `DcDevice` peut demander `LOGIC` (un module relais) ;
+- une alimentation sur le port, s'il en a besoin : oui par défaut pour un `SrvDevice` (un servo prend son courant sur son connecteur), non pour un `DcDevice`.
+
+**Rb5 — Le boot vérifie l'accord, et la sorte de l'électronique choisit le traitement.**
+- Refus, avec le device et le port nommés : une capacité que le port n'offre pas ; un device `LOGIC` sur un port `POWER` (la tension) ; un device `POWER` sur un port `LOGIC` (le courant) ; une alimentation demandée sur un port qui n'en porte pas ; une sorte d'électronique qui ne sait pas servir le device.
+- Les accords servis en (b) : un `DcDevice` sur une `BridgeOut` (DcMotorCore, comme aujourd'hui) ; un `DcDevice` `ON_OFF` ou `ONE_WAY_PWM` sur des `DirectPins` (une sortie directe) ; un `DcDevice` sur une `ExpanderOut` (le fournisseur) ; un `SrvDevice` sur des `DirectPins` ; une UART sur des `DirectPins` à deux broches.
+- Le contrôle est une fonction pure (`portProblem(device, port)` ou proche), qui étend `dc_dev_problem()` : testable sans matériel.
+- **Le contrôle reste au boot** (propriétaire) : celui d'aujourd'hui, étendu à ces accords. Il migrera au builder quand on l'implémentera, avec la question d'une config modifiée en marche.
+- La forme du refus (un log, puis la santé) est celle de l'étape (c) ; (b) garde le comportement actuel d'un device refusé.
+
+*Exemple* : le relais du POWER_SW, un module relais, est un `DcDevice` `ON_OFF` `LOGIC` sur SRV-1A, avec le rail ; le même relais sur M-1A est refusé (un device `LOGIC` sur un port `POWER`).
+
+**Rb6 — Les broches s'écrivent par le nom du contrôleur** (R11). Des constantes `controller::GPIO0` à `controller::GPIO39`, écrites pour la famille dans `esp32.h`, sans constante pour une broche qui n'existe pas. `test_controller` vérifie que chaque nom donne le bon numéro. Les cartes écrivent `GPIO32`, plus jamais `32`.
+
+**Rb7 — Pas de ports logiques** (`DC_OUT_3`, WIP Master §3 bis) pour l'instant (propriétaire : on tente comme ça). L'`envCfg` existe une fois par instance de carte, et cite l'enum des ports de sa carte.
+
+**Rb8 — Chaque structure va avec son module** (propriétaire : `include/` se vide de ses structures, sauf les cas très génériques) :
+- `BoardPort`, `PortCap`, la nature et le rail : un fichier du cœur, `core/system/hw/board_port.h` ;
+- `BridgeOut` et `DriverBank` avec `drv_dev`, `DirectPins` avec `board_port.h` (elle sert plusieurs familles), `ExpanderOut` avec `port_provider` ;
+- `DcDevice` et `SrvDevice`, touchés par (b), quittent `include/struct/machines_struct.h` pour les en-têtes de leurs modules ;
+- `DriverPort` et `ServoPort` disparaissent ; `Board` reste à sa place (générique) et pointe vers la table des ports.
+
+**Rb9 — Ce qui reste hors de (b)** : la réservation des broches des ports, et la priorité (c) : (b) décrit les connecteurs, bus compris, mais ne change pas qui réclame quoi ; le connecteur USB, un port de la devboard (le pont USB-série sur l'UART0), que la carte réservera en (c) ; les mesures de batterie et les switches ; la priorité et la forme du refus (c) ; le contrôle des broches contre le contrôleur (d) ; `SerialExt`, `esc_init`, `PinDesc` (e). Le modèle POWER_SW (commenté dans l'`envCfg`) prend la nouvelle forme. La PCA9685 de `light-rework` se posera en `ExpanderOut` : `DriverPort` et le champ `expander` disparaissent, à noter au WIP Light rework.
+
+**Rb10 — Le firmware ne change pas de comportement, et les nouveaux contrôles sont prouvés.**
+- Comme R10 : pytest inchangé, les 10 envs compilent, les suites Unity passent, et le firmware du Volvo flashé sur la carte de test boote avec ses 8 drivers sur les mêmes broches.
+- Une suite de test pour le contrôle de Rb5, sans cavalier : chaque refus et chaque accord, et un mutant pour chacun.
