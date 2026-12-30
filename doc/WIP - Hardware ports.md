@@ -217,11 +217,12 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 - **Une broche peut être nommée et occupée** : l'ESP32-DevKitC sort GPIO6 à 11 (la flash) sous les noms `SD2`, `CMD`, `CLK`…
 - **Une famille de plus** (un ESP32-C3) : un dossier `controllers/esp32c3/`, la même forme, une ligne de plus dans `controller.h`. Ses faits sont à relever dans sa fiche ; à savoir déjà : pas de Bluetooth classique, donc pas de manette PS4.
 - **Vu au test, corrigé avant le commit** : `isBusy()` disait libre une broche qui n'existe pas (une ligne vide n'a rien d'interdit) ; une broche qui n'existe pas compte maintenant comme occupée.
+- **Les cartes du projet** (propriétaire, 2026-12-30) : les bancs de test et l'`ESP32_8M_6S` reposent sur une devboard clone « NodeMCU 38 broches » (`devboards/nodemcu32_38.h`), qui porte un ESP32-WROOM-32 sans E (`modules/wroom32.h`). Sans fiche : la puce est une D0WD-V3 rev v3.1 et la flash 4 Mo externe (esptool sur la carte de test) ; les broches occupées sont celles du 32E (6 à 11 pour la flash, sorties en SD0 à SD3, CMD, CLK ; 20, 37 et 38 non sorties). LED sur GPIO2 et bouton BOOT sur GPIO0 : déjà à risque sur la puce, rien de plus sur la devboard.
 
 **Pour l'étape (b)** : les ports désigneront leurs broches par le nom du contrôleur, pas par un nombre nu.
 
 **Laissé à la décision du propriétaire** (étape (a)) :
 - la suite `test_combus_loopback` garde une copie morte de `UartMaxPorts` dans son `config/config.h` : personne ne la lit ;
-- la carte ne nomme pas encore son module : à l'étape (d), une fois vérifié celui de l'`ESP32_8M_6S`.
+- la carte ne nomme pas encore son support : à l'étape (d) ; celui de l'`ESP32_8M_6S` est connu (la NodeMCU 38 broches, ci-dessus).
 
 **Pour l'étape (e) des feux** (branche `light-rework`) : l'étape (a) touche `pin_reg.h`, `pin_reg.cpp` et `pin_struct.h`, mais seulement dans leurs commentaires (`PinRegMaxEntry` devient `controller::kPinCount`). `DriverPort`, `PortExpander` et `port_provider` ne changent pas.

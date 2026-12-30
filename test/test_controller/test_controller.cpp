@@ -30,6 +30,8 @@
 
 #include <core/system/hw/controllers/controller.h>
 #include <core/system/hw/controllers/esp32/modules/wroom32e.h>
+#include <core/system/hw/controllers/esp32/modules/wroom32.h>
+#include <core/system/hw/controllers/esp32/devboards/nodemcu32_38.h>
 
 #include <soc/soc_caps.h>              // SOC_GPIO_VALID_GPIO_MASK, SOC_GPIO_VALID_OUTPUT_GPIO_MASK
 #include <soc/dac_channel.h>           // DAC_CHANNEL_1_GPIO_NUM, DAC_CHANNEL_2_GPIO_NUM
@@ -289,6 +291,10 @@ void test_the_carriers_of_the_project_are_right()
 {
 	TEST_ASSERT_NULL_MESSAGE(carrierProblem(esp32::kWroom32E), "WROOM-32E");
 	TEST_ASSERT_TRUE_MESSAGE(chipOf(esp32::kWroom32E) == &esp32::kD0wdV3, "the chip of the WROOM-32E");
+	TEST_ASSERT_NULL_MESSAGE(carrierProblem(esp32::kWroom32), "WROOM-32");
+	TEST_ASSERT_TRUE_MESSAGE(chipOf(esp32::kWroom32) == &esp32::kD0wdV3, "the chip of the WROOM-32");
+	TEST_ASSERT_NULL_MESSAGE(carrierProblem(esp32::kNodeMcu32_38), "NodeMCU-32 38 pins");
+	TEST_ASSERT_TRUE_MESSAGE(chipOf(esp32::kNodeMcu32_38) == &esp32::kD0wdV3, "the chip of the NodeMCU-32 38 pins");
 	TEST_ASSERT_NULL_MESSAGE(carrierProblem(kDevOnModule), "a devboard on a module");
 	TEST_ASSERT_NULL_MESSAGE(carrierProblem(kDevOnChip), "a devboard on a chip");
 }
@@ -317,6 +323,8 @@ void test_a_pin_is_busy_when_one_level_of_the_chain_takes_it()
 	TEST_ASSERT_FALSE_MESSAGE(isBusy(kDevOnChip, 9u),   "free on the U4WDH");
 	TEST_ASSERT_TRUE_MESSAGE(isBusy(kDevOnChip, 24u),   "a pin that does not exist");
 	TEST_ASSERT_TRUE_MESSAGE(isBusy(esp32::kWroom32E, 37u), "not led out by the WROOM-32E");
+	TEST_ASSERT_TRUE_MESSAGE(isBusy(esp32::kNodeMcu32_38, 9u),  "led out as SD2, wired to the flash of its module");
+	TEST_ASSERT_FALSE_MESSAGE(isBusy(esp32::kNodeMcu32_38, 2u), "the LED: at risk on the chip, not busy");
 }
 
 
@@ -330,6 +338,7 @@ void test_a_pin_takes_the_name_of_the_nearest_level()
 
 	for (uint8_t pin = 0u; pin < kPinCount; ++pin) {
 		TEST_ASSERT_EQUAL_STRING_MESSAGE(pinName(pin), carrierName(esp32::kWroom32E, pin), "WROOM-32E, symmetric");
+		TEST_ASSERT_EQUAL_STRING_MESSAGE(pinName(pin), carrierName(esp32::kNodeMcu32_38, pin), "NodeMCU-32 38 pins, symmetric");
 	}
 }
 
