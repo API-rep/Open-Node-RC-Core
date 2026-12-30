@@ -76,7 +76,7 @@ static const char* owner_name(PinOwner o) {
  *   The cursor is reset to 0 — any previous content is discarded.
  *
  *   Must be called exactly once per environment, before any `pin_claim()`.
- *   `size` should match the board-level `PinRegMaxEntry` constant.
+ *   `size` is the number of pins of the controller (`controller::kPinCount`).
  *
  * @param reg   Registry to initialise (output).
  * @param size  Number of slots to allocate (= max claimable pins).

@@ -171,7 +171,7 @@
   // Values from ESP32_8M_6S.h, included via envCfg.h → boards.h.
   // Port names are the silkscreen texts of the board (UART1 is not wired on it).
   const ComPortCfg comPorts[] = {
-  	ComPortCfg::makeUart("USB",      { 0, Txd0Pin,   Rxd0Pin,   UartMaxBaud }),  // UART0 — USB / debug serial
+  	ComPortCfg::makeUart("USB",      { 0, controller::kUart0TxPin, controller::kUart0RxPin, UartMaxBaud }),  // UART0 — USB / debug serial
   	ComPortCfg::makeUart("COM/GPIO", { 2, TxdExtPin, RxdExtPin, UartMaxBaud }),  // UART2 — extension port / ComBus link
   };
 

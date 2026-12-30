@@ -10,6 +10,7 @@
 #include <core/system/hw/transport/uart_port.h>
 #include <core/system/combus/combus_init.h>
 #include <core/system/hw/pin_reg.h>
+#include <core/system/hw/controllers/controller.h>   // controller::kPinCount
 
 // =============================================================================
 // 1. SINGLETON
@@ -31,7 +32,7 @@ PinReg pinReg;  ///< Board-level GPIO registry for the machine environment.
 void sys_init() {
 
 	// --- 1. Pin registry (no deps: pure RAM init, first in sequence) ---
-	pin_reg_init(pinReg, PinRegMaxEntry);
+	pin_reg_init(pinReg, controller::kPinCount);   // one slot per pin of the controller
 
 	// --- 2. Register the shared UART port pool (before any uart_port_init() claim) ---
 	hw_init_com();

@@ -21,6 +21,7 @@
   #include <struct/struct.h>
   #include <defs/defs.h>
   #include <machines/config/boards/drivers/drivers.h>
+  #include <core/system/hw/controllers/controller.h>   // the controller of the board: its pins, its UART, its ADC
   #include <Arduino.h>
 
 
@@ -36,9 +37,6 @@
    * - if a entry is not used :
    *   -> set  .devicePtr = nullptr
    */
-
-   	/// Onboard logic voltage reference (V)
-  static constexpr float AdcRefVoltage = 3.3f;
 
   /**
    * DC drivers configuration section
@@ -97,9 +95,8 @@
    * Can be use for serial connection, I2C, extension board output... 
    */
 
-    // built-in ESP32 ESP32-DevKitC V4 built-in serial port (connected to USB port).
-  static constexpr int8_t Txd0Pin = 1;    // ESP32 built-in TX pin
-  static constexpr int8_t Rxd0Pin = 3;    // ESP32 built-in RX pin
+    // The serial port of the USB connector: UART0, on the pins of the controller
+    // (controller::kUart0TxPin, controller::kUart0RxPin).
 
     // Extension port — UART link to the sound node (or any future ext device).
   inline HardwareSerial& SerialExt = Serial2;       // SerialExt maps to the physical UART port
@@ -109,12 +106,6 @@
 
     // General UART hardware ceiling for all ext/com ports on this board.
   static constexpr uint32_t UartMaxBaud = 115200u;  // hardware ceiling for all UART links on this board
-
-    // Maximum number of simultaneously UART ports on this board (including Serial0/USB).
-  static constexpr uint8_t  UartMaxPorts = 3u;
-
-    // Pin registry capacity — ESP32 has 40 GPIOs, 32 slots covers all usable pins.
-  static constexpr uint8_t  PinRegMaxEntry = 32u;
 
     // servo power sensing pins (also used by VBatSrvACfg / VBatSrvBCfg)
   static constexpr uint8_t SrvASensePin  = 39;  // SRV-A power rail ADC sense pin

@@ -176,7 +176,7 @@
       {   // VBAT_MAIN — main battery (pin 36, 10k/1.5k divider)
         .infoName      = "Main battery",
         .pin           = VBatSensePin,
-        .adcRefVoltage = AdcRefVoltage,
+        .adcRefVoltage = controller::kAdcFullScaleVolt,
         .hsResOhm      = 10000,
         .lsResOhm      = 1500,
         .diodeDrop     = 0.00f,
@@ -189,7 +189,7 @@
       {   // VBAT_SRV_A — servo channel A power rail
         .infoName      = "Servo A power",
         .pin           = SrvASensePin,
-        .adcRefVoltage = AdcRefVoltage,
+        .adcRefVoltage = controller::kAdcFullScaleVolt,
         .hsResOhm      = 10000,
         .lsResOhm      = 1500,
         .diodeDrop     = 0.00f,
@@ -202,7 +202,7 @@
       {   // VBAT_SRV_B — servo channel B power rail
         .infoName      = "Servo B power",
         .pin           = SrvBSensePin,
-        .adcRefVoltage = AdcRefVoltage,
+        .adcRefVoltage = controller::kAdcFullScaleVolt,
         .hsResOhm      = 10000,
         .lsResOhm      = 1500,
         .diodeDrop     = 0.00f,

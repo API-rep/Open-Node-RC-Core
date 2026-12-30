@@ -94,13 +94,6 @@ void uart_port_register_pool(UartCtx* buffer, uint8_t capacity);
 // =============================================================================
 
 /**
- * @brief ESP32 exposes 3 UART peripherals (Serial/Serial1/Serial2), matching
- *   uart_serial_for(). Fixed architectural fact, useful when sizing a
- *   board's own comPorts[] table.
- */
-static constexpr uint8_t UartHwChannelMax = 3u;
-
-/**
  * @brief Initialize a UART port and return a claimed ComPort*.
  *
  * @details Calls serial.begin() once and registers the port in the pool

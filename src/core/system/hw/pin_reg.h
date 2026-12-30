@@ -19,7 +19,7 @@
  *   Typical init sequence — GPIO27 shared between RGB LED and coupler sense:
  *   @code
  *       PinReg pinReg;
- *       pin_reg_init(pinReg, PinRegMaxEntry);
+ *       pin_reg_init(pinReg, controller::kPinCount);
  *
  *       // 1. Critical peripherals first (fatal on conflict)
  *       //    kPinsSerial[] lists GPIO1, 3, 16 — always unique, critical=true
@@ -54,7 +54,7 @@
  *       PinReg pinReg;         // SoC GPIOs 0-39
  *       PinReg pinRegExpander; // e.g. PCF8574 virtual ports 0-7
  *
- *       pin_reg_init(pinReg,        PinRegMaxEntry);
+ *       pin_reg_init(pinReg,        controller::kPinCount);
  *       pin_reg_init(pinRegExpander, 8u);
  *   @endcode
  *   Each peripheral init that targets the expander receives `pinRegExpander&`
@@ -78,7 +78,7 @@
  *   and fills all slots with `PIN_SLOT_EMPTY`.
  *
  * @param pinReg  Pin registry container to initialise.
- * @param size    Number of slots (= board's `PinRegMaxEntry`).
+ * @param size    Number of slots (= `controller::kPinCount`, one per pin of the controller).
  */
 
 void pin_reg_init(PinReg& pinReg, uint8_t size);

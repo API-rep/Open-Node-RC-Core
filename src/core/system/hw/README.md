@@ -46,7 +46,7 @@ The board lists all its ports in `comPorts[]` of its `envCfg.cpp`, even those th
 
 ```cpp
 const ComPortCfg comPorts[] = {
-	ComPortCfg::makeUart("USB",      { 0, Txd0Pin,   Rxd0Pin,   UartMaxBaud }),   // UART0, debug serial
+	ComPortCfg::makeUart("USB",      { 0, controller::kUart0TxPin, controller::kUart0RxPin, UartMaxBaud }),   // UART0, debug serial
 	ComPortCfg::makeUart("COM/GPIO", { 2, TxdExtPin, RxdExtPin, UartMaxBaud }),   // UART2, extension port
 };
 ```

@@ -13,6 +13,7 @@
 
 #include <machines/config/config.h>
 #include <core/system/hw/transport/uart_port.h>
+#include <core/system/hw/controllers/controller.h>   // controller::kUartCount
 #include <core/system/debug/logging/debug.h>
 #include "../sys/sys_init.h"
 
@@ -20,11 +21,11 @@
 void hw_init_com()
 {
       // Static storage for the shared UART port pool — owned by the machine,
-      // sized to this board's real capacity. Must outlive the program.
+      // one slot per UART of the controller. Must outlive the program.
       // Every uart_port_init() claims a slot from this pool: the debug serial
       // (sys_init()) and the ComBus ports (board_links_init()).
-    static UartCtx s_uartPool[UartMaxPorts];
-    uart_port_register_pool(s_uartPool, UartMaxPorts);
+    static UartCtx s_uartPool[controller::kUartCount];
+    uart_port_register_pool(s_uartPool, controller::kUartCount);
 }
 
 // EOF hw_init_com.cpp
