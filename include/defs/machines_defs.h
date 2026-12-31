@@ -101,24 +101,7 @@ enum class DcDevType : uint8_t {
     LIGHT       = 4     ///< A light: a LED or a lamp, one-way PWM (levels) or on/off
 };
 
-  /** @brief DC driver output signal type: what the device needs from its port */
-enum class DcDrvSignal : uint8_t {
-    UNDEFINED                = 0,    ///< Mode not set
-    PWM_TWO_WAY_NEUTRAL_CENTER = 1,  ///< Bidirectional (CW/CCW) with stop at 50% duty cycle — plain PWM or H-bridge ESC
-    PWM_ONE_WAY              = 2,    ///< Unidirectional (0-100% duty cycle, sense set via polarity setting)
-    SERVO_SIG_NEUTRAL_CENTER = 3,    ///< ESC via servo signal — ServoCore, 50 Hz (1000–2000 µs, single pin)
-    ON_OFF                   = 4,    ///< On or off only: a bare output (a relay, a horn, a LED without levels), no LEDC channel
-};
-
-
-  /** @brief The capability a signal needs from its port (PortCap, board_port.h; NONE for UNDEFINED). */
-constexpr uint32_t portCapOf(DcDrvSignal signal) {
-    return (signal == DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER) ? PortCap::TWO_WAY_PWM
-         : (signal == DcDrvSignal::PWM_ONE_WAY)                ? PortCap::ONE_WAY_PWM
-         : (signal == DcDrvSignal::SERVO_SIG_NEUTRAL_CENTER)   ? PortCap::SERVO_SIG
-         : (signal == DcDrvSignal::ON_OFF)                     ? PortCap::ON_OFF
-         :                                                       PortCap::NONE;
-}
+  // The kind of signal of a DC device is the kind of its config (DcCfg, core/system/hw/dev/dc_device.h).
 
 
 

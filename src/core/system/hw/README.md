@@ -8,7 +8,7 @@ Described here: the devices and their ports, then the communication ports.
 
 ### Applying the Devices
 
-Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device of the machine. Each device has a **policy**: the mode it takes at each run level.
+Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device of the machine. Each device has a **mode for state** (`HwModeForState`): the mode it takes at each run level. By default the one of its type; a device may name its own (`spec.modeForState`).
 
 | Mode | What the device does |
 |---|---|
@@ -17,7 +17,7 @@ Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device
 | `ARMED` | stopped, awake, enabled: ready |
 | `DRIVEN` | applied from its channel, at every loop |
 
-A motor is driven in `RUNNING` only (`kHwMotorPolicy`). A lamp is driven at every level except `SLEEPING` and `SHUTDOWN` (`kHwLightPolicy`): the light module decides what it shows. `POWER_SW` is driven at every level, `SHUTDOWN` included (`kHwAlwaysPolicy`).
+A motor is driven in `RUNNING` only (`kHwMotorModeForState`). A lamp is driven at every level except `SLEEPING` and `SHUTDOWN` (`kHwLightModeForState`): the light module decides what it shows. `POWER_SW` is driven at every level, `SHUTDOWN` included (`kHwAlwaysModeForState`).
 
 `hw_update` knows the modes, never the hardware. A **backend** per family of devices (`dc_backend` for the DC devices today) knows how its hardware enters each mode and how it reads its channel. What a hardware cannot do (a servo does not sleep) is the choice of its backend.
 

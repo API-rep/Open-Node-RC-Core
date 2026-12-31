@@ -1,18 +1,18 @@
 /******************************************************************************
  * @file  hw_update.h
- * @brief The devices of the machine, applied once per loop, each by its run-level policy.
+ * @brief The devices of the machine, applied once per loop, each by its mode for each state.
  *
  * @details One call per loop, `hw_update()`, applies every device of the machine.  On each new
- *   run level, every device takes the mode its policy gives for that level, and enters it at once.
+ *   run level, every device takes the mode its mode for state gives for that level, and enters it at once.
  *   In the mode `DRIVEN`, the device is then applied from its bus on every loop.
  *
  *   Two layers:
- *   - this module knows the modes and the policies, never the hardware;
+ *   - this module knows the modes and the modes for state, never the hardware;
  *   - a backend, one per family of devices (the DC devices today, the servos later), knows how its
  *     hardware enters each mode and how it reads its bus (`HwBackend`).  What a hardware cannot do
  *     (a servo does not sleep) is the choice of its backend.
  *
- *   The policy of a DC motor is the behaviour main() had before this module:
+ *   The mode for state of a DC motor is the behaviour main() had before this module:
  *   IDLE `STANDBY`, STARTING `ARMED`, RUNNING `DRIVEN`, TURNING_OFF `STANDBY`, SLEEPING and
  *   SHUTDOWN `SLEEP`; at boot, `SLEEP`.  With -D PATCH_MOTORS_FORCE_SLEEP, RUNNING is `SLEEP` too
  *   (a diagnostic patch, to remove once this module is proven on the truck).  A run level outside
@@ -46,21 +46,24 @@ enum class HwDevMode : uint8_t {
 };
 
 
-	/// Number of run levels a policy covers (IDLE … SHUTDOWN).
+	/// Number of run levels a mode for state covers (IDLE … SHUTDOWN).
 inline constexpr uint8_t kHwRunLevelCount = static_cast<uint8_t>(RunLevel::COUNT);
 
 
 /**
- * @brief The mode of a device at each run level, indexed by `RunLevel`.
+ * @brief The mode of a device for each state of the machine, indexed by `RunLevel`.
+ *
+ * @details The state is the run level of the machine (IDLE … SHUTDOWN).  A device follows the
+ *   one of its type (hw_dc_mode_for_state()), or its own (`DcDevSpec::modeForState`).
  */
 
-struct HwRunLevelPolicy {
+struct HwModeForState {
 	HwDevMode mode[kHwRunLevelCount];
 };
 
 
 	/// A DC motor or actuator: the behaviour of main() before this module.
-inline constexpr HwRunLevelPolicy kHwMotorPolicy = {{
+inline constexpr HwModeForState kHwMotorModeForState = {{
 	HwDevMode::STANDBY,    // IDLE
 	HwDevMode::ARMED,      // STARTING
 #if defined(PATCH_MOTORS_FORCE_SLEEP)
@@ -75,8 +78,8 @@ inline constexpr HwRunLevelPolicy kHwMotorPolicy = {{
 
 
 	/// A light: alive at every level but sleep and shutdown (the priority of the states is in the
-	/// chains of the lights: what a light shows at each level is their choice, not this policy's).
-inline constexpr HwRunLevelPolicy kHwLightPolicy = {{
+	/// chains of the lights: what a light shows at each level is their choice, not this table's).
+inline constexpr HwModeForState kHwLightModeForState = {{
 	HwDevMode::DRIVEN,     // IDLE: the parking lights, the warnings of a soft fault
 	HwDevMode::DRIVEN,     // STARTING
 	HwDevMode::DRIVEN,     // RUNNING
@@ -88,8 +91,8 @@ inline constexpr HwRunLevelPolicy kHwLightPolicy = {{
 
 	/// Driven at every level, SHUTDOWN included: a device that must act when everything else stops
 	/// (the power switch POWER_SW, which cuts the power in SHUTDOWN).  Given to a device as its own
-	/// policy (`DcDevice::policy`), never by a type.
-inline constexpr HwRunLevelPolicy kHwAlwaysPolicy = {{
+	/// (`DcDevSpec::modeForState`), never by a type.
+inline constexpr HwModeForState kHwAlwaysModeForState = {{
 	HwDevMode::DRIVEN,     // IDLE
 	HwDevMode::DRIVEN,     // STARTING
 	HwDevMode::DRIVEN,     // RUNNING
@@ -100,23 +103,23 @@ inline constexpr HwRunLevelPolicy kHwAlwaysPolicy = {{
 
 
 /**
- * @brief The policy of a DC device type.
+ * @brief The mode for state of a DC device type.
  *
  * @param type  The type of the device.
- * @return The policy of that type.
+ * @return The mode for state of that type.
  */
 
-const HwRunLevelPolicy& hw_dc_policy(DcDevType type);
+const HwModeForState& hw_dc_mode_for_state(DcDevType type);
 
 
 /**
- * @brief The policy of a DC device: its own one (`DcDevice::policy`), else the one of its type.
+ * @brief The mode for state of a DC device: its own one (`DcDevSpec::modeForState`), else the one of its type.
  *
  * @param dev  The device.
- * @return The policy it follows.
+ * @return The mode for state it follows.
  */
 
-const HwRunLevelPolicy& hw_dc_policy_of(const DcDevice& dev);
+const HwModeForState& hw_dc_mode_for_state_of(const DcDevice& dev);
 
 
 
@@ -159,7 +162,7 @@ void hw_update_init(const EnvCfg& config, const HwBackends& backends);
 
 
 /**
- * @brief Once per loop: a new run level puts every device in the mode of its policy, then
+ * @brief Once per loop: a new run level puts every device in the mode its mode for state gives, then
  *   every device in `DRIVEN` is applied from its bus.
  *
  * @param config  The machine: its devices.

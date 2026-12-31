@@ -27,15 +27,13 @@ static const EnvCfg* s_mach = nullptr;
 // 2. PRIVATE HELPERS
 // =============================================================================
 
-static const char* drvSignalStr(DcDrvSignal s) {
-	switch (s) {
-		case DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER: return "PWM_BIPOLAR";
-		case DcDrvSignal::PWM_ONE_WAY:                return "PWM_ONE_WAY";
-		case DcDrvSignal::SERVO_SIG_NEUTRAL_CENTER:   return "SERVO_SIG";
-		case DcDrvSignal::ON_OFF:                     return "ON_OFF";
-		case DcDrvSignal::UNDEFINED:              return "---";
-		default:                                  return "---";
-	}
+	/// The kind of signal of a config, as a short name.
+static const char* drvSignalStr(const DcCfg& cfg) {
+	if (std::holds_alternative<DcTwoWayCfg>(cfg))   return "PWM_BIPOLAR";
+	if (std::holds_alternative<DcOneWayCfg>(cfg))   return "PWM_ONE_WAY";
+	if (std::holds_alternative<DcServoSigCfg>(cfg)) return "SERVO_SIG";
+	if (std::holds_alternative<DcOnOffCfg>(cfg))    return "ON_OFF";
+	return "---";
 }
 
 static const char* devTypeStr(DcDevType t) {
@@ -82,7 +80,7 @@ static const DcDrvModel* modelOf(const DcDevice& d) {
 
 	/// The PWM frequency of a device, from its PWM settings; unset when it has none.
 static std::optional<uint32_t> pwmFreqOf(const DcDevice& d) {
-	return d.cfg.pwmCfg ? d.cfg.pwmCfg->pwmFreq : std::nullopt;
+	return dc_cfg_pwm_freq(d.cfg);
 }
 
 	/// The control pin of a device: its DC driver output, or the first of its direct pins.
@@ -153,7 +151,7 @@ static void render_drv_view() {
 		if (dev_analog_channel(d.channel).has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
 			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
-			int16_t  pct   = (d.cfg.signal == DcDrvSignal::PWM_ONE_WAY)
+			int16_t  pct   = std::holds_alternative<DcOneWayCfg>(d.cfg)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			dLine("  %2d  %-32.32s  %2u   %6u  %+4d%%  %-7s  %s",
@@ -274,16 +272,18 @@ static void render_drv_detail() {
 		const char* portName  = (d.port && d.port->infoName) ? d.port->infoName : "---";
 		const char* modelName = (modelOf(d) && modelOf(d)->infoName) ? modelOf(d)->infoName : "---";
 
-		dLine("  Device type :  %s",  devTypeStr(d.props.type));
-		dLine("  Usage :  %s",        devUsageStr(d.props.usage));
+		dLine("  Device type :  %s",  devTypeStr(d.spec.type));
+		dLine("  Usage :  %s",        devUsageStr(d.spec.usage));
 		dLine("  Port :  %s",         portName);
 		dLine("  Driver model :  %s", modelName);
-		dLine("  Signal :  %s",        drvSignalStr(d.cfg.signal));
+		dLine("  Signal :  %s",        drvSignalStr(d.cfg));
 		dLine("  Channel :  %s",      chStr);
 		dLine("  Config :  %s",       cfgStr);
+
+		const DcTwoWayCfg* twoWay = std::get_if<DcTwoWayCfg>(&d.cfg);   // the speed limits: a motor only
 		dLine("  Max forward/back speed :  %.1f / %.1f %%",
-		      (d.cfg.pwmCfg ? d.cfg.pwmCfg->maxFwSpeed : std::nullopt).value_or(100.0f),
-		      (d.cfg.pwmCfg ? d.cfg.pwmCfg->maxBackSpeed : std::nullopt).value_or(100.0f));
+		      (twoWay ? twoWay->maxFwSpeed : std::nullopt).value_or(100.0f),
+		      (twoWay ? twoWay->maxBackSpeed : std::nullopt).value_or(100.0f));
 	}
 	dMid();
 	dLine("  %-5s  %-8s  %-5s  %s", "Pin", "GPIO", "State", "Status");
@@ -308,7 +308,7 @@ static void render_drv_detail() {
 		if (dev_analog_channel(d.channel).has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
 			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
-			int16_t  pct   = (d.cfg.signal == DcDrvSignal::PWM_ONE_WAY)
+			int16_t  pct   = std::holds_alternative<DcOneWayCfg>(d.cfg)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			snprintf(cmdStr, sizeof(cmdStr), "%+4d%%", pct);

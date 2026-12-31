@@ -71,17 +71,19 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  *
  * @details Checked at boot by checkDrvHwConfig(), on the device and its config (`cfg`):
  *   - a channel (`channel`, dev_channel.h): one by construction, analog or digital; unset is refused;
- *   - a digital channel only for an `ON_OFF` device;
- *   - no PWM settings (`pwmCfg`) on an `ON_OFF` device;
- *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;
- *   - a `PWM_ONE_WAY` device is not inverted (dc_dev_inverted(), dc_device.h: its mounting or its
- *     port): not handled yet, stopped at 0 its output would be fully on;
+ *   - a kind of signal (`cfg`, dc_device.h): unset is refused; an ESC (`DcServoSigCfg`) is
+ *     refused, not handled yet;
+ *   - a digital channel only for an on/off device (`DcOnOffCfg`);
+ *   - a `LIGHT` is a level (`DcOneWayCfg`) or on/off;
+ *   - a level is not inverted (dc_dev_inverted(), dc_device.h: its mounting or its port): not
+ *     handled yet, stopped at 0 its output would be fully on;
  *   - what every device asks of its port (board_port_problem, board_port.h): the capability of its
  *     signal, the nature of its input (`inputPower`);
  *   - what a DC device accepts behind its port: any signal its port offers on a bridge output;
  *     one way or on/off on direct pins (at least one pin) or on an expander, whose provider is
  *     registered.
- *   A device without a port is not checked here: its init reports it.
+ *   A device without a port is not checked here: its init reports it.  An on/off device has no
+ *   PWM settings: impossible by construction, its kind has none.
  *
  * @param dev  The device.
  * @return The problem, as a short text for the log; nullptr when the device is right.

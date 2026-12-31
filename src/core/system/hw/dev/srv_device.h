@@ -57,7 +57,7 @@ typedef struct {
 		// Its command
 	DevChannel channel;                           ///< the ComBus channel that sets its angle (dev_channel.h): analog; a digital one is refused at boot for now; read only by a log, no servo backend yet
 
-		// What it is, its properties (props, as DcDevProps; its input is always LOGIC): not evaluated yet
+		// What it is, its spec (`spec`, as DcDevSpec; its input is always LOGIC): not evaluated yet
 //	SrvDevType type = SrvDevType::UNDEFINED;      ///< device type wired to this servo output
 //	std::optional<uint8_t> usage;                 ///< device usage role in the vehicle
 //	bool inverted = false;                        ///< its mounting inverts its sense

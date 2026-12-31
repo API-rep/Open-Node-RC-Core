@@ -168,10 +168,10 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		std::optional<int8_t> dirPin = std::nullopt;
 		const DcDrvModel* model = pins.driverModel;
 		const char* pinLabel = (currentDev->infoName != nullptr) ? currentDev->infoName : "DRV";
-		const std::optional<uint32_t> pwmFreq = currentDev->cfg.pwmCfg ? currentDev->cfg.pwmCfg->pwmFreq : std::nullopt;
+		const std::optional<uint32_t> pwmFreq = dc_cfg_pwm_freq(currentDev->cfg);
 
 		  // 4.2.0 An on/off device: a bare output on the control pin of its port, no LEDC channel, off
-		if (currentDev->cfg.signal == DcDrvSignal::ON_OFF) {
+		if (std::holds_alternative<DcOnOffCfg>(currentDev->cfg)) {
 			if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (output GPIO already claimed)\n",
 				            currentDev->ID);
@@ -194,7 +194,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			}
 			dirPin = (int8_t)(*pins.dirPin);
 		}
-		else if (currentDev->cfg.signal == DcDrvSignal::PWM_ONE_WAY) {
+		else if (std::holds_alternative<DcOneWayCfg>(currentDev->cfg)) {
 			dirPin = -1;
 		}
 

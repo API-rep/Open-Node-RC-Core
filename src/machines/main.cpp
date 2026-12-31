@@ -12,7 +12,7 @@
 #include <core/system/combus/combus_access.h>
 #include <machines/system/chain_runner.h>          // the stack of the chains
 #include <core/system/vbat/vbat_sense.h>
-#include <core/system/hw/hw_update.h>              // hw_update(): the devices, by their run-level policy
+#include <core/system/hw/hw_update.h>              // hw_update(): the devices, by their mode for each state
 #include <core/system/modules/light/light_render.h>   // light_update(): the lamps (HAS_LIGHT_MODULE)
 
 #include <machines/system/sys_manager.h>
@@ -65,7 +65,7 @@ void loop() {
   light_update(comBus);
 #endif
 
-	// --- 4. The devices: each takes the mode of its run-level policy, the driven ones get their bus.
+	// --- 4. The devices: each takes the mode of its mode for each state, the driven ones get their bus.
 	//        Before the switch: both read the same run level (the switch may write the next one).
   hw_update(machine, comBus);
 
@@ -103,7 +103,7 @@ void loop() {
         sys_log_warn("[PATCH] PATCH_MOTORS_FORCE_SLEEP active — all DC drivers forced to sleep\n");
 #endif
       }
-        // The DC drivers get their bus in hw_update() (the policy of a motor: RUNNING DRIVEN).
+        // The DC drivers get their bus in hw_update() (the mode for state of a motor: RUNNING DRIVEN).
       break;
     }
 
@@ -132,7 +132,7 @@ void loop() {
     case RunLevel::SHUTDOWN : {
     // ---------------------------------------------------------
       // Hardware safety reaction: the drivers stop, sleep and disable in hw_update()
-      // (the policy of a motor: SHUTDOWN SLEEP).  Written by the runlevel chain when
+      // (the mode for state of a motor: SHUTDOWN SLEEP).  Written by the runlevel chain when
       // FAILSAFE_HARD=true; held by it (shutdown_hold): only a reboot leaves it.
       if (isNewRunLevel) {
         sys_log_warn("[SYSTEM][SAFE] reason=failsafe_aggregator action=force_idle_and_lock\n");

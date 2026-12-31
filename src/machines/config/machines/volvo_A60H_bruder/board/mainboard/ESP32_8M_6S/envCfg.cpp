@@ -31,15 +31,8 @@
    * @details The actuators (steering, dump) and the wheel motors: each group shares one config,
    *   at the same frequency, so one PWM timer.
    */
-  static const DcCfg kActuatorCfg = {
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
-  };
-
-  static const DcCfg kWheelCfg = {
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
-  };
+  static const DcCfg kActuatorCfg = DcTwoWayCfg{ .pwmFreq = M_DEF_PWM_FREQ };
+  static const DcCfg kWheelCfg    = DcTwoWayCfg{ .pwmFreq = M_DEF_PWM_FREQ };
 
 
   /**
@@ -53,7 +46,7 @@
    *   - 2 dump actuators wired in parallel on port 2A, on DUMP_BUS, with the
    *     config of the steering.
    *
-   *   props.inverted corrects wiring direction per port without touching the ComBus value.
+   *   spec.inverted corrects wiring direction per port without touching the ComBus value.
    */
   DcDevice dcDevArray[DC_DRV_COUNT] = {
   
@@ -61,7 +54,7 @@
       .ID         = STEERING,
       .infoName   = "steering actuators",     ///< one or two actuators wired in //
       .channel    = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
       .port       = &boardPorts[PORT_M_1A],
       .cfg        = kActuatorCfg
     },
@@ -70,7 +63,7 @@
       .ID         = CABIN_LEFT_MOTOR,
       .infoName   = "cabin left motor",
       .channel    = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
       .port       = &boardPorts[PORT_M_1B],
       .cfg        = kWheelCfg
     },
@@ -79,7 +72,7 @@
       .ID         = CABIN_RIGHT_MOTOR,
       .infoName   = "cabin right motor",
       .channel    = AnalogComBusID::TRACTION_BUS,
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },    ///< opposite wiring to cabin left
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },    ///< opposite wiring to cabin left
       .port       = &boardPorts[PORT_M_2B],
       .cfg        = kWheelCfg
     },
@@ -88,7 +81,7 @@
       .ID         = TRAILER_FRONT_LEFT_MOTOR,
       .infoName   = "trailer front left motor",
       .channel    = AnalogComBusID::TRACTION_BUS,
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
       .port       = &boardPorts[PORT_M_3A],
       .cfg        = kWheelCfg
     },
@@ -97,7 +90,7 @@
       .ID         = TRAILER_FRONT_RIGHT_MOTOR,
       .infoName   = "trailer front right motor",
       .channel    = AnalogComBusID::TRACTION_BUS,
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
       .port       = &boardPorts[PORT_M_4A],
       .cfg        = kWheelCfg
     },
@@ -106,7 +99,7 @@
       .ID         = TRAILER_REAR_LEFT_MOTOR,
       .infoName   = "trailer rear left motor",
       .channel    = AnalogComBusID::TRACTION_BUS,
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
       .port       = &boardPorts[PORT_M_3B],
       .cfg        = kWheelCfg
     },
@@ -115,7 +108,7 @@
       .ID         = TRAILER_REAR_RIGHT_MOTOR,
       .infoName   = "trailer rear right motor",
       .channel    = AnalogComBusID::TRACTION_BUS,
-      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
       .port       = &boardPorts[PORT_M_4B],
       .cfg        = kWheelCfg
     },
@@ -124,7 +117,7 @@
       .ID         = DUMP_ACTUATOR,
       .infoName   = "dump actuators",         ///< two actuators wired in //
       .channel    = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
-      .props      = { .type = DcDevType::DC_ACTUATOR, .usage = DevUsage::HYD_LINEAR },
+      .spec      = { .type = DcDevType::DC_ACTUATOR, .usage = DevUsage::HYD_LINEAR },
       .port       = &boardPorts[PORT_M_2A],
       .cfg        = kActuatorCfg
     },
@@ -136,18 +129,16 @@
   //  TEMPLATE  the device below, a value POWER_SWITCH in the enum of envCfg.h, and
   //  TEMPLATE  -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
   //  TEMPLATE  The servo rail must be powered.  A bare relay coil (POWER) goes on a M-xx port.
-  //  TEMPLATE static const DcCfg kPowerSwCfg = {     ///< before dcDevArray
-  //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
-  //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
-  //  TEMPLATE };
+  //  TEMPLATE static const DcCfg kPowerSwCfg = DcOnOffCfg{};     ///< before dcDevArray
   //  TEMPLATE {
   //  TEMPLATE   .ID               = POWER_SWITCH,
   //  TEMPLATE   .infoName         = "power switch",
   //  TEMPLATE   .channel          = DigitalComBusID::POWER_SW,
-  //  TEMPLATE   .props            = { .type       = DcDevType::SOLENOID,
+  //  TEMPLATE   .spec            = { .type       = DcDevType::SOLENOID,
   //  TEMPLATE                         .usage      = DevUsage::SIG_SOLENOID,
   //  TEMPLATE                         .inputPower = SignalPower::LOGIC,    ///< a relay module: a logic input
-  //  TEMPLATE                         .inverted   = false },               ///< true: a relay board active low
+  //  TEMPLATE                         .inverted   = false,                 ///< true: a relay board active low
+  //  TEMPLATE                         .modeForState     = &kHwAlwaysModeForState },    ///< it must act in SHUTDOWN
   //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
   //  TEMPLATE   .cfg              = kPowerSwCfg
   //  TEMPLATE },

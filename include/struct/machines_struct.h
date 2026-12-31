@@ -22,8 +22,8 @@
 enum class AnalogComBusID  : uint8_t;
 enum class DigitalComBusID : uint8_t;
 
-// Forward declaration only — the run-level policy of a device (core/system/hw/hw_update.h).
-struct HwRunLevelPolicy;
+// Forward declaration only — the mode for each state of a device (core/system/hw/hw_update.h).
+struct HwModeForState;
 
 // Forward declaration only — the lamps of a board (core/system/modules/light/light_render.h).
 struct LightCfg;
@@ -45,7 +45,7 @@ typedef struct {
 
 
 	// The devices of the machine, each with its module (core/system/hw/dev/).
-#include <core/system/hw/dev/dc_device.h>    // DcDevice, DcPwmCfg
+#include <core/system/hw/dev/dc_device.h>    // DcDevice, DcCfg
 #include <core/system/hw/dev/srv_device.h>   // SrvDevice, SrvCfg
 
 
