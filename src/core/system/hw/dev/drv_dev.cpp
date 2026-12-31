@@ -232,10 +232,10 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 				continue;
 			}
 			pinMode(ctrlPin, OUTPUT);
-			digitalWrite(ctrlPin, currentDev->props.inverted ? HIGH : LOW);
+			digitalWrite(ctrlPin, dc_dev_inverted(*currentDev) ? HIGH : LOW);
 			s_onOffReady[i] = true;
 			hw_log_info("      > DRV_%d on/off output on pin %d%s\n",
-			            currentDev->ID, ctrlPin, currentDev->props.inverted ? " (active low)" : "");
+			            currentDev->ID, ctrlPin, dc_dev_inverted(*currentDev) ? " (active low)" : "");
 			continue;
 		}
 
@@ -392,7 +392,7 @@ static bool onOff(uint8_t idx)
 
 
 /**
- * @brief An on/off output on or off; `props.inverted` makes it active low (a relay board).
+ * @brief An on/off output on or off; inverted (dc_dev_inverted()), it is active low (a relay module).
  */
 
 static void writeOnOff(uint8_t idx, bool on)
@@ -400,7 +400,7 @@ static void writeOnOff(uint8_t idx, bool on)
 	const DcDevice& dev = s_cfg->dcDev[idx];
 	DcDrvPins       pins;
 
-	if (pinsOf(dev, pins)) { digitalWrite(pins.ctrlPin, (on != dev.props.inverted) ? HIGH : LOW); }
+	if (pinsOf(dev, pins)) { digitalWrite(pins.ctrlPin, (on != dc_dev_inverted(dev)) ? HIGH : LOW); }
 }
 
 

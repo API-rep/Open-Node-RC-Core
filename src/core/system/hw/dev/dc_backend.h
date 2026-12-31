@@ -10,7 +10,7 @@
  *   - `ARMED`, `DRIVEN`:  stop, wakeup, enable;
  *   - applied from its bus, by the signal of the device:
  *     - a motor (`PWM_TWO_WAY_NEUTRAL_CENTER`): the raw bus mapped on −100..+100 percent, inverted
- *       by `props.inverted`;
+ *       by dc_dev_inverted() (its mounting, exclusive or its port);
  *     - a level (`PWM_ONE_WAY`): the logical value of its analog channel on 0..100 percent;
  *     - on or off (`ON_OFF`): 100 when its digital channel is true or its analog channel above 0,
  *       else 0.
@@ -74,6 +74,8 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  *   - a digital channel only for an `ON_OFF` device;
  *   - no PWM settings (`pwmCfg`) on an `ON_OFF` device;
  *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;
+ *   - a `PWM_ONE_WAY` device is not inverted (dc_dev_inverted(), dc_device.h: its mounting or its
+ *     port): not handled yet, stopped at 0 its output would be fully on;
  *   - what every device asks of its port (board_port_problem, board_port.h): the capability of its
  *     signal, the nature of its input (`inputPower`);
  *   - what a DC device accepts behind its port: any signal its port offers on a bridge output;

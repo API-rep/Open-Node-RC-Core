@@ -17,11 +17,13 @@
  *     SHUTDOWN     stop, sleep, disable
  *   The calls are made once per new run level, never again while it stays; a run level outside
  *   the enumeration changes nothing.  The speed is the raw bus mapped on −100..+100 percent,
- *   inverted by props.inverted.
+ *   inverted by the device, exclusive or its port (dc_dev_inverted()).
  *   - a device on a port of an expander, through a fake port provider: the register of the
  *     providers, the check at boot, its level written on its channel, never a verb of the controller.
  *   - the check of a device against its port (board_port.h): the nature of its input, what a DC
  *     device or a servo accepts behind its port.
+ *   - the two inversions, the device and its port (dc_dev_inverted()): their exclusive or, on a
+ *     motor and on an on/off output of an expander; a level inverted is refused at boot.
  *
  *   No jumper needed.  Run: pio test -e test_hw_update
  *****************************************************************************/
@@ -656,6 +658,85 @@ void test_the_pins_of_a_dc_driver_output_take_its_common_instance(void)
 }
 
 
+
+// =============================================================================
+// THE TWO INVERSIONS: THE DEVICE, AND ITS PORT
+// =============================================================================
+
+	/// A H-bridge and a MOSFET whose board inverts the level.
+static const BoardPort kInvBridge = { .infoName = "inverted H-bridge", .portCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                      .signalPower = SignalPower::POWER, .invertedLevel = true, .hw = &kDrv5 };
+static const BoardPort kInvMosfet = { .infoName = "inverted MOSFET", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                      .signalPower = SignalPower::POWER, .invertedLevel = true, .hw = &kPin6 };
+
+
+	// The inversion applied: the device, exclusive or its port; without a port, the device alone
+void test_the_inversion_is_the_device_exclusive_or_its_port(void)
+{
+	const DcDevice plainAlone   = { .ID = 0, .infoName = "plain",    .props = { .inverted = false }, .port = nullptr };
+	const DcDevice invAlone     = { .ID = 1, .infoName = "inverted", .props = { .inverted = true },  .port = nullptr };
+	const DcDevice plainOnPlain = { .ID = 2, .infoName = "plain",    .props = { .inverted = false }, .port = &kHBridge };
+	const DcDevice invOnPlain   = { .ID = 3, .infoName = "inverted", .props = { .inverted = true },  .port = &kHBridge };
+	const DcDevice plainOnInv   = { .ID = 4, .infoName = "plain",    .props = { .inverted = false }, .port = &kInvBridge };
+	const DcDevice invOnInv     = { .ID = 5, .infoName = "inverted", .props = { .inverted = true },  .port = &kInvBridge };
+
+	TEST_ASSERT_FALSE_MESSAGE(dc_dev_inverted(plainAlone),   "no port, plain");
+	TEST_ASSERT_TRUE_MESSAGE (dc_dev_inverted(invAlone),     "no port, inverted");
+	TEST_ASSERT_FALSE_MESSAGE(dc_dev_inverted(plainOnPlain), "plain on a plain port");
+	TEST_ASSERT_TRUE_MESSAGE (dc_dev_inverted(invOnPlain),   "inverted on a plain port");
+	TEST_ASSERT_TRUE_MESSAGE (dc_dev_inverted(plainOnInv),   "plain on an inverted port");
+	TEST_ASSERT_FALSE_MESSAGE(dc_dev_inverted(invOnInv),     "inverted on an inverted port: they cancel out");
+}
+
+
+	/// Two motors on TRACTION_BUS, on an inverted port: one plain, one inverted itself.
+static DcDevice s_invDevs[] = {
+	{ .ID = 0, .infoName = "plain",    .channel = AnalogComBusID::TRACTION_BUS, .props = { .type = DcDevType::DC_MOTOR }, .port = &kInvBridge,
+	  .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER },
+	{ .ID = 1, .infoName = "inverted", .channel = AnalogComBusID::TRACTION_BUS, .props = { .type = DcDevType::DC_MOTOR, .inverted = true }, .port = &kInvBridge,
+	  .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER },
+};
+
+static EnvCfg s_inv = { .infoName = "inverted port", .dcDev = s_invDevs, .dcDevCount = 2u, .srvDev = nullptr, .srvDevCount = 0u };
+
+
+	// A motor on an inverted port turns the other way; inverted itself too, it turns forward
+void test_an_inverted_port_inverts_the_speed_of_a_motor(void)
+{
+	HwBackends backends;
+	backends.dc = &dc_backend(s_inv, kFake);
+	hw_update_init(s_inv, backends);
+	clearCalls();
+
+	combus_set_raw_analog(comBus, AnalogComBusID::TRACTION_BUS, comBus.analogBusMaxVal);
+	setLevel(RunLevel::RUNNING);
+	hw_update(s_inv, comBus);
+
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(-100.0f, lastSpeed(0u), "plain on an inverted port: backward");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE( 100.0f, lastSpeed(1u), "inverted on an inverted port: forward");
+}
+
+
+	// A level inverted, by its mounting or by its port, is refused: stopped at 0, it would be fully on
+void test_the_check_refuses_an_inverted_level(void)
+{
+	const DcDevice invLevel   = { .ID = 0, .infoName = "level",  .channel = AnalogComBusID::BRAKE_BUS, .props = { .type = DcDevType::LIGHT, .inverted = true }, .port = &kMosfet,
+	                              .signal = DcDrvSignal::PWM_ONE_WAY };
+	const DcDevice onInvPort  = { .ID = 1, .infoName = "level",  .channel = AnalogComBusID::BRAKE_BUS, .props = { .type = DcDevType::LIGHT }, .port = &kInvMosfet,
+	                              .signal = DcDrvSignal::PWM_ONE_WAY };
+	const DcDevice twice      = { .ID = 2, .infoName = "level",  .channel = AnalogComBusID::BRAKE_BUS, .props = { .type = DcDevType::LIGHT, .inverted = true }, .port = &kInvMosfet,
+	                              .signal = DcDrvSignal::PWM_ONE_WAY };
+	const DcDevice onoffOnInv = { .ID = 3, .infoName = "on/off", .channel = DigitalComBusID::HORN_BUS, .props = { .type = DcDevType::SOLENOID }, .port = &kInvMosfet,
+	                              .signal = DcDrvSignal::ON_OFF };
+
+	TEST_ASSERT_EQUAL_STRING("an inverted level is not handled yet", dc_dev_problem(invLevel));
+	TEST_ASSERT_EQUAL_STRING("an inverted level is not handled yet", dc_dev_problem(onInvPort));
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(twice),      "inverted twice: a plain level");
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(onoffOnInv), "an on/off device on an inverted port: active low, right");
+}
+
+
+
 // =============================================================================
 // THE PORTS OF AN EXPANDER (port_provider)
 // =============================================================================
@@ -673,13 +754,20 @@ static const PortProvider kNoVerb       = { "no verb", nullptr };
 static const PortExpander kExpCh5 = { .provider = 1u, .channel = 5u };
 static const PortExpander kExpCh6 = { .provider = 1u, .channel = 6u };
 static const PortExpander kExpCh7 = { .provider = 1u, .channel = 7u };
+static const PortExpander kExpCh8 = { .provider = 1u, .channel = 8u };
+static const PortExpander kExpCh9 = { .provider = 1u, .channel = 9u };
 
 static const BoardPort kExpLevel = { .infoName = "exp ch 5", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
                                      .signalPower = SignalPower::POWER, .hw = &kExpCh5 };
 static const BoardPort kExpRelay = { .infoName = "exp ch 6", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
                                      .signalPower = SignalPower::POWER, .hw = &kExpCh6 };
+static const BoardPort kExpInv8  = { .infoName = "exp ch 8", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                     .signalPower = SignalPower::POWER, .invertedLevel = true, .hw = &kExpCh8 };
+static const BoardPort kExpInv9  = { .infoName = "exp ch 9", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                     .signalPower = SignalPower::POWER, .invertedLevel = true, .hw = &kExpCh9 };
 
-	/// A native LED, a LED with levels on the expander, an on/off LED active low on the expander.
+	/// A native LED, a LED with levels on the expander, an on/off LED active low on the expander;
+	/// on an inverted port of the expander, an on/off LED plain (active low), and inverted (active high).
 static DcDevice s_expDevs[] = {
 	{ .ID = 0, .infoName = "native LED", .channel = AnalogComBusID::BRAKE_BUS, .props = { .type = DcDevType::LIGHT }, .port = nullptr,
 	  .signal = DcDrvSignal::PWM_ONE_WAY },
@@ -687,9 +775,13 @@ static DcDevice s_expDevs[] = {
 	  .signal = DcDrvSignal::PWM_ONE_WAY },
 	{ .ID = 2, .infoName = "exp on/off", .channel = DigitalComBusID::HORN_BUS, .props = { .type = DcDevType::LIGHT, .inverted = true }, .port = &kExpRelay,
 	  .signal = DcDrvSignal::ON_OFF },
+	{ .ID = 3, .infoName = "exp inv port", .channel = DigitalComBusID::HORN_BUS, .props = { .type = DcDevType::LIGHT }, .port = &kExpInv8,
+	  .signal = DcDrvSignal::ON_OFF },
+	{ .ID = 4, .infoName = "exp inv twice", .channel = DigitalComBusID::HORN_BUS, .props = { .type = DcDevType::LIGHT, .inverted = true }, .port = &kExpInv9,
+	  .signal = DcDrvSignal::ON_OFF },
 };
 
-static EnvCfg s_exp = { .infoName = "expander", .dcDev = s_expDevs, .dcDevCount = 3u, .srvDev = nullptr, .srvDevCount = 0u };
+static EnvCfg s_exp = { .infoName = "expander", .dcDev = s_expDevs, .dcDevCount = 5u, .srvDev = nullptr, .srvDevCount = 0u };
 
 	/** Boot the expander machine on the DC backend and the fake verbs. */
 static void bootExpander(void)
@@ -768,15 +860,21 @@ void test_an_on_off_device_on_an_expander_follows_its_polarity(void)
 	TEST_ASSERT_TRUE(port_provider_register(1u, kFakeExpander));
 	bootExpander();
 	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[6], "boot: stopped, active low: its channel high");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[8], "boot: on an inverted port, active low: high");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f,   s_chan[9], "boot: inverted on an inverted port, active high: low");
 
 	setLevel(RunLevel::IDLE);
 	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, true);
 	hw_update(s_exp, comBus);
 	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, s_chan[6], "on, active low: 0");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f,   s_chan[8], "on, an inverted port: 0");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[9], "on, inverted twice: 100");
 
 	combus_set_digital(comBus, DigitalComBusID::HORN_BUS, false);
 	hw_update(s_exp, comBus);
 	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[6], "off, active low: 100");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(100.0f, s_chan[8], "off, an inverted port: 100");
+	TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f,   s_chan[9], "off, inverted twice: 0");
 
 	port_provider_clear();
 }
@@ -825,6 +923,9 @@ void setup() {
 	RUN_TEST(test_the_check_of_the_nature_of_its_input);
 	RUN_TEST(test_the_check_of_what_a_dc_device_accepts_behind_its_port);
 	RUN_TEST(test_the_check_of_a_servo_against_its_port);
+	RUN_TEST(test_the_inversion_is_the_device_exclusive_or_its_port);
+	RUN_TEST(test_an_inverted_port_inverts_the_speed_of_a_motor);
+	RUN_TEST(test_the_check_refuses_an_inverted_level);
 	RUN_TEST(test_the_pins_of_a_dc_driver_output_take_its_common_instance);
 	RUN_TEST(test_the_register_of_the_providers);
 	RUN_TEST(test_the_check_of_a_device_on_an_expander);

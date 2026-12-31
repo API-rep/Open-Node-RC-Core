@@ -56,7 +56,9 @@ struct DcPwmCfg {
  *     POWER, its input takes the load current on the signal (a motor, a lamp, a bare relay coil);
  *     LOGIC, a logic input (a relay module, an ESC).
  *   - `inverted`: its mounting inverts it.  A motor turns the other way (a wheel on the right
- *     side); an ON_OFF device is active low (a relay module).
+ *     side); an ON_OFF device is active low (a relay module).  Its port may invert the level too
+ *     (`BoardPort::invertedLevel`): dc_dev_inverted() gives the inversion applied.  A
+ *     `PWM_ONE_WAY` device is never inverted: refused at boot (dc_dev_problem, dc_backend.h).
  */
 
 struct DcDevProps {
@@ -102,5 +104,30 @@ typedef struct {
 		// Its PWM, for a signal with levels
 	std::optional<DcPwmCfg> pwmCfg;                ///< unset: the defaults, or the parent's; set on an ON_OFF device: refused at boot
 } DcDevice;
+
+
+
+// =============================================================================
+// 2. ITS INVERSION
+// =============================================================================
+
+/**
+ * @brief Whether a DC device is inverted: its mounting, exclusive or its port.
+ *
+ * @details Two inversions, each at its layer: the device (`props.inverted`, a wheel motor wired
+ *   the other way) and its port (`BoardPort::invertedLevel`, the electronics of the board).  Both
+ *   at once cancel out.  A device without a port has only its own.
+ *
+ * @param dev  The device.
+ * @return True when its signal is inverted: a motor turns the other way, an ON_OFF output is
+ *   active low.
+ */
+
+inline bool dc_dev_inverted(const DcDevice& dev)
+{
+	const bool portInverted = (dev.port != nullptr) && dev.port->invertedLevel;
+
+	return dev.props.inverted != portInverted;
+}
 
 // EOF dc_device.h

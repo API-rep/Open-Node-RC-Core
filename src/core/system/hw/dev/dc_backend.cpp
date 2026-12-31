@@ -38,8 +38,8 @@ static bool onExpander(const DcDevice& dev)
 /**
  * @brief A level on the channel of an expander, through its provider.
  *
- * @details An on/off device with `props.inverted` is active low: its level is inverted.  A provider that
- *   is not registered writes nothing (the boot refused the device: dc_dev_problem).
+ * @details An on/off device inverted (dc_dev_inverted(): its mounting, exclusive or its port) is
+ *   active low: its level is inverted.  A provider that is not registered writes nothing (the boot refused the device: dc_dev_problem).
  *
  * @param dev      The device, on a port of an expander.
  * @param percent  Its level, 0..100.
@@ -53,7 +53,7 @@ static void writeExpander(const DcDevice& dev, float percent)
 		// Check
 	if (provider == nullptr) { return; }
 
-	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dev.props.inverted);
+	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dc_dev_inverted(dev));
 	const float level    = inverted ? static_cast<float>(PERCENT_MAX) - percent : percent;
 
 	provider->write(exp.channel, level);
@@ -127,7 +127,7 @@ static void dcEnter(uint8_t idx, HwDevMode mode)
  *   - `PWM_ONE_WAY`: the logical value of its analog channel (a channel at zero at its start:
  *     0..CbusMaxVal) on 0..100 percent; a value below 0 is 0.
  *   - any other (a motor): the conversion main() made, the raw bus mapped on −100..+100 percent,
- *     the polarity inversion applied.
+ *     its inversion applied (dc_dev_inverted()).
  *   A device without a bus is never run.
  */
 
@@ -170,7 +170,7 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	const uint16_t value = combus_get_raw_analog(bus, *analog);
 	float          speed = (float)map(value, 0, bus.analogBusMaxVal, -PERCENT_MAX, PERCENT_MAX);
 
-	if (dev.props.inverted) { speed = -speed; }
+	if (dc_dev_inverted(dev)) { speed = -speed; }
 
 	runDevice(idx, dev, speed);
 }
@@ -196,9 +196,9 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops)
 /**
  * @brief What is wrong with a DC device, or nullptr.
  *
- * @details In order: its channels, its type against its signal, then its port: what every
- *   device asks (board_port_problem), then what a DC device accepts behind a port, by its kind.  A
- *   device without a port is not checked here: its init reports it.
+ * @details In order: its channels, its type against its signal, its inversion, then its port:
+ *   what every device asks (board_port_problem), then what a DC device accepts behind a port, by
+ *   its kind.  A device without a port is not checked here: its init reports it.
  */
 
 const char* dc_dev_problem(const DcDevice& dev)
@@ -219,6 +219,9 @@ const char* dc_dev_problem(const DcDevice& dev)
 	 && dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
 		return "a light needs the signal PWM_ONE_WAY or ON_OFF";
 	}
+
+		// 3 bis. A level is never inverted: stopped, its PWM at 0, it would be fully on
+	if (dev.signal == DcDrvSignal::PWM_ONE_WAY && dc_dev_inverted(dev)) { return "an inverted level is not handled yet"; }
 
 		// Check
 	if (dev.port == nullptr) { return nullptr; }

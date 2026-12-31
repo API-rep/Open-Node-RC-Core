@@ -157,15 +157,15 @@ static void render_drv_view() {
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			dLine("  %2d  %-32.32s  %2u   %6u  %+4d%%  %-7s  %s",
-			      d.ID, name, chIdx, raw, pct, d.props.inverted ? "INV" : "---", pwmStr);
+			      d.ID, name, chIdx, raw, pct, dc_dev_inverted(d) ? "INV" : "---", pwmStr);
 		} else if (dev_digital_channel(d.channel).has_value()) {
 			uint8_t chIdx = static_cast<uint8_t>(dev_digital_channel(d.channel).value());
 			bool    on    = s_bus->digitalBus[chIdx].value;
 			dLine("  %2d  %-32.32s  d%-2u  %6s  %4s   %-7s  %s",
-			      d.ID, name, chIdx, on ? "ON" : "OFF", on ? "100%" : "0%", d.props.inverted ? "INV" : "---", "on/off");
+			      d.ID, name, chIdx, on ? "ON" : "OFF", on ? "100%" : "0%", dc_dev_inverted(d) ? "INV" : "---", "on/off");
 		} else {
 			dLine("  %2d  %-32.32s  --     --    --%   %-7s  %s  (clone)",
-			      d.ID, name, d.props.inverted ? "INV" : "---", pwmStr);
+			      d.ID, name, dc_dev_inverted(d) ? "INV" : "---", pwmStr);
 		}
 	}
 
@@ -322,7 +322,7 @@ static void render_drv_detail() {
 			snprintf(rawStr, sizeof(rawStr), "   --");
 		}
 		dLine("  Cmd :  %s  |  Raw :  %s  |  Inverted :  %s",
-		      cmdStr, rawStr, d.props.inverted ? "INV" : "---");
+		      cmdStr, rawStr, dc_dev_inverted(d) ? "INV" : "---");
 	}
 
 	dBot();

@@ -109,6 +109,11 @@ using PortHw = std::variant<const DcDrvPins*, const DirectPins*, const PortExpan
 
 /**
  * @brief One connector of the board.
+ *
+ * @details `invertedLevel`: the electronics of the board invert the level of its signal, whatever
+ *   is plugged into it (an inverting stage, the outputs of a bridge routed the other way).  It is
+ *   a fact of the board; the device has its own inversion, its mounting (`DcDevProps::inverted`).
+ *   The inversion applied is the exclusive or of both (dc_dev_inverted(), dc_device.h).
  */
 
 struct BoardPort {
@@ -118,6 +123,7 @@ struct BoardPort {
 		// Its signal
 	uint32_t  portCaps;             ///< what it can do (PortCap), several at once
 	SignalPower signalPower;        ///< its electrical nature: a logic signal, or a power output
+	bool invertedLevel = false;     ///< the board inverts its level
 
 		// What is behind it
 	PortHw hw;                      ///< a DC driver output, direct pins, or a channel of an expander
