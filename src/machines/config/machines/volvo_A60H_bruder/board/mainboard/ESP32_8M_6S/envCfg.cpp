@@ -43,11 +43,11 @@
     {
       .ID         = STEERING,
       .infoName   = "steering actuators",     ///< one or two actuators wired in //
+      .channel    = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .port       = &boardPorts[PORT_M_1A],
       .DevType    = DcDevType::DC_MOTOR,
       .usage      = DevUsage::STEER_MOTOR,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .comChannel = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .polInv     = true,
       .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
@@ -55,11 +55,11 @@
     {
       .ID         = CABIN_LEFT_MOTOR,
       .infoName   = "cabin left motor",       ///< reference traction device — cloned by all other wheel motors
+      .channel    = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
       .port       = &boardPorts[PORT_M_1B],
       .DevType    = DcDevType::DC_MOTOR,
       .usage      = DevUsage::TRACT_WHEEL,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .comChannel = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
       .polInv     = true,
       .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
@@ -107,8 +107,8 @@
     {
       .ID         = DUMP_ACTUATOR,
       .infoName   = "dump actuators",         ///< two actuators wired in //
+      .channel    = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .port       = &boardPorts[PORT_M_2A],
-      .comChannel = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .parentID   = STEERING
     },
 
@@ -122,12 +122,12 @@
   //  TEMPLATE {
   //  TEMPLATE   .ID               = POWER_SWITCH,
   //  TEMPLATE   .infoName         = "power switch",
+  //  TEMPLATE   .channel          = DigitalComBusID::POWER_SW,
   //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
   //  TEMPLATE   .DevType          = DcDevType::SOLENOID,
   //  TEMPLATE   .usage            = DevUsage::SIG_SOLENOID,
   //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
   //  TEMPLATE   .polInv           = false,                      ///< true: a relay board active low
-  //  TEMPLATE   .digitalChannel   = DigitalComBusID::POWER_SW,
   //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
   //  TEMPLATE   .inputPower       = SignalPower::LOGIC,           ///< a relay module: a logic input
   //  TEMPLATE },
@@ -149,8 +149,8 @@
   //  TEMPLATE {
   //  TEMPLATE     .ID         = STEERING_SERVO,
   //  TEMPLATE     .infoName   = "steering servo",
+  //  TEMPLATE     .channel    = AnalogComBusID::STEERING_BUS,
   //  TEMPLATE     .port       = &boardPorts[PORT_SRV_1A],
-  //  TEMPLATE     .comChannel = AnalogComBusID::STEERING_BUS,
   //  TEMPLATE     .srvCfg     = SrvCfg{ .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 }   ///< servo_presets.h
   //  TEMPLATE },
   };

@@ -142,19 +142,24 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	if (dev.signal == DcDrvSignal::ON_OFF) {
 		bool on = false;
 
-		if (dev.digitalChannel.has_value())  { on = bus.digitalBus[static_cast<uint8_t>(dev.digitalChannel.value())].value; }
-		else if (dev.comChannel.has_value()) { on = combus_get_analog(bus, dev.comChannel.value()) > 0; }
-		else                                 { return; }
+		const std::optional<DigitalComBusID> digital = dev_digital_channel(dev.channel);
+		const std::optional<AnalogComBusID>  analog  = dev_analog_channel(dev.channel);
+
+		if (digital)     { on = bus.digitalBus[static_cast<uint8_t>(*digital)].value; }
+		else if (analog) { on = combus_get_analog(bus, *analog) > 0; }
+		else             { return; }
 
 		runDevice(idx, dev, on ? static_cast<float>(PERCENT_MAX) : 0.0f);
 		return;
 	}
 
-	if (!dev.comChannel.has_value()) { return; }
+	const std::optional<AnalogComBusID> analog = dev_analog_channel(dev.channel);
+
+	if (!analog) { return; }
 
 		// One way: a level
 	if (dev.signal == DcDrvSignal::PWM_ONE_WAY) {
-		const int32_t level = combus_get_analog(bus, dev.comChannel.value());
+		const int32_t level = combus_get_analog(bus, *analog);
 		const int32_t bound = (level < 0) ? 0 : (level > static_cast<int32_t>(CbusMaxVal)) ? static_cast<int32_t>(CbusMaxVal) : level;
 
 		runDevice(idx, dev, static_cast<float>(static_cast<int64_t>(bound) * PERCENT_MAX / CbusMaxVal));
@@ -162,7 +167,7 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	}
 
 		// Two ways: a motor
-	const uint16_t value = combus_get_raw_analog(bus, dev.comChannel.value());
+	const uint16_t value = combus_get_raw_analog(bus, *analog);
 	float          speed = (float)map(value, 0, bus.analogBusMaxVal, -PERCENT_MAX, PERCENT_MAX);
 
 	if (dev.polInv) { speed = -speed; }
@@ -198,12 +203,10 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops)
 
 const char* dc_dev_problem(const DcDevice& dev)
 {
-	const bool analog  = dev.comChannel.has_value();
-	const bool digital = dev.digitalChannel.has_value();
+	const bool digital = dev_digital_channel(dev.channel).has_value();
 
-		// 1. The channels: exactly one
-	if (analog && digital)   { return "both an analog and a digital channel: exactly one"; }
-	if (!analog && !digital) { return "no channel"; }
+		// 1. A channel: one by construction, unset after the clones have inherited theirs
+	if (dev_channel_unset(dev.channel)) { return "no channel"; }
 
 		// 2. A digital channel only for an on/off device
 	if (digital && dev.signal != DcDrvSignal::ON_OFF) { return "a digital channel needs the signal ON_OFF"; }

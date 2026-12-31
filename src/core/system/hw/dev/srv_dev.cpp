@@ -49,6 +49,7 @@ static void allocateServos(uint8_t count)
  * @brief What is wrong between a servo and its port, or nullptr.
  *
  * @details Steps:
+ *   0. its channel: analog; a digital channel is refused for now;
  *   1. a servo without a port is not checked here: its init reports it;
  *   2. what every device asks (board_port_problem): a servo signal, a LOGIC input;
  *   3. what a servo accepts behind its port: direct pins, at least one.
@@ -56,6 +57,9 @@ static void allocateServos(uint8_t count)
 
 const char* srv_dev_problem(const SrvDevice& dev)
 {
+		// 0. Its channel
+	if (dev_digital_channel(dev.channel)) { return "a servo needs an analog channel"; }
+
 		// 1. Check
 	if (dev.port == nullptr) { return nullptr; }
 
@@ -207,8 +211,8 @@ void servoInit(const EnvCfg& config, PinReg& reg)
       // servo disable (coast) at current position until control loop issues first command
 		srvDevObj[i].writeMicroseconds(0);
 
-		int8_t chId = dev->comChannel.has_value()
-		              ? static_cast<int8_t>(dev->comChannel.value()) : -1;
+		const std::optional<AnalogComBusID> analog = dev_analog_channel(dev->channel);
+		int8_t chId = analog ? static_cast<int8_t>(*analog) : -1;
 		hw_log_info("      > SRV_%d attached to pin %d on com channel %d\n",
 		            dev->ID, pwmPin, chId);
 	}

@@ -70,7 +70,7 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  * @brief What is wrong with a DC device, or nullptr when it is right.
  *
  * @details Checked at boot by checkDrvHwConfig(), after the clones inherit their fields:
- *   - exactly one channel: analog (`comChannel`) or digital (`digitalChannel`);
+ *   - a channel (`channel`, dev_channel.h): one by construction, analog or digital; unset is refused;
  *   - a digital channel only for an `ON_OFF` device;
  *   - no PWM settings (`pwmCfg`) on an `ON_OFF` device;
  *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;

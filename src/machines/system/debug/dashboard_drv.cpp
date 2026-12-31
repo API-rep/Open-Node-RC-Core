@@ -150,16 +150,16 @@ static void render_drv_view() {
 		if (pwmFreqOf(d)) snprintf(pwmStr, sizeof(pwmStr), "%uHz", (unsigned)*pwmFreqOf(d));
 		else           snprintf(pwmStr, sizeof(pwmStr), "---");
 
-		if (d.comChannel.has_value()) {
-			uint8_t  chIdx = static_cast<uint8_t>(d.comChannel.value());
-			uint16_t raw   = combus_get_raw_analog(*s_bus, d.comChannel.value());   // the driver reads it raw
+		if (dev_analog_channel(d.channel).has_value()) {
+			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
+			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
 			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			dLine("  %2d  %-32.32s  %2u   %6u  %+4d%%  %-7s  %s",
 			      d.ID, name, chIdx, raw, pct, d.polInv ? "INV" : "---", pwmStr);
-		} else if (d.digitalChannel.has_value()) {
-			uint8_t chIdx = static_cast<uint8_t>(d.digitalChannel.value());
+		} else if (dev_digital_channel(d.channel).has_value()) {
+			uint8_t chIdx = static_cast<uint8_t>(dev_digital_channel(d.channel).value());
 			bool    on    = s_bus->digitalBus[chIdx].value;
 			dLine("  %2d  %-32.32s  d%-2u  %6s  %4s   %-7s  %s",
 			      d.ID, name, chIdx, on ? "ON" : "OFF", on ? "100%" : "0%", d.polInv ? "INV" : "---", "on/off");
@@ -246,12 +246,12 @@ static void render_drv_detail() {
 	{
 			// Channel + PWM on one line
 		char chStr[32];
-		if (d.comChannel.has_value()) {
-			uint8_t ch = static_cast<uint8_t>(d.comChannel.value());
+		if (dev_analog_channel(d.channel).has_value()) {
+			uint8_t ch = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
 			if (pwmFreqOf(d)) snprintf(chStr, sizeof(chStr), "ch%u @ %u Hz", ch, (unsigned)*pwmFreqOf(d));
 			else           snprintf(chStr, sizeof(chStr), "ch%u", ch);
-		} else if (d.digitalChannel.has_value()) {
-			snprintf(chStr, sizeof(chStr), "digital ch%u", static_cast<unsigned>(d.digitalChannel.value()));
+		} else if (dev_digital_channel(d.channel).has_value()) {
+			snprintf(chStr, sizeof(chStr), "digital ch%u", static_cast<unsigned>(dev_digital_channel(d.channel).value()));
 		} else {
 			snprintf(chStr, sizeof(chStr), "---");
 		}
@@ -309,9 +309,9 @@ static void render_drv_detail() {
 		// -- LIVE STATE --
 	{
 		char cmdStr[8], rawStr[8];
-		if (d.comChannel.has_value()) {
-			uint8_t  chIdx = static_cast<uint8_t>(d.comChannel.value());
-			uint16_t raw   = combus_get_raw_analog(*s_bus, d.comChannel.value());   // the driver reads it raw
+		if (dev_analog_channel(d.channel).has_value()) {
+			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
+			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
 			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);

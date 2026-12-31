@@ -17,9 +17,7 @@
 #include <defs/defs.h>                        // SrvDevType
 #include <core/system/combus/combus_res.h>    // SrvHwAngle
 #include <core/system/hw/board_port.h>        // BoardPort
-
-	// Forward declaration only: used below as a field type.
-enum class AnalogComBusID : uint8_t;
+#include <core/system/hw/dev/dev_channel.h>   // DevChannel
 
 
 
@@ -52,17 +50,19 @@ struct SrvCfg {
  */
 
 typedef struct {
-		// The device, and its port
+		// The device
 	const int8_t ID;                              ///< servo device ID
 	const char* infoName;                         ///< device short description
-	const BoardPort* port;                        ///< its port on the board (board_port.h): a servo signal, LOGIC
+
+		// Its command
+	DevChannel channel;                           ///< the ComBus channel that sets its angle (dev_channel.h): analog; a digital one is refused at boot for now; read only by a log, no servo backend yet
 
 		// What it is: not evaluated yet
 //	SrvDevType type = SrvDevType::UNDEFINED;      ///< device type wired to this servo output
 //	std::optional<uint8_t> usage;                 ///< device usage role in the vehicle
 
-		// Its command
-	std::optional<AnalogComBusID> comChannel;     ///< ComBus channel used to set the servo angle; read only by a log, no servo backend yet
+		// Its port
+	const BoardPort* port;                        ///< its port on the board (board_port.h): a servo signal, LOGIC
 
 		// Its settings
 	SrvCfg srvCfg;                                ///< its signal, its mechanics, its limits

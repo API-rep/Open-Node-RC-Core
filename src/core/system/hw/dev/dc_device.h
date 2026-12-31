@@ -19,10 +19,9 @@
 
 #include <defs/defs.h>                     // DcDevType, DevUsage, DcDrvSignal
 #include <core/system/hw/board_port.h>     // BoardPort, SignalPower
+#include <core/system/hw/dev/dev_channel.h> // DevChannel
 
-	// Forward declarations only: used below as field types.
-enum class AnalogComBusID  : uint8_t;
-enum class DigitalComBusID : uint8_t;
+	// Forward declaration only: used below as a field type.
 struct HwRunLevelPolicy;   // core/system/hw/hw_update.h
 
 
@@ -53,6 +52,11 @@ typedef struct {
 		// The device, and its port
 	const int8_t ID;                              ///< DC device ID
 	const char* infoName;                         ///< attached device short description
+
+		// Its command
+	DevChannel channel;                           ///< the ComBus channel that commands it, analog or digital (dev_channel.h); unset: a clone takes its parent's
+
+		// Its port
 	const BoardPort* port;                        ///< its port on the board (board_port.h); nullptr: not wired
 
 		// What it is
@@ -60,17 +64,11 @@ typedef struct {
 	DevUsage usage = DevUsage::UNDEFINED;         ///< attached device usage in the vehicle
 	DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
 
-		// Its command
-	std::optional<AnalogComBusID> comChannel;     ///< internal com-bus channel used to set the driver speed
-
 		// Its output
 	bool polInv = false;                          ///< polarity inversion (true = inverted); an ON_OFF device: active low
 
 		// Clone mode
 	const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
-
-		// Its command, digital (after parentID: the order of the designated initializers of the configs)
-	std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
 
 		// Its run-level policy
 	const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type

@@ -105,10 +105,7 @@ static void applyParentConfig(const EnvCfg& config)
 				if (child->DevType == DcDevType::UNDEFINED)    child->DevType      = parent->DevType;
 				if (child->usage == DevUsage::UNDEFINED)       child->usage        = parent->usage;
 				if (child->signal == DcDrvSignal::UNDEFINED)   child->signal       = parent->signal;
-				if (!child->comChannel && !child->digitalChannel) {   // a clone that names a channel keeps it, and only it
-					child->comChannel     = parent->comChannel;
-					child->digitalChannel = parent->digitalChannel;
-				}
+				if (dev_channel_unset(child->channel))         child->channel      = parent->channel;   // a clone that names a channel keeps it
 				if (!child->pwmCfg)                            child->pwmCfg       = parent->pwmCfg;   // as a whole
 				if (child->policy == nullptr)                  child->policy       = parent->policy;
 
