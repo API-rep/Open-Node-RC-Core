@@ -31,6 +31,37 @@ static bool* s_onOffReady = nullptr;
 // =============================================================================
 
 /**
+ * @brief The pins of a device on the controller, resolved: a DC driver output with its common
+ *   pins, or direct pins (the first one as its control pin, nothing else).
+ *
+ * @param dev  The device.
+ * @param out  Its pins, when it has some.
+ * @return false when it has no port, or a port without controller pins (an expander).
+ */
+
+static bool pinsOf(const DcDevice& dev, DcDrvPins& out)
+{
+		// Check
+	if (dev.port == nullptr) { return false; }
+
+	if (const DcDrvPins* const* drv = std::get_if<const DcDrvPins*>(&dev.port->hw)) {
+		out = dc_drv_pins_resolved(**drv);
+		return true;
+	}
+
+	if (const DirectPins* const* direct = std::get_if<const DirectPins*>(&dev.port->hw)) {
+		if ((*direct)->pinCount == 0u) { return false; }
+
+		out         = DcDrvPins{};
+		out.ctrlPin = (*direct)->pins[0];
+		return true;
+	}
+
+	return false;
+}
+
+
+/**
  * @brief Allocate the DcMotorCore object array, and the flags of the on/off outputs.
  */
 static void allocateDrivers(int8_t count)
@@ -78,9 +109,7 @@ static void applyParentConfig(const EnvCfg& config)
 					child->comChannel     = parent->comChannel;
 					child->digitalChannel = parent->digitalChannel;
 				}
-				if (!child->pwmFreq)                           child->pwmFreq      = parent->pwmFreq;
-				if (!child->maxFwSpeed)                        child->maxFwSpeed   = parent->maxFwSpeed;
-				if (!child->maxBackSpeed)                      child->maxBackSpeed = parent->maxBackSpeed;
+				if (!child->pwmCfg)                            child->pwmCfg       = parent->pwmCfg;   // as a whole
 				if (child->policy == nullptr)                  child->policy       = parent->policy;
 
 				parentIsFound = true;
@@ -175,56 +204,60 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 		  // 5.1 A port of an expander: a channel of its provider, never a pin of the controller.
 		  //     No claim, no DcMotorCore: dc_backend writes it through the provider.
-		if (currentDev->drvPort != nullptr && currentDev->drvPort->expander.has_value()) {
-			hw_log_info("      > DRV_%d on expander %d, channel %d\n",
-			            currentDev->ID, currentDev->drvPort->expander->provider, currentDev->drvPort->expander->channel);
+		if (currentDev->port != nullptr && std::holds_alternative<const PortExpander*>(currentDev->port->hw)) {
+			const PortExpander& exp = *std::get<const PortExpander*>(currentDev->port->hw);
+
+			hw_log_info("      > DRV_%d on expander %d, channel %d\n", currentDev->ID, exp.provider, exp.channel);
 			continue;
 		}
 
 		  // 5.1 bis Skip if device has no DC driver port mapping.
-		if (currentDev->drvPort == nullptr || !currentDev->drvPort->pwmPin) {
+		DcDrvPins pins;
+
+		if (!pinsOf(*currentDev, pins)) {
 			hw_log_err("        [DRV] ERROR: DRV_%d has no DC driver port mapping\n",
 			           currentDev->ID);
 			continue;
 		}
 
-		  // 5.2 Resolve PWM pin, DIR pin, and driver model.
-		uint8_t pwmPin = *currentDev->drvPort->pwmPin;
+		  // 5.2 Resolve the control pin, DIR pin, and driver model.
+		const uint8_t ctrlPin = pins.ctrlPin;
 		std::optional<int8_t> dirPin = std::nullopt;
-		const DriverModel* model = currentDev->drvPort->driverModel;
+		const DcDrvModel* model = pins.driverModel;
 		const char* pinLabel = (currentDev->infoName != nullptr) ? currentDev->infoName : "DRV";
+		const std::optional<uint32_t> pwmFreq = currentDev->pwmCfg ? currentDev->pwmCfg->pwmFreq : std::nullopt;
 
-		  // 5.2.0 An on/off device: a bare output on the PWM pin of its port, no LEDC channel, off
+		  // 5.2.0 An on/off device: a bare output on the control pin of its port, no LEDC channel, off
 		if (currentDev->signal == DcDrvSignal::ON_OFF) {
-			if (!pin_claim(reg, pwmPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
+			if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (output GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
 			}
-			pinMode(pwmPin, OUTPUT);
-			digitalWrite(pwmPin, currentDev->polInv ? HIGH : LOW);
+			pinMode(ctrlPin, OUTPUT);
+			digitalWrite(ctrlPin, currentDev->polInv ? HIGH : LOW);
 			s_onOffReady[i] = true;
 			hw_log_info("      > DRV_%d on/off output on pin %d%s\n",
-			            currentDev->ID, pwmPin, currentDev->polInv ? " (active low)" : "");
+			            currentDev->ID, ctrlPin, currentDev->polInv ? " (active low)" : "");
 			continue;
 		}
 
 		  // 5.2.1 Resolve and claim DIR pin when present.
-		if (currentDev->drvPort->dirPin) {
-			if (!pin_claim(reg, *currentDev->drvPort->dirPin, PinOwner::DcDrvDir, pinLabel, false, true)) {
+		if (pins.dirPin) {
+			if (!pin_claim(reg, *pins.dirPin, PinOwner::DcDrvDir, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (DIR GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
 			}
-			dirPin = (int8_t)(*currentDev->drvPort->dirPin);
+			dirPin = (int8_t)(*pins.dirPin);
 		}
 		else if (currentDev->signal == DcDrvSignal::PWM_ONE_WAY) {
 			dirPin = -1;
 		}
 
 		  // 5.2.2 Resolve and claim fault pin when present.
-		if (currentDev->drvPort->fltPin) {
-			if (!pin_claim(reg, *currentDev->drvPort->fltPin, PinOwner::DcDrvFlt, pinLabel, false, true)) {
+		if (pins.fltPin) {
+			if (!pin_claim(reg, *pins.fltPin, PinOwner::DcDrvFlt, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (FLT GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
@@ -232,34 +265,34 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		}
 
 		  // 5.2.3 Resolve and claim sleep pin when present.
-		if (currentDev->drvPort->slpPin) {
-			if (!pin_claim(reg, *currentDev->drvPort->slpPin, PinOwner::DcDrvSlp, pinLabel, false, true)) {
+		if (pins.slpPin) {
+			if (!pin_claim(reg, *pins.slpPin, PinOwner::DcDrvSlp, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (SLP GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
 			}
 			ActiveLevel sleepMode = (model) ? model->sleepActiveLevel : ActiveLevel::ActiveHigh;
-			dcDevObj[i].setSleepPin(*currentDev->drvPort->slpPin, sleepMode);
+			dcDevObj[i].setSleepPin(*pins.slpPin, sleepMode);
 			dcDevObj[i].sleep();
 		}
 
 		  // 5.2.4 Resolve and claim enable pin when present.
-		if (currentDev->drvPort->enPin) {
-			if (!pin_claim(reg, *currentDev->drvPort->enPin, PinOwner::DcDrvEn, pinLabel, false, true)) {
+		if (pins.enPin) {
+			if (!pin_claim(reg, *pins.enPin, PinOwner::DcDrvEn, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (EN GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
 			}
 			ActiveLevel enableMode = (model) ? model->enableActiveLevel : ActiveLevel::ActiveHigh;
-			dcDevObj[i].setEnablePin(*currentDev->drvPort->enPin, enableMode);
+			dcDevObj[i].setEnablePin(*pins.enPin, enableMode);
 			dcDevObj[i].disable();
 		}
 
 		  // 5.2.5 Resolve and claim brake/decay pin when present.
-		if (currentDev->drvPort->brkPin && model &&
+		if (pins.brkPin && model &&
 		    (model->DecayPinHighState == DecayMode::SlowDecay ||
 		     model->DecayPinHighState == DecayMode::FastDecay)) {
-			if (!pin_claim(reg, *currentDev->drvPort->brkPin, PinOwner::DcDrvBrk, pinLabel, false, true)) {
+			if (!pin_claim(reg, *pins.brkPin, PinOwner::DcDrvBrk, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (BRK GPIO already claimed)\n",
 				            currentDev->ID);
 				continue;
@@ -267,18 +300,18 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			DecayMode highState = model->DecayPinHighState;
 			DecayMode lowState = (highState == DecayMode::SlowDecay)
 			                     ? DecayMode::FastDecay : DecayMode::SlowDecay;
-			dcDevObj[i].setDecayPin(*currentDev->drvPort->brkPin, lowState, highState);
+			dcDevObj[i].setDecayPin(*pins.brkPin, lowState, highState);
 			if (model->defaultdDecayMode != DecayMode::Unset) {
 				dcDevObj[i].decayMode(model->defaultdDecayMode);
 			}
 		}
 
-		if (currentDev->pwmFreq) {
-			dcDevObj[i].setPwmFreq(*currentDev->pwmFreq);
+		if (pwmFreq) {
+			dcDevObj[i].setPwmFreq(*pwmFreq);
 		}
 
-		  // 5.3 Claim PWM pin.
-		if (!pin_claim(reg, pwmPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
+		  // 5.3 Claim the control pin (its PWM).
+		if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
 			hw_log_warn("      [DRV] WARNING: DRV_%d skipped (PWM GPIO already claimed)\n",
 			            currentDev->ID);
 			continue;
@@ -289,14 +322,14 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			uint8_t pID = *currentDev->parentID;
 			if (pID < config.dcDevCount) {
 				dcDevObj[i].useTimer(dcDevObj[pID].getPwmTimer());
-				dcDevObj[i].attach(pwmPin, dirPin);
-				if (currentDev->pwmFreq) {
+				dcDevObj[i].attach(ctrlPin, dirPin);
+				if (pwmFreq) {
 					hw_log_info("      > DRV_%d attached to pin %d at %uHz frequency (clone mode)\n",
-					            currentDev->ID, pwmPin, *currentDev->pwmFreq);
+					            currentDev->ID, ctrlPin, *pwmFreq);
 				}
 				else {
 					hw_log_info("      > DRV_%d attached to pin %d (clone mode)\n",
-					            currentDev->ID, pwmPin);
+					            currentDev->ID, ctrlPin);
 					hw_log_warn("      [DRV] WARNING: DRV_%d uses default PWM frequency\n",
 					            currentDev->ID);
 				}
@@ -308,14 +341,14 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			}
 		}
 		else {
-			dcDevObj[i].attach(pwmPin, dirPin);
-			if (currentDev->pwmFreq) {
+			dcDevObj[i].attach(ctrlPin, dirPin);
+			if (pwmFreq) {
 				hw_log_info("      > DRV_%d attached to pin %d at %uHz frequency\n",
-				            currentDev->ID, pwmPin, *currentDev->pwmFreq);
+				            currentDev->ID, ctrlPin, *pwmFreq);
 			}
 			else {
 				hw_log_info("      > DRV_%d attached to pin %d\n",
-				            currentDev->ID, pwmPin);
+				            currentDev->ID, ctrlPin);
 				hw_log_warn("      [DRV] WARNING: DRV_%d uses default PWM frequency\n",
 				            currentDev->ID);
 			}
@@ -347,7 +380,7 @@ static const EnvCfg* s_cfg = nullptr;
 static bool reachable(uint8_t idx)
 {
 	return dcDevObj != nullptr && s_cfg != nullptr && idx < s_cfg->dcDevCount
-	    && s_cfg->dcDev[idx].drvPort != nullptr && dcDevObj[idx].isAttached();
+	    && s_cfg->dcDev[idx].port != nullptr && dcDevObj[idx].isAttached();
 }
 
 
@@ -368,8 +401,15 @@ static bool onOff(uint8_t idx)
 static void writeOnOff(uint8_t idx, bool on)
 {
 	const DcDevice& dev = s_cfg->dcDev[idx];
-	digitalWrite(*dev.drvPort->pwmPin, (on != dev.polInv) ? HIGH : LOW);
+	DcDrvPins       pins;
+
+	if (pinsOf(dev, pins)) { digitalWrite(pins.ctrlPin, (on != dev.polInv) ? HIGH : LOW); }
 }
+
+
+	/// Whether a reachable device has a sleep pin, or an enable pin.
+static bool hasSlpPin(uint8_t idx) { DcDrvPins p; return pinsOf(s_cfg->dcDev[idx], p) && p.slpPin.has_value(); }
+static bool hasEnPin(uint8_t idx)  { DcDrvPins p; return pinsOf(s_cfg->dcDev[idx], p) && p.enPin.has_value(); }
 
 
 static void opStop(uint8_t idx)
@@ -383,7 +423,7 @@ static void opStop(uint8_t idx)
 
 static void opSleep(uint8_t idx)
 {
-	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->slpPin) { return; }
+	if (!reachable(idx) || !hasSlpPin(idx)) { return; }
 	dcDevObj[idx].sleep();
 	hw_log_dbg("[DRV] ID:%d put to SLEEP\n", s_cfg->dcDev[idx].ID);
 }
@@ -391,7 +431,7 @@ static void opSleep(uint8_t idx)
 
 static void opWakeup(uint8_t idx)
 {
-	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->slpPin) { return; }
+	if (!reachable(idx) || !hasSlpPin(idx)) { return; }
 	dcDevObj[idx].wakeup();
 	hw_log_dbg("[DRV] ID:%d WOKEN UP\n", s_cfg->dcDev[idx].ID);
 }
@@ -399,7 +439,7 @@ static void opWakeup(uint8_t idx)
 
 static void opEnable(uint8_t idx)
 {
-	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->enPin) { return; }
+	if (!reachable(idx) || !hasEnPin(idx)) { return; }
 	dcDevObj[idx].enable();
 	hw_log_dbg("[DRV] ID:%d ENABLED\n", s_cfg->dcDev[idx].ID);
 }
@@ -407,7 +447,7 @@ static void opEnable(uint8_t idx)
 
 static void opDisable(uint8_t idx)
 {
-	if (!reachable(idx) || !s_cfg->dcDev[idx].drvPort->enPin) { return; }
+	if (!reachable(idx) || !hasEnPin(idx)) { return; }
 	dcDevObj[idx].disable();
 	hw_log_dbg("[DRV] ID:%d DISABLED\n", s_cfg->dcDev[idx].ID);
 }

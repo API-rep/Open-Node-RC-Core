@@ -200,7 +200,7 @@ inline constexpr EnvCfg machine {
     .infoName    = kVehicleName,
     .dcDev       = dcDevArray,
     .dcDevCount  = DC_DRV_COUNT,
-    .srvDev      = SrvDevArray,
+    .srvDev      = srvDevArray,
     .srvDevCount = SRV_COUNT,
     // ...
 };

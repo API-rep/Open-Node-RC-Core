@@ -13,6 +13,7 @@
 
 #include <const.h>
 #include <struct/struct.h>
+#include <core/system/hw/dev/drv_dev.h>   // DcDrvModel
 #include <defs/defs.h>
 
 /**
@@ -20,7 +21,7 @@
  * Place here all driver configuration contants
  */
 
-inline constexpr DriverModel DRV8874 {
+inline constexpr DcDrvModel DRV8874 {
   .infoName = "DRV8874",  
   .sleepActiveLevel  = ActiveLevel::ActiveLow,
   .enableActiveLevel = ActiveLevel::ActiveHigh,

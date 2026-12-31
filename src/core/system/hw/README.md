@@ -23,7 +23,7 @@ A motor is driven in `RUNNING` only (`kHwMotorPolicy`). A lamp is driven at ever
 
 ### The Capability of a Port
 
-Behind one connector, there may be an H-bridge (a motor), a MOSFET on a PWM pin (a lamp at levels) or a MOSFET or a relay on a simple pin (on/off). So the capability belongs to the **port**, not to the device: each `DriverPort` says what it can deliver (`caps`, a mask of `PortCap`: `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`). The device says what it asks (its `signal`). At boot, the check of the drivers refuses a device whose port cannot deliver its signal.
+Behind one connector, there may be an H-bridge (a motor), a MOSFET on a PWM pin (a lamp at levels) or a MOSFET or a relay on a simple pin (on/off). So the capability belongs to the **port**, not to the device: each port (`BoardPort`, `board_port.h`) says what it can deliver (`portCaps`, a mask of `PortCap`: `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`, and the inputs and buses). The device says what it asks (its `signal`). At boot, the check of the drivers refuses a device whose port cannot deliver its signal.
 
 ### Port Providers
 

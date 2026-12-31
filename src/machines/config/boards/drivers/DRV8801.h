@@ -15,13 +15,14 @@
 
 #include <const.h>
 #include <struct/struct.h>
+#include <core/system/hw/dev/drv_dev.h>   // DcDrvModel
 #include <defs/defs.h>
 
 // =============================================================================
 // 1. DRIVER CONFIGURATION
 // =============================================================================
 
-inline constexpr DriverModel DRV8801 {
+inline constexpr DcDrvModel DRV8801 {
 	.infoName = "DRV8801",  
 	
 	  // Default electrical levels and modes

@@ -6,7 +6,7 @@
  *   to this vehicle:
  *
  *   - `dcDevArray`  — DC-motor driven devices (traction, steering, dump).
- *   - `SrvDevArray` — Servo-driven devices (none on this build).
+ *   - `srvDevArray` — Servo-driven devices (none on this build).
  *   - `sigDevArray` — Signal-only sources (horn, lights, key, indicators).
  *
  *   Clone entries (parentID set) inherit their full configuration from the
@@ -43,31 +43,31 @@
     {
       .ID         = STEERING,
       .infoName   = "steering actuators",     ///< one or two actuators wired in //
-      .drvPort    = &drvPortArray[DRV_PORT_1A],
+      .port       = &boardPorts[PORT_M_1A],
       .DevType    = DcDevType::DC_MOTOR,
       .usage      = DevUsage::STEER_MOTOR,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
       .comChannel = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
-      .pwmFreq    = M_DEF_PWM_FREQ,
-      .polInv     = true
+      .polInv     = true,
+      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
   
     {
       .ID         = CABIN_LEFT_MOTOR,
       .infoName   = "cabin left motor",       ///< reference traction device — cloned by all other wheel motors
-      .drvPort    = &drvPortArray[DRV_PORT_1B],
+      .port       = &boardPorts[PORT_M_1B],
       .DevType    = DcDevType::DC_MOTOR,
       .usage      = DevUsage::TRACT_WHEEL,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
       .comChannel = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
-      .pwmFreq    = M_DEF_PWM_FREQ,
-      .polInv     = true
+      .polInv     = true,
+      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
   
     {
       .ID       = CABIN_RIGHT_MOTOR,
       .infoName = "cabin right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_2B],
+      .port     = &boardPorts[PORT_M_2B],
       .polInv   = false,                      ///< opposite wiring to cabin left
       .parentID = CABIN_LEFT_MOTOR
     },
@@ -75,7 +75,7 @@
     {
       .ID       = TRAILER_FRONT_LEFT_MOTOR,
       .infoName = "trailer front left motor",
-      .drvPort  = &drvPortArray[DRV_PORT_3A],
+      .port     = &boardPorts[PORT_M_3A],
       .polInv   = false,
       .parentID = CABIN_LEFT_MOTOR
     },
@@ -83,7 +83,7 @@
     {
       .ID       = TRAILER_FRONT_RIGHT_MOTOR,
       .infoName = "trailer front right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_4A],
+      .port     = &boardPorts[PORT_M_4A],
       .polInv   = true,
       .parentID = CABIN_LEFT_MOTOR
     },
@@ -91,7 +91,7 @@
     {
       .ID       = TRAILER_REAR_LEFT_MOTOR,
       .infoName = "trailer rear left motor",
-      .drvPort  = &drvPortArray[DRV_PORT_3B],
+      .port     = &boardPorts[PORT_M_3B],
       .polInv   = true,
       .parentID = CABIN_LEFT_MOTOR
     },
@@ -99,7 +99,7 @@
     {
       .ID       = TRAILER_REAR_RIGHT_MOTOR,
       .infoName = "trailer rear right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_4B],
+      .port     = &boardPorts[PORT_M_4B],
       .polInv   = false,
       .parentID = CABIN_LEFT_MOTOR
     },
@@ -107,30 +107,29 @@
     {
       .ID         = DUMP_ACTUATOR,
       .infoName   = "dump actuators",         ///< two actuators wired in //
-      .drvPort    = &drvPortArray[DRV_PORT_2A],
+      .port       = &boardPorts[PORT_M_2A],
       .comChannel = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .parentID   = STEERING
     },
 
-  //  TEMPLATE  POWER_SW, the power switch: a relay on a 3-pin connector (signal, VCC, GND), raised
-  //  TEMPLATE  in SHUTDOWN to cut the power.  Not wired on the truck yet (2026-12-27).  To use it:
-  //  TEMPLATE  - in the board config (ESP32_8M_6S.cpp), a DriverPort on the pin of a free servo
-  //  TEMPLATE    connector, on/off only.  A DC device on a port of another family: provisional, until
-  //  TEMPLATE    the norm of the ports (doc/WIP - Master.md, §3 bis) gives a logical port:
-  //  TEMPLATE      { .ID = DRV_PORT_PWR, .infoName = "PWR (SRV-1A)", .pwmPin = 19, .caps = PortCap::ON_OFF },
-  //  TEMPLATE  - here, the device below, a value POWER_SWITCH in the enum of envCfg.h, and
-  //  TEMPLATE    -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
-  //  TEMPLATE  The servo rail must be powered, or the relay powered elsewhere.
+  //  TEMPLATE  POWER_SW, the power switch: a relay module on a servo connector (signal, VCC, GND),
+  //  TEMPLATE  raised in SHUTDOWN to cut the power.  Not wired on the truck yet (2026-12-27).  The
+  //  TEMPLATE  servo connector offers ON_OFF on its LOGIC signal, and the power of its rail: the
+  //  TEMPLATE  relay module takes its signal on the pin and its current on the rail.  To use it:
+  //  TEMPLATE  the device below, a value POWER_SWITCH in the enum of envCfg.h, and
+  //  TEMPLATE  -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
+  //  TEMPLATE  The servo rail must be powered.  A bare relay coil (POWER) goes on a M-xx port.
   //  TEMPLATE {
-  //  TEMPLATE   .ID             = POWER_SWITCH,
-  //  TEMPLATE   .infoName       = "power switch",
-  //  TEMPLATE   .drvPort        = &drvPortArray[DRV_PORT_PWR],
-  //  TEMPLATE   .DevType        = DcDevType::SOLENOID,
-  //  TEMPLATE   .usage          = DevUsage::SIG_SOLENOID,
-  //  TEMPLATE   .signal         = DcDrvSignal::ON_OFF,
-  //  TEMPLATE   .polInv         = false,                      ///< true: a relay board active low
-  //  TEMPLATE   .digitalChannel = DigitalComBusID::POWER_SW,
-  //  TEMPLATE   .policy         = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE   .ID               = POWER_SWITCH,
+  //  TEMPLATE   .infoName         = "power switch",
+  //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
+  //  TEMPLATE   .DevType          = DcDevType::SOLENOID,
+  //  TEMPLATE   .usage            = DevUsage::SIG_SOLENOID,
+  //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
+  //  TEMPLATE   .polInv           = false,                      ///< true: a relay board active low
+  //  TEMPLATE   .digitalChannel   = DigitalComBusID::POWER_SW,
+  //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE   .inputPower       = SignalPower::LOGIC,           ///< a relay module: a logic input
   //  TEMPLATE },
   };
   
@@ -144,22 +143,15 @@
    * @details No servo devices are fitted on this build.
    *   Template entry is left commented out for reference.
    */
-  SrvDevice SrvDevArray[SRV_COUNT] = {
+  SrvDevice srvDevArray[SRV_COUNT] = {
   
   //  TEMPLATE   // steering servo
   //  TEMPLATE {
-  //  TEMPLATE     .infoName = "steering servo",
-  //  TEMPLATE     .srvPort = &srvPortArray[SRV_PORT_1A],
-  //  TEMPLATE     .type = SrvDevType::SERVO,
-  //  TEMPLATE     .usage = DevUsage::GEN_ACTUATOR,
-  //  TEMPLATE     .signal = PWM_TWO_WAY_NEUTRAL_CENTER,
-  //  TEMPLATE     .pwmPin = SRV_1_PIN,
-  //  TEMPLATE     .comChannel = A_CH1,
-  //  TEMPLATE     .pwmFreq = SRV_DEF_PWM_FREQ,
-  //  TEMPLATE     .isInverted = true,
-  //  TEMPLATE     .minAngleLimit = -90.00,
-  //  TEMPLATE     .maxAngleLimit = 90.00,
-  //  TEMPLATE     .zeroAtHwAngle = 0
+  //  TEMPLATE     .ID         = STEERING_SERVO,
+  //  TEMPLATE     .infoName   = "steering servo",
+  //  TEMPLATE     .port       = &boardPorts[PORT_SRV_1A],
+  //  TEMPLATE     .comChannel = AnalogComBusID::STEERING_BUS,
+  //  TEMPLATE     .srvCfg     = SrvCfg{ .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 }   ///< servo_presets.h
   //  TEMPLATE },
   };
   

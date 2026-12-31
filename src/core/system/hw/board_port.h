@@ -7,17 +7,17 @@
  *   - its name, the one printed on the board;
  *   - what its signal can do (`PortCap`, a mask: several at once), fixed by the electronics of the
  *     board;
- *   - the electrical nature of that signal (`PortLevel`): a logic signal, or a power output;
- *   - whether its connector also carries a power source beside the signal (the rail of a servo
- *     connector);
- *   - what is behind it, one kind known by its type (`PortHw`): a bridge output (bridge_out.h),
+ *   - the electrical nature of that signal (`SignalPower`): a logic signal, or a power output;
+ *   - what is behind it, one kind known by its type (`PortHw`): a DC driver output (drv_dev.h),
  *     direct pins of the controller, or a channel of an expander (port_provider.h).
  *   Each kind has only its own fields.
  *
- *   A device names its port and asks what it needs (`PortDemand`).  portProblem() checks the part
- *   common to every device: the capability, the nature, the power source.  What a family of
- *   devices accepts behind a port (a DC device on direct pins: on/off or one way only) is checked
- *   by its own module.
+ *   What else a connector carries (a supply, a ground) is not described: its voltage and its
+ *   pinout are the business of the board, not of the firmware.
+ *
+ *   A device names its port and asks what it needs (`PortDemand`).  board_port_problem() checks the part
+ *   common to every device: the capability, the nature.  What a family of devices accepts behind
+ *   a port (a DC device on direct pins: on/off or one way only) is checked by its own module.
  *
  *   The pins are those of the controller, by their name (controller::GPIO32).
  *****************************************************************************/
@@ -67,7 +67,7 @@ namespace PortCap {
  * @brief The electrical nature of the signal of a port.
  */
 
-enum class PortLevel : uint8_t {
+enum class SignalPower : uint8_t {
 	LOGIC,   ///< at the level of the controller, a few mA, no load: a servo signal, an input
 	POWER    ///< the signal carries the load itself, at the voltage of its supply: a H-bridge output
 };
@@ -88,16 +88,16 @@ static constexpr uint8_t kDirectPinsMax = 4u;
  */
 
 struct DirectPins {
-	uint8_t pin[kDirectPinsMax];   ///< the pins of the controller (controller::GPIOn)
-	uint8_t count;                 ///< how many are wired, 1 to kDirectPinsMax
+	uint8_t pins[kDirectPinsMax];  ///< the pins of the controller (controller::GPIOn)
+	uint8_t pinCount;              ///< how many are wired, 1 to kDirectPinsMax
 };
 
 
-	// Defined with the DC drivers (core/system/hw/dev/bridge_out.h).
-struct BridgeOut;
+	// Defined with the DC drivers (core/system/hw/dev/drv_dev.h).
+struct DcDrvPins;
 
 	/// What is behind a port: one kind, known by its type.
-using PortHw = std::variant<const BridgeOut*, const DirectPins*, const PortExpander*>;
+using PortHw = std::variant<const DcDrvPins*, const DirectPins*, const PortExpander*>;
 
 
 
@@ -114,14 +114,11 @@ struct BoardPort {
 	const char* infoName;           ///< its name, as printed on the board (M-1A)
 
 		// Its signal
-	uint16_t  caps;                 ///< what it can do (PortCap)
-	PortLevel level;                ///< its electrical nature
-
-		// What its connector also carries
-	bool hasPowerSource = false;    ///< a power source beside the signal (the rail of a servo connector)
+	uint16_t  portCaps;             ///< what it can do (PortCap), several at once
+	SignalPower signalPower;        ///< its electrical nature: a logic signal, or a power output
 
 		// What is behind it
-	PortHw hw;                      ///< a bridge output, direct pins, or a channel of an expander
+	PortHw hw;                      ///< a DC driver output, direct pins, or a channel of an expander
 };
 
 
@@ -131,13 +128,12 @@ struct BoardPort {
 // =============================================================================
 
 /**
- * @brief What a device asks of its port: one capability, a nature, maybe a power source.
+ * @brief What a device asks of its port: one capability, the nature of its input.
  */
 
 struct PortDemand {
-	uint16_t  cap;                       ///< the capability it uses (one PortCap); NONE: nothing to check
-	PortLevel level;                     ///< the nature of signal it needs
-	bool      needsPowerSource = false;  ///< it takes its current on the connector (a servo)
+	uint16_t  portCap;      ///< the capability it uses (one PortCap); NONE: nothing to check
+	SignalPower inputPower;   ///< the nature of its input: POWER (it takes the load current on the signal), LOGIC (a logic input)
 };
 
 
@@ -147,14 +143,13 @@ struct PortDemand {
  * @details The part common to every device, in order:
  *   - the port offers the capability asked;
  *   - the natures agree: a logic device on a power output would take its voltage, a power device
- *     on a logic signal would ask too much current;
- *   - the port carries a power source when the device needs one.
+ *     on a logic signal would ask too much current.
  *
  * @param demand  What the device asks.
  * @param port    Its port.
  * @return The problem, as a short text for the log; nullptr when they agree.
  */
 
-const char* portProblem(const PortDemand& demand, const BoardPort& port);
+const char* board_port_problem(const PortDemand& demand, const BoardPort& port);
 
 // EOF board_port.h

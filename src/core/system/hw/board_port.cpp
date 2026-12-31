@@ -16,28 +16,22 @@
  *
  * @details Steps:
  *   1. the capability asked, when there is one;
- *   2. the natures, in both directions;
- *   3. the power source.
+ *   2. the natures, in both directions.
  */
 
-const char* portProblem(const PortDemand& demand, const BoardPort& port)
+const char* board_port_problem(const PortDemand& demand, const BoardPort& port)
 {
 		// 1. The capability
-	if (demand.cap != PortCap::NONE && (port.caps & demand.cap) == 0u) {
+	if (demand.portCap != PortCap::NONE && (port.portCaps & demand.portCap) == 0u) {
 		return "its port cannot deliver it";
 	}
 
 		// 2. The natures
-	if (demand.level == PortLevel::LOGIC && port.level == PortLevel::POWER) {
+	if (demand.inputPower == SignalPower::LOGIC && port.signalPower == SignalPower::POWER) {
 		return "a logic device on a power output: its voltage";
 	}
-	if (demand.level == PortLevel::POWER && port.level == PortLevel::LOGIC) {
+	if (demand.inputPower == SignalPower::POWER && port.signalPower == SignalPower::LOGIC) {
 		return "a power device on a logic signal: its current";
-	}
-
-		// 3. The power source
-	if (demand.needsPowerSource && !port.hasPowerSource) {
-		return "its port carries no power source";
 	}
 
 	return nullptr;

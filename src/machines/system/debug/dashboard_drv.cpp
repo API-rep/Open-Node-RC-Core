@@ -8,6 +8,7 @@
 #include "dashboard_drv.h"
 #include <core/system/debug/dashboard/dashboard.h>
 #include "combus_ids.h"   // AnalogComBusID::RUNLEVEL — uses the generated combus_generated/ CPPPATH
+#include <core/system/hw/dev/drv_dev.h>      // DcDrvPins, dc_drv_pins_resolved()
 
 #include <Arduino.h>
 #include <stdio.h>
@@ -66,6 +67,33 @@ static const char* devUsageStr(DevUsage u) {
 }
 
 
+	/// The pins of the DC driver output behind the port of a device, resolved; unset for other kinds, or no port.
+static std::optional<DcDrvPins> drvPinsOf(const DcDevice& d) {
+	if (d.port == nullptr) return std::nullopt;
+	const DcDrvPins* const* drv = std::get_if<const DcDrvPins*>(&d.port->hw);
+	return drv ? std::optional<DcDrvPins>(dc_drv_pins_resolved(**drv)) : std::nullopt;
+}
+
+	/// The driver model of a device, through its DC driver output; nullptr when it has none.
+static const DcDrvModel* modelOf(const DcDevice& d) {
+	const std::optional<DcDrvPins> drv = drvPinsOf(d);
+	return drv ? drv->driverModel : nullptr;
+}
+
+	/// The PWM frequency of a device, from its PWM settings; unset when it has none.
+static std::optional<uint32_t> pwmFreqOf(const DcDevice& d) {
+	return d.pwmCfg ? d.pwmCfg->pwmFreq : std::nullopt;
+}
+
+	/// The control pin of a device: its DC driver output, or the first of its direct pins.
+static std::optional<uint8_t> ctrlPinOf(const DcDevice& d) {
+	if (const std::optional<DcDrvPins> drv = drvPinsOf(d)) return drv->ctrlPin;
+	if (d.port == nullptr) return std::nullopt;
+	const DirectPins* const* direct = std::get_if<const DirectPins*>(&d.port->hw);
+	return (direct && (*direct)->pinCount > 0u) ? std::optional<uint8_t>((*direct)->pins[0]) : std::nullopt;
+}
+
+
 // =============================================================================
 // 3. VIEW RENDERER
 // =============================================================================
@@ -86,8 +114,9 @@ static void render_drv_view() {
 		char modelStr[48]; modelStr[0] = '\0';
 		for (uint8_t i = 0; i < s_mach->dcDevCount; i++) {
 			const DcDevice& d = s_mach->dcDev[i];
-			if (!d.drvPort || !d.drvPort->driverModel || !d.drvPort->driverModel->infoName) continue;
-			const char* mdl = d.drvPort->driverModel->infoName;
+			const DcDrvModel* model = modelOf(d);
+			if (!model || !model->infoName) continue;
+			const char* mdl = model->infoName;
 			if (strstr(modelStr, mdl)) continue;
 			if (modelStr[0]) snprintf(modelStr + strlen(modelStr), sizeof(modelStr) - strlen(modelStr), ", %s", mdl);
 			else             snprintf(modelStr, sizeof(modelStr), "%s", mdl);
@@ -118,7 +147,7 @@ static void render_drv_view() {
 		const char*     name = d.infoName ? d.infoName : "?";
 
 		char pwmStr[12];
-		if (d.pwmFreq) snprintf(pwmStr, sizeof(pwmStr), "%uHz", (unsigned)*d.pwmFreq);
+		if (pwmFreqOf(d)) snprintf(pwmStr, sizeof(pwmStr), "%uHz", (unsigned)*pwmFreqOf(d));
 		else           snprintf(pwmStr, sizeof(pwmStr), "---");
 
 		if (d.comChannel.has_value()) {
@@ -159,7 +188,7 @@ static uint8_t drv_detail_count() {
  * @brief Render one pin state line in the driver detail view.
  *
  * @param label           Pin label (e.g. "EN", "SLP") — 5 chars max.
- * @param pin             Optional GPIO number from DriverPort.
+ * @param pin             Optional GPIO number, read through the port of the device.
  * @param polarity        ActiveLevel polarity (Unset = no semantic meaning).
  * @param activeMeaning   Text when pin is at its active electrical level.
  * @param inactiveMeaning Text when pin is at its inactive electrical level.
@@ -219,7 +248,7 @@ static void render_drv_detail() {
 		char chStr[32];
 		if (d.comChannel.has_value()) {
 			uint8_t ch = static_cast<uint8_t>(d.comChannel.value());
-			if (d.pwmFreq) snprintf(chStr, sizeof(chStr), "ch%u @ %u Hz", ch, (unsigned)*d.pwmFreq);
+			if (pwmFreqOf(d)) snprintf(chStr, sizeof(chStr), "ch%u @ %u Hz", ch, (unsigned)*pwmFreqOf(d));
 			else           snprintf(chStr, sizeof(chStr), "ch%u", ch);
 		} else if (d.digitalChannel.has_value()) {
 			snprintf(chStr, sizeof(chStr), "digital ch%u", static_cast<unsigned>(d.digitalChannel.value()));
@@ -246,9 +275,8 @@ static void render_drv_detail() {
 			// Speed limits � merged on one line, fwStr/bkStr not needed
 
 			// Port and driver model
-		const char* portName  = (d.drvPort && d.drvPort->infoName) ? d.drvPort->infoName : "---";
-		const char* modelName = (d.drvPort && d.drvPort->driverModel && d.drvPort->driverModel->infoName)
-		                        ? d.drvPort->driverModel->infoName : "---";
+		const char* portName  = (d.port && d.port->infoName) ? d.port->infoName : "---";
+		const char* modelName = (modelOf(d) && modelOf(d)->infoName) ? modelOf(d)->infoName : "---";
 
 		dLine("  Device type :  %s",  devTypeStr(d.DevType));
 		dLine("  Usage :  %s",        devUsageStr(d.usage));
@@ -258,22 +286,23 @@ static void render_drv_detail() {
 		dLine("  Channel :  %s",      chStr);
 		dLine("  Parent :  %s",       parentStr);
 		dLine("  Max forward/back speed :  %.1f / %.1f %%",
-		      d.maxFwSpeed.value_or(100.0f), d.maxBackSpeed.value_or(100.0f));
+		      (d.pwmCfg ? d.pwmCfg->maxFwSpeed : std::nullopt).value_or(100.0f),
+		      (d.pwmCfg ? d.pwmCfg->maxBackSpeed : std::nullopt).value_or(100.0f));
 	}
 	dMid();
 	dLine("  %-5s  %-8s  %-5s  %s", "Pin", "GPIO", "State", "Status");
 	dMid();
 	{
-		const DriverPort*  port  = d.drvPort;
-		const DriverModel* model = port ? port->driverModel : nullptr;
+		const std::optional<DcDrvPins> drv = drvPinsOf(d);
+		const DcDrvModel*   model   = modelOf(d);
 		ActiveLevel enPol  = model ? model->enableActiveLevel : ActiveLevel::Unset;
 		ActiveLevel slpPol = model ? model->sleepActiveLevel  : ActiveLevel::Unset;
-		renderPinLine("EN",  port ? port->enPin  : std::optional<uint8_t>{}, enPol,  "ENABLED",  "DISABLED");
-		renderPinLine("SLP", port ? port->slpPin : std::optional<uint8_t>{}, slpPol, "SLEEPING", "AWAKE");
-		renderPinLine("BRK", port ? port->brkPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
-		renderPinLine("DIR", port ? port->dirPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
-		renderPinLine("PWM", port ? port->pwmPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
-		renderPinLine("FLT", port ? port->fltPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
+		renderPinLine("EN",  drv ? drv->enPin  : std::optional<uint8_t>{}, enPol,  "ENABLED",  "DISABLED");
+		renderPinLine("SLP", drv ? drv->slpPin : std::optional<uint8_t>{}, slpPol, "SLEEPING", "AWAKE");
+		renderPinLine("BRK", drv ? drv->brkPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
+		renderPinLine("DIR", drv ? drv->dirPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
+		renderPinLine("CTRL", ctrlPinOf(d),                                ActiveLevel::Unset, "", "");
+		renderPinLine("FLT", drv ? drv->fltPin : std::optional<uint8_t>{}, ActiveLevel::Unset, "", "");
 	}
 	dMid();
 

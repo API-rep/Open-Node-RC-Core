@@ -78,7 +78,7 @@
   
   
   /**
-   * @brief Indices into `SrvDevArray[]`.
+   * @brief Indices into `srvDevArray[]`.
    *
    * @note No servo-driven devices on this build. `SRV_COUNT = 0` prevents
    *   zero-size array issues in the device control loop.
@@ -89,7 +89,7 @@
   };
   
   /// Servo device table. Data defined in `envCfg.cpp`.
-  extern SrvDevice SrvDevArray[];
+  extern SrvDevice srvDevArray[];
   
   
   // SigDev enum and sigDevArray are declared in
@@ -111,7 +111,7 @@
     .dcDev         = dcDevArray,
 
     .dcDevCount    = DC_DRV_COUNT,
-    .srvDev        = SrvDevArray,
+    .srvDev        = srvDevArray,
     .srvDevCount   = SRV_COUNT,
     .sigDev          = sigDevArray,
     .sigDevCount     = SIG_COUNT,

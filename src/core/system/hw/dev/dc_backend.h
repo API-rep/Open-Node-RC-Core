@@ -72,10 +72,14 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  * @details Checked at boot by checkDrvHwConfig(), after the clones inherit their fields:
  *   - exactly one channel: analog (`comChannel`) or digital (`digitalChannel`);
  *   - a digital channel only for an `ON_OFF` device;
+ *   - no PWM settings (`pwmCfg`) on an `ON_OFF` device;
  *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;
- *   - its port delivers its signal (`DriverPort::caps`).  Only the capability of the port counts,
- *     never its family: a DC device on a port of another family is an exception the future norm
- *     of the ports will allow.
+ *   - what every device asks of its port (board_port_problem, board_port.h): the capability of its
+ *     signal, the nature of its input (`inputPower`);
+ *   - what a DC device accepts behind its port: any signal its port offers on a bridge output;
+ *     one way or on/off on direct pins (at least one pin) or on an expander, whose provider is
+ *     registered.
+ *   A device without a port is not checked here: its init reports it.
  *
  * @param dev  The device, its clone fields inherited.
  * @return The problem, as a short text for the log; nullptr when the device is right.

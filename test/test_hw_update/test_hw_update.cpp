@@ -20,6 +20,8 @@
  *   inverted by polInv.
  *   - a device on a port of an expander, through a fake port provider: the register of the
  *     providers, the check at boot, its level written on its channel, never a verb of the controller.
+ *   - the check of a device against its port (board_port.h): the nature of its input, what a DC
+ *     device or a servo accepts behind its port.
  *
  *   No jumper needed.  Run: pio test -e test_hw_update
  *****************************************************************************/
@@ -33,6 +35,8 @@
 #include <core/system/combus/combus_res.h>   // CbusNeutral
 #include <core/system/hw/hw_update.h>
 #include <core/system/hw/dev/dc_backend.h>
+#include <core/system/hw/dev/drv_dev.h>       // DcDrvPins, dc_drv_pins_resolved()
+#include <core/system/hw/dev/srv_dev.h>       // srv_dev_problem()
 #include <core/system/hw/port_provider.h>
 
 
@@ -69,11 +73,11 @@ static const DcDrvOps kFake = { fakeStop, fakeSleep, fakeWakeup, fakeEnable, fak
 
 	/// Two DC motors: the traction, and the steering inverted; a third device without a bus.
 static DcDevice s_devs[] = {
-	{ .ID = 0, .infoName = "traction", .drvPort = nullptr, .DevType = DcDevType::DC_MOTOR,
+	{ .ID = 0, .infoName = "traction", .port = nullptr, .DevType = DcDevType::DC_MOTOR,
 	  .comChannel = AnalogComBusID::TRACTION_BUS },
-	{ .ID = 1, .infoName = "steering", .drvPort = nullptr, .DevType = DcDevType::DC_MOTOR,
+	{ .ID = 1, .infoName = "steering", .port = nullptr, .DevType = DcDevType::DC_MOTOR,
 	  .comChannel = AnalogComBusID::STEERING_BUS, .polInv = true },
-	{ .ID = 2, .infoName = "no bus",   .drvPort = nullptr, .DevType = DcDevType::DC_ACTUATOR },
+	{ .ID = 2, .infoName = "no bus",   .port = nullptr, .DevType = DcDevType::DC_ACTUATOR },
 };
 
 static EnvCfg s_machine = { .infoName = "test", .dcDev = s_devs, .dcDevCount = 3u, .srvDev = nullptr, .srvDevCount = 0u };
@@ -354,13 +358,13 @@ void test_a_device_is_applied_only_in_driven_and_on_every_loop(void)
 	/// A LED with levels on BRAKE_BUS (a channel at zero at its start), an on/off output on the
 	/// digital HORN_BUS, an on/off LED on the analog BRAKE_BUS.
 static DcDevice s_lightDevs[] = {
-	{ .ID = 0, .infoName = "level LED",  .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	{ .ID = 0, .infoName = "level LED",  .port = nullptr, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
-	{ .ID = 1, .infoName = "horn relay", .drvPort = nullptr, .DevType = DcDevType::SOLENOID,
+	{ .ID = 1, .infoName = "horn relay", .port = nullptr, .DevType = DcDevType::SOLENOID,
 	  .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS },
-	{ .ID = 2, .infoName = "on/off LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	{ .ID = 2, .infoName = "on/off LED", .port = nullptr, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::ON_OFF, .comChannel = AnalogComBusID::BRAKE_BUS },
-	{ .ID = 3, .infoName = "power switch", .drvPort = nullptr, .DevType = DcDevType::SOLENOID,
+	{ .ID = 3, .infoName = "power switch", .port = nullptr, .DevType = DcDevType::SOLENOID,
 	  .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS, .policy = &kHwAlwaysPolicy },
 };
 
@@ -486,21 +490,33 @@ void test_a_device_policy_overrides_the_policy_of_its_type(void)
 // THE CHECK OF A DC DEVICE AT BOOT (dc_dev_problem)
 // =============================================================================
 
-	/// A H-bridge (the default capability), a MOSFET on a PWM pin, a bare output.
-static const DriverPort kHBridge = { .ID = 0, .infoName = "H-bridge", .pwmPin = 5 };
-static const DriverPort kMosfet  = { .ID = 1, .infoName = "MOSFET",   .pwmPin = 6, .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF };
-static const DriverPort kBare    = { .ID = 2, .infoName = "bare",     .pwmPin = 7, .caps = PortCap::ON_OFF };
+	/// What is behind the fake ports: a H-bridge, the pin of a MOSFET, a bare pin, a servo signal.
+static const DcDrvPins  kDrv5    = { .ctrlPin = 5u };
+static const DirectPins kPin6    = { .pins = { 6u },  .pinCount = 1u };
+static const DirectPins kPin7    = { .pins = { 7u },  .pinCount = 1u };
+static const DirectPins kPin8    = { .pins = { 8u },  .pinCount = 1u };
+static const DirectPins kNoPin   = { .pins = { 0u },  .pinCount = 0u };
+
+	/// A H-bridge, a MOSFET on a PWM pin, a bare output: POWER; a servo connector: LOGIC, its rail.
+static const BoardPort kHBridge = { .infoName = "H-bridge", .portCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                    .signalPower = SignalPower::POWER, .hw = &kDrv5 };
+static const BoardPort kMosfet  = { .infoName = "MOSFET",   .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                    .signalPower = SignalPower::POWER, .hw = &kPin6 };
+static const BoardPort kBare    = { .infoName = "bare",     .portCaps = PortCap::ON_OFF,
+                                    .signalPower = SignalPower::POWER, .hw = &kPin7 };
+static const BoardPort kServoCn = { .infoName = "servo",    .portCaps = PortCap::SERVO_SIG | PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                    .signalPower = SignalPower::LOGIC, .hw = &kPin8 };
 
 
 void test_the_check_accepts_the_right_devices(void)
 {
-	const DcDevice motor  = { .ID = 0, .infoName = "motor",  .drvPort = &kHBridge, .DevType = DcDevType::DC_MOTOR,
+	const DcDevice motor  = { .ID = 0, .infoName = "motor",  .port = &kHBridge, .DevType = DcDevType::DC_MOTOR,
 	                          .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
-	const DcDevice level  = { .ID = 1, .infoName = "level",  .drvPort = &kMosfet,  .DevType = DcDevType::LIGHT,
+	const DcDevice level  = { .ID = 1, .infoName = "level",  .port = &kMosfet,  .DevType = DcDevType::LIGHT,
 	                          .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS };
-	const DcDevice relay  = { .ID = 2, .infoName = "relay",  .drvPort = &kBare,    .DevType = DcDevType::SOLENOID,
+	const DcDevice relay  = { .ID = 2, .infoName = "relay",  .port = &kBare,    .DevType = DcDevType::SOLENOID,
 	                          .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS };
-	const DcDevice onoff  = { .ID = 3, .infoName = "on/off", .drvPort = &kBare,    .DevType = DcDevType::LIGHT,
+	const DcDevice onoff  = { .ID = 3, .infoName = "on/off", .port = &kBare,    .DevType = DcDevType::LIGHT,
 	                          .signal = DcDrvSignal::ON_OFF, .comChannel = AnalogComBusID::BRAKE_BUS };
 
 	TEST_ASSERT_NULL(dc_dev_problem(motor));
@@ -512,16 +528,16 @@ void test_the_check_accepts_the_right_devices(void)
 
 void test_the_check_refuses_the_wrong_devices(void)
 {
-	const DcDevice both    = { .ID = 0, .infoName = "both",    .drvPort = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF,
+	const DcDevice both    = { .ID = 0, .infoName = "both",    .port = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF,
 	                           .comChannel = AnalogComBusID::BRAKE_BUS, .digitalChannel = DigitalComBusID::HORN_BUS };
-	const DcDevice none    = { .ID = 1, .infoName = "none",    .drvPort = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF };
-	const DcDevice digital = { .ID = 2, .infoName = "digital", .drvPort = &kMosfet, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
+	const DcDevice none    = { .ID = 1, .infoName = "none",    .port = &kBare, .DevType = DcDevType::SOLENOID, .signal = DcDrvSignal::ON_OFF };
+	const DcDevice digital = { .ID = 2, .infoName = "digital", .port = &kMosfet, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
 	                           .digitalChannel = DigitalComBusID::HORN_BUS };
-	const DcDevice twoWay  = { .ID = 3, .infoName = "light",   .drvPort = &kHBridge, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
+	const DcDevice twoWay  = { .ID = 3, .infoName = "light",   .port = &kHBridge, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
 	                           .comChannel = AnalogComBusID::BRAKE_BUS };
-	const DcDevice levelOnBare = { .ID = 4, .infoName = "level", .drvPort = &kBare, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
+	const DcDevice levelOnBare = { .ID = 4, .infoName = "level", .port = &kBare, .DevType = DcDevType::LIGHT, .signal = DcDrvSignal::PWM_ONE_WAY,
 	                               .comChannel = AnalogComBusID::BRAKE_BUS };
-	const DcDevice motorOnMosfet = { .ID = 5, .infoName = "motor", .drvPort = &kMosfet, .DevType = DcDevType::DC_MOTOR,
+	const DcDevice motorOnMosfet = { .ID = 5, .infoName = "motor", .port = &kMosfet, .DevType = DcDevType::DC_MOTOR,
 	                                 .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
 
 	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(both),          "two channels");
@@ -530,6 +546,116 @@ void test_the_check_refuses_the_wrong_devices(void)
 	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(twoWay),        "a light two ways");
 	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(levelOnBare),   "levels on a bare output");
 	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(motorOnMosfet), "a motor on a MOSFET");
+}
+
+
+	// The PWM settings of a DC device: for a signal with levels, never on an ON_OFF device
+void test_the_check_of_the_pwm_settings(void)
+{
+	const DcDevice onoffPwm = { .ID = 0, .infoName = "on/off", .port = &kBare, .DevType = DcDevType::SOLENOID,
+	                            .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS,
+	                            .pwmCfg = DcPwmCfg{ .pwmFreq = 1000u } };
+	const DcDevice levelPwm = { .ID = 1, .infoName = "level",  .port = &kMosfet, .DevType = DcDevType::LIGHT,
+	                            .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS,
+	                            .pwmCfg = DcPwmCfg{ .pwmFreq = 1000u } };
+
+	TEST_ASSERT_EQUAL_STRING("an on/off device has no PWM settings", dc_dev_problem(onoffPwm));
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(levelPwm), "a level with its PWM settings");
+}
+
+
+	// Rb3, Rb4: the nature of the input of a DC device against the signal of its port
+void test_the_check_of_the_nature_of_its_input(void)
+{
+	const DcDevice module   = { .ID = 0, .infoName = "relay module", .port = &kServoCn, .DevType = DcDevType::SOLENOID,
+	                            .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS,
+	                            .inputPower = SignalPower::LOGIC };
+	const DcDevice onBridge = { .ID = 1, .infoName = "relay module", .port = &kHBridge, .DevType = DcDevType::SOLENOID,
+	                            .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS,
+	                            .inputPower = SignalPower::LOGIC };
+	const DcDevice coil     = { .ID = 2, .infoName = "relay coil",   .port = &kServoCn, .DevType = DcDevType::SOLENOID,
+	                            .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS };
+
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(module), "a relay module on a servo connector");
+	TEST_ASSERT_EQUAL_STRING("a logic device on a power output: its voltage", dc_dev_problem(onBridge));
+	TEST_ASSERT_EQUAL_STRING("a power device on a logic signal: its current", dc_dev_problem(coil));
+}
+
+
+	// Rb5: what a DC device accepts behind its port, by its kind
+void test_the_check_of_what_a_dc_device_accepts_behind_its_port(void)
+{
+	static const BoardPort twoWayPins = { .infoName = "pins, H-bridge caps", .portCaps = PortCap::TWO_WAY_PWM | PortCap::ON_OFF,
+	                                      .signalPower = SignalPower::POWER, .hw = &kPin6 };
+	static const BoardPort empty      = { .infoName = "no pin", .portCaps = PortCap::ON_OFF,
+	                                      .signalPower = SignalPower::POWER, .hw = &kNoPin };
+
+	const DcDevice motor  = { .ID = 0, .infoName = "motor",  .port = &twoWayPins, .DevType = DcDevType::DC_MOTOR,
+	                          .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
+	const DcDevice onoff  = { .ID = 1, .infoName = "on/off", .port = &twoWayPins, .DevType = DcDevType::SOLENOID,
+	                          .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS };
+	const DcDevice noPin  = { .ID = 2, .infoName = "on/off", .port = &empty, .DevType = DcDevType::SOLENOID,
+	                          .signal = DcDrvSignal::ON_OFF, .digitalChannel = DigitalComBusID::HORN_BUS };
+	const DcDevice bridge = { .ID = 3, .infoName = "motor",  .port = &kHBridge, .DevType = DcDevType::DC_MOTOR,
+	                          .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
+
+	TEST_ASSERT_EQUAL_STRING("direct pins deliver one way or on/off only", dc_dev_problem(motor));
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(onoff),  "on/off on direct pins");
+	TEST_ASSERT_EQUAL_STRING("its port has no pin", dc_dev_problem(noPin));
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(bridge), "a motor on a bridge output");
+}
+
+
+	// Rb4, Rb5: a servo asks a servo signal, a LOGIC input, on direct pins
+void test_the_check_of_a_servo_against_its_port(void)
+{
+	static const DcDrvPins drvSig = { .ctrlPin = 9u };
+	static const BoardPort servoCaps = { .infoName = "DC driver, servo caps", .portCaps = PortCap::SERVO_SIG,
+	                                     .signalPower = SignalPower::LOGIC, .hw = &drvSig };
+	static const BoardPort servoNone = { .infoName = "servo, no pin", .portCaps = PortCap::SERVO_SIG,
+	                                     .signalPower = SignalPower::LOGIC, .hw = &kNoPin };
+
+	const SrvDevice onServo  = { .ID = 0, .infoName = "servo", .port = &kServoCn };
+	const SrvDevice onBridge = { .ID = 1, .infoName = "servo", .port = &kHBridge };
+	const SrvDevice onBare   = { .ID = 2, .infoName = "servo", .port = &kBare };
+	const SrvDevice onOther  = { .ID = 3, .infoName = "servo", .port = &servoCaps };
+	const SrvDevice unwired  = { .ID = 4, .infoName = "servo", .port = nullptr };
+	const SrvDevice noPin    = { .ID = 5, .infoName = "servo", .port = &servoNone };
+
+	TEST_ASSERT_NULL_MESSAGE(srv_dev_problem(onServo), "a servo on a servo connector");
+	TEST_ASSERT_EQUAL_STRING("its port cannot deliver it", srv_dev_problem(onBridge));
+	TEST_ASSERT_EQUAL_STRING("its port cannot deliver it", srv_dev_problem(onBare));
+	TEST_ASSERT_EQUAL_STRING("a servo needs direct pins",  srv_dev_problem(onOther));
+	TEST_ASSERT_NULL_MESSAGE(srv_dev_problem(unwired), "no port: its init reports it");
+	TEST_ASSERT_EQUAL_STRING("its port has no pin",        srv_dev_problem(noPin));
+}
+
+
+	// The pins of a DC driver output: its own where set, else those of its common instance, one level only
+void test_the_pins_of_a_dc_driver_output_take_its_common_instance(void)
+{
+	static const DcDrvModel kModel = { .infoName = "model" };
+	static const DcDrvPins   kDeep  = { .fltPin = 34u };
+	static const DcDrvPins   kCommon = { .ctrlPin = 99u, .enPin = 33u, .brkPin = 26u, .slpPin = 25u,
+	                                     .driverModel = &kModel, .common = &kDeep };
+	static const DcDrvPins   kOwn    = { .ctrlPin = 32u, .dirPin = 18u, .brkPin = 15u, .common = &kCommon };
+	static const DcDrvPins   kAlone  = { .ctrlPin = 21u, .enPin = 4u };
+
+	const DcDrvPins out = dc_drv_pins_resolved(kOwn);
+
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(32u, out.ctrlPin,  "its control pin, never the common one");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(18u, *out.dirPin,  "its own direction");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(15u, *out.brkPin,  "its own brake wins over the common one");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(33u, *out.enPin,   "enable from the common instance");
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(25u, *out.slpPin,  "sleep from the common instance");
+	TEST_ASSERT_TRUE_MESSAGE(out.driverModel == &kModel, "the model from the common instance");
+	TEST_ASSERT_FALSE_MESSAGE(out.fltPin.has_value(),   "one level only: the common of the common is ignored");
+	TEST_ASSERT_NULL_MESSAGE(out.common,                "resolved: no common instance left");
+
+	const DcDrvPins alone = dc_drv_pins_resolved(kAlone);
+
+	TEST_ASSERT_EQUAL_UINT8_MESSAGE(4u, *alone.enPin, "without a common instance: its own pins");
+	TEST_ASSERT_FALSE_MESSAGE(alone.slpPin.has_value(), "without a common instance: nothing added");
 }
 
 
@@ -547,18 +673,22 @@ static const PortProvider kFakeExpander = { "fake expander", fakeWrite };
 static const PortProvider kNoVerb       = { "no verb", nullptr };
 
 	/// Two channels of the expander of index 1.
-static const DriverPort kExpLevel = { .ID = 3, .infoName = "exp ch 5", .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
-                                      .expander = PortExpander{ .provider = 1u, .channel = 5u } };
-static const DriverPort kExpRelay = { .ID = 4, .infoName = "exp ch 6", .caps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
-                                      .expander = PortExpander{ .provider = 1u, .channel = 6u } };
+static const PortExpander kExpCh5 = { .provider = 1u, .channel = 5u };
+static const PortExpander kExpCh6 = { .provider = 1u, .channel = 6u };
+static const PortExpander kExpCh7 = { .provider = 1u, .channel = 7u };
+
+static const BoardPort kExpLevel = { .infoName = "exp ch 5", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                     .signalPower = SignalPower::POWER, .hw = &kExpCh5 };
+static const BoardPort kExpRelay = { .infoName = "exp ch 6", .portCaps = PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+                                     .signalPower = SignalPower::POWER, .hw = &kExpCh6 };
 
 	/// A native LED, a LED with levels on the expander, an on/off LED active low on the expander.
 static DcDevice s_expDevs[] = {
-	{ .ID = 0, .infoName = "native LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
+	{ .ID = 0, .infoName = "native LED", .port = nullptr, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
-	{ .ID = 1, .infoName = "exp LED", .drvPort = &kExpLevel, .DevType = DcDevType::LIGHT,
+	{ .ID = 1, .infoName = "exp LED", .port = &kExpLevel, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::BRAKE_BUS },
-	{ .ID = 2, .infoName = "exp on/off", .drvPort = &kExpRelay, .DevType = DcDevType::LIGHT,
+	{ .ID = 2, .infoName = "exp on/off", .port = &kExpRelay, .DevType = DcDevType::LIGHT,
 	  .signal = DcDrvSignal::ON_OFF, .polInv = true, .digitalChannel = DigitalComBusID::HORN_BUS },
 };
 
@@ -595,9 +725,9 @@ void test_the_register_of_the_providers(void)
 
 void test_the_check_of_a_device_on_an_expander(void)
 {
-	static const DriverPort hBridge = { .ID = 6, .infoName = "exp, H-bridge caps",
-	                                    .expander = PortExpander{ .provider = 1u, .channel = 7u } };
-	const DcDevice motor = { .ID = 0, .infoName = "motor", .drvPort = &hBridge, .DevType = DcDevType::DC_MOTOR,
+	static const BoardPort hBridge = { .infoName = "exp, H-bridge caps", .portCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF,
+	                                   .signalPower = SignalPower::POWER, .hw = &kExpCh7 };
+	const DcDevice motor = { .ID = 0, .infoName = "motor", .port = &hBridge, .DevType = DcDevType::DC_MOTOR,
 	                         .signal = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER, .comChannel = AnalogComBusID::TRACTION_BUS };
 
 	port_provider_clear();
@@ -694,6 +824,11 @@ void setup() {
 	RUN_TEST(test_a_device_policy_overrides_the_policy_of_its_type);
 	RUN_TEST(test_the_check_accepts_the_right_devices);
 	RUN_TEST(test_the_check_refuses_the_wrong_devices);
+	RUN_TEST(test_the_check_of_the_pwm_settings);
+	RUN_TEST(test_the_check_of_the_nature_of_its_input);
+	RUN_TEST(test_the_check_of_what_a_dc_device_accepts_behind_its_port);
+	RUN_TEST(test_the_check_of_a_servo_against_its_port);
+	RUN_TEST(test_the_pins_of_a_dc_driver_output_take_its_common_instance);
 	RUN_TEST(test_the_register_of_the_providers);
 	RUN_TEST(test_the_check_of_a_device_on_an_expander);
 	RUN_TEST(test_a_device_on_an_expander_goes_through_its_provider);

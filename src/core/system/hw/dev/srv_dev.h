@@ -37,10 +37,24 @@ extern ServoCore* srvDevObj;
 // =============================================================================
 
 /**
+ * @brief What is wrong between a servo and its port, or nullptr when they agree.
+ *
+ * @details What every device asks of its port (board_port_problem, board_port.h): a servo signal
+ *   (`SERVO_SIG`), a `LOGIC` input; then direct pins behind the port,
+ *   at least one.  A servo without a port is not checked here: its init reports it.
+ *
+ * @param dev  The servo.
+ * @return The problem, as a short text for the log; nullptr when they agree.
+ */
+const char* srv_dev_problem(const SrvDevice& dev);
+
+
+/**
  * @brief Verify servo device configuration coherence.
  *
  * @details Checks that each servo array index matches its declared ID, that
- *   the hwAngle range is valid, and that the PWM tick window is rational.
+ *   the hwAngle range is valid, that the PWM tick window is rational, and
+ *   that its port serves it (srv_dev_problem).
  *   Returns true when at least one error is detected — halting is the
  *   caller's responsibility.
  */

@@ -15,6 +15,7 @@
 #include "srv_dev.h"
 #include <struct/struct.h>
 #include <core/system/debug/logging/debug.h>
+#include <core/system/hw/board_port.h>   // board_port_problem(), DirectPins
 
 #include <Arduino.h>
 
@@ -44,6 +45,36 @@ static void allocateServos(uint8_t count)
 // 3. CONFIGURATION CHECK
 // =============================================================================
 
+/**
+ * @brief What is wrong between a servo and its port, or nullptr.
+ *
+ * @details Steps:
+ *   1. a servo without a port is not checked here: its init reports it;
+ *   2. what every device asks (board_port_problem): a servo signal, a LOGIC input;
+ *   3. what a servo accepts behind its port: direct pins, at least one.
+ */
+
+const char* srv_dev_problem(const SrvDevice& dev)
+{
+		// 1. Check
+	if (dev.port == nullptr) { return nullptr; }
+
+		// 2. What every device asks of its port
+	const PortDemand demand = { .portCap = PortCap::SERVO_SIG, .inputPower = SignalPower::LOGIC };
+	const char*      shared = board_port_problem(demand, *dev.port);
+
+	if (shared != nullptr) { return shared; }
+
+		// 3. What a servo accepts behind its port
+	const DirectPins* const* direct = std::get_if<const DirectPins*>(&dev.port->hw);
+
+	if (direct == nullptr)      { return "a servo needs direct pins"; }
+	if ((*direct)->pinCount == 0u) { return "its port has no pin"; }
+
+	return nullptr;
+}
+
+
 bool checkSrvHwConfig(const EnvCfg& config)
 {
 	hw_log_info("  [SRV] Servos config check...");
@@ -67,7 +98,7 @@ bool checkSrvHwConfig(const EnvCfg& config)
 		}
 
 		  // 2.2 Hardware angle range must be non-zero.
-		const SrvHwAngle& ang = dev->hwAngle;
+		const SrvHwAngle& ang = dev->srvCfg.hwAngle;
 		if (ang.totalRange() <= 0.0f) {
 			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d hwAngle invalid range (min=%.1f max=%.1f)\n",
 			           dev->ID, ang.minHwAngle, ang.maxHwAngle);
@@ -75,9 +106,18 @@ bool checkSrvHwConfig(const EnvCfg& config)
 		}
 
 		  // 2.3 PWM tick window must be rational (min > 0 and min < max).
-		if (dev->minUsTick == 0 || dev->maxUsTick <= dev->minUsTick) {
+		if (dev->srvCfg.minUsTick == 0 || dev->srvCfg.maxUsTick <= dev->srvCfg.minUsTick) {
 			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d usTick invalid (min=%u max=%u)\n",
-			           dev->ID, dev->minUsTick, dev->maxUsTick);
+			           dev->ID, dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick);
+			hasError = true;
+		}
+
+		  // 2.4 Its port: a servo signal, LOGIC, on direct pins.
+		const char* problem = srv_dev_problem(*dev);
+
+		if (problem != nullptr) {
+			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d (%s): %s\n",
+			           dev->ID, dev->infoName ? dev->infoName : "?", problem);
 			hasError = true;
 		}
 	}
@@ -118,13 +158,15 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 		const SrvDevice* dev = &config.srvDev[i];
 
 		  // 4.1 Skip if device has no port mapping.
-		if (!dev->srvPort || !dev->srvPort->pwmPin) {
+		const DirectPins* const* direct = (dev->port != nullptr) ? std::get_if<const DirectPins*>(&dev->port->hw) : nullptr;
+
+		if (direct == nullptr || (*direct)->pinCount == 0u) {
 			hw_log_warn("      [SRV] WARNING: SRV_%d has no servo port mapping\n", dev->ID);
 			continue;
 		}
 
 		  // 4.2 Claim pin ownership before touching ServoCore.
-		const uint8_t pwmPin = *dev->srvPort->pwmPin;
+		const uint8_t pwmPin = (*direct)->pins[0];
 		const char* label    = (dev->infoName != nullptr) ? dev->infoName : "SRV";
 
 		if (!pin_claim(reg, pwmPin, PinOwner::ServoOut, label, false)) {
@@ -134,19 +176,19 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 		}
 
 		  // 4.3 Apply descriptor — PWM frequency, tick endpoints, angle range.
-		if (dev->pwmFreq) {
-			srvDevObj[i].setPwmFreq(*dev->pwmFreq);
+		if (dev->srvCfg.pwmFreq) {
+			srvDevObj[i].setPwmFreq(*dev->srvCfg.pwmFreq);
 		}
 
-		if (!srvDevObj[i].setTickDuration(dev->minUsTick, dev->maxUsTick)) {
+		if (!srvDevObj[i].setTickDuration(dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick)) {
 			hw_log_err("      [SRV] ERROR: SRV_%d invariant broken on tick duration (min=%u max=%u)\n",
-			           dev->ID, dev->minUsTick, dev->maxUsTick);
+			           dev->ID, dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick);
 			continue;
 		}
 
-		if (!srvDevObj[i].setHwAngles(dev->hwAngle.minHwAngle, dev->hwAngle.maxHwAngle)) {
+		if (!srvDevObj[i].setHwAngles(dev->srvCfg.hwAngle.minHwAngle, dev->srvCfg.hwAngle.maxHwAngle)) {
 			hw_log_err("      [SRV] ERROR: SRV_%d invariant broken on hwAngle range (min=%.1f max=%.1f)\n",
-			           dev->ID, dev->hwAngle.minHwAngle, dev->hwAngle.maxHwAngle);
+			           dev->ID, dev->srvCfg.hwAngle.minHwAngle, dev->srvCfg.hwAngle.maxHwAngle);
 			continue;
 		}
 

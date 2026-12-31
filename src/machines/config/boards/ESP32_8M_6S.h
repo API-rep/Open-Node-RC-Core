@@ -26,67 +26,35 @@
 
 
   /**
-   * Board devices definition
-   * Place here all config of devices embedded on the board such as :
-   * - DC drivers ports
-   * - Servo ports
-   * - Battery voltage sensing circuit
-   * 
-   * NOTE:
-   * - enum entry and devices Array[] MUST have the same order
-   * - if a entry is not used :
-   *   -> set  .devicePtr = nullptr
+   * The ports of the board: one per connector, described once (core/system/hw/board_port.h).
+   * - M-1A to M-4B: the outputs of 8 H-bridges, in two groups (A and B).  Each group shares its
+   *   brake line; enable, sleep and fault are shared by all 8 (ESP32_8M_6S.cpp).
+   * - SRV-1A to SRV-3B: 6 servo connectors, a signal pin of the controller and the power of a
+   *   servo rail (A or B, each rail with its own power input).
+   * NOTE: the enum and boardPorts[] MUST have the same order.
    */
 
-  /**
-   * DC drivers configuration section
-   * DC drivers group is devided in two channels (A and B). Some features are 
-   * share by each channels or specific per channel.
-   */
+    // The ports, by their name on the board. Keep PORT_COUNT last.
+  enum BoardPortId : uint8_t {
+    PORT_M_1A = 0,
+    PORT_M_2A,
+    PORT_M_3A,
+    PORT_M_4A,
+    PORT_M_1B,
+    PORT_M_2B,
+    PORT_M_3B,
+    PORT_M_4B,
+    PORT_SRV_1A,
+    PORT_SRV_2A,
+    PORT_SRV_3A,
+    PORT_SRV_1B,
+    PORT_SRV_2B,
+    PORT_SRV_3B,
+    PORT_COUNT
+  };
 
-    // DC drivers index. Do not remove DRV_COUNT if section is empty
-  enum DrvPort { DRV_PORT_1A = 0,
-                 DRV_PORT_2A,
-                 DRV_PORT_3A,
-                 DRV_PORT_4A,
-                 DRV_PORT_1B,
-                 DRV_PORT_2B,
-                 DRV_PORT_3B,
-                 DRV_PORT_4B, 
-                 DRV_PORT_COUNT };
-
-    // DC driver config structure declaration. Edit data in cpp file
-  extern DriverPort drvPortArray[DRV_PORT_COUNT];
-
-    // DC drivers break channel index  
-  enum DrvPortDecayCh { CH_A = 0, CH_B, CH_COUNT };
-
-    // DC drivers break channel
-  static constexpr int8_t DecayPin[CH_COUNT] = { 26, 15 };  // CH_A, CH_B — brake channel pin
-
-    // DC drivers control pins
-  static constexpr int8_t DrvEnPin  = 33;
-  static constexpr int8_t DrvSlpPin = 25;
-  static constexpr int8_t DrvFltPin = 34;
-
-
-
-  /**
-   * Servo line is devided in two channels (A and B)
-   * Each channels have it's own power input who can be monitored
-   */
-
-    // servo output index Do not remove SRV_COUNT if section is empty
-  enum SrvPort { SRV_PORT_1A = 0,
-                 SRV_PORT_2A,
-                 SRV_PORT_3A,
-                 SRV_PORT_1B,
-                 SRV_PORT_2B,
-                 SRV_PORT_3B,
-                 SRV_PORT_COUNT };
-
-    // servo outputs config structure declaration. Edit data in cpp file
-  extern ServoPort srvPortArray[SRV_PORT_COUNT];
+    // The table of the ports. Edit data in cpp file
+  extern const BoardPort boardPorts[PORT_COUNT];
 
 
 
@@ -107,26 +75,22 @@
     // General UART hardware ceiling for all ext/com ports on this board.
   static constexpr uint32_t UartMaxBaud = 115200u;  // hardware ceiling for all UART links on this board
 
-    // servo power sensing pins (also used by VBatSrvACfg / VBatSrvBCfg)
-  static constexpr uint8_t SrvASensePin  = 39;  // SRV-A power rail ADC sense pin
-  static constexpr uint8_t SrvBSensePin  = 35;  // SRV-B power rail ADC sense pin
-  static constexpr uint8_t VBatSensePin  = 36;  // V-BAT main battery ADC sense pin
+    // power sensing pins (the battery sensing channels below)
+  static constexpr uint8_t SrvASensePin  = controller::GPIO39;  // SRV-A power rail ADC sense pin
+  static constexpr uint8_t SrvBSensePin  = controller::GPIO35;  // SRV-B power rail ADC sense pin
+  static constexpr uint8_t VBatSensePin  = controller::GPIO36;  // V-BAT main battery ADC sense pin
 
 
 
   /**
    * @brief Board config structure definition
    * Place here all board configuration contants
-   * NOTE:
-   * -If no ServoPort and/or DriverPort is need, place .xxxCount to 0 and xxxConfig to nullptr
    */
 
   inline constexpr Board boardCfg {
-    .infoName = "ESP32 8 motors + 6 servos motherboard", // board name
-    .drvPort = drvPortArray,                           // DC driver device config structure
-    .drvPortCount = DRV_PORT_COUNT,                      // number of DC driver device configured
-    .srvPort = srvPortArray,                             // DC driver device config structure
-    .srvPortCount = SRV_PORT_COUNT                       // number of servo device configured
+    .infoName  = "ESP32 8 motors + 6 servos motherboard", // board name
+    .ports     = boardPorts,                              // the ports of the board
+    .portCount = PORT_COUNT                               // number of ports
   };
 
 

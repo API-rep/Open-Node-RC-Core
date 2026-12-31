@@ -31,7 +31,7 @@ static const DcDrvOps* s_ops = nullptr;
 	/// The device is on a port of an expander: its outputs come from a port provider.
 static bool onExpander(const DcDevice& dev)
 {
-	return dev.drvPort != nullptr && dev.drvPort->expander.has_value();
+	return dev.port != nullptr && std::holds_alternative<const PortExpander*>(dev.port->hw);
 }
 
 
@@ -47,7 +47,7 @@ static bool onExpander(const DcDevice& dev)
 
 static void writeExpander(const DcDevice& dev, float percent)
 {
-	const PortExpander& exp      = dev.drvPort->expander.value();
+	const PortExpander& exp      = *std::get<const PortExpander*>(dev.port->hw);
 	const PortProvider* provider = port_provider_get(exp.provider);
 
 		// Check
@@ -191,9 +191,9 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops)
 /**
  * @brief What is wrong with a DC device, or nullptr.
  *
- * @details In order: its channels, its type against its signal, its signal against its port,
- *   then a port of an expander.  No assumption on the family of the port: only its capability
- *   counts.
+ * @details In order: its channels, its type against its signal, then its port: what every
+ *   device asks (board_port_problem), then what a DC device accepts behind a port, by its kind.  A
+ *   device without a port is not checked here: its init reports it.
  */
 
 const char* dc_dev_problem(const DcDevice& dev)
@@ -208,25 +208,35 @@ const char* dc_dev_problem(const DcDevice& dev)
 		// 2. A digital channel only for an on/off device
 	if (digital && dev.signal != DcDrvSignal::ON_OFF) { return "a digital channel needs the signal ON_OFF"; }
 
+		// 2 bis. An on/off device has no PWM settings
+	if (dev.signal == DcDrvSignal::ON_OFF && dev.pwmCfg.has_value()) { return "an on/off device has no PWM settings"; }
+
 		// 3. A light is one way or on/off
 	if (dev.DevType == DcDevType::LIGHT
 	 && dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
 		return "a light needs the signal PWM_ONE_WAY or ON_OFF";
 	}
 
-		// 4. The signal against the port
-	const uint16_t need = portCapOf(dev.signal);
+		// Check
+	if (dev.port == nullptr) { return nullptr; }
 
-	if (dev.drvPort != nullptr && need != PortCap::NONE && (dev.drvPort->caps & need) == 0u) {
-		return "its port cannot deliver its signal";
+		// 4. What every device asks of its port: the capability, the nature of its input
+	const PortDemand demand = { .portCap = portCapOf(dev.signal), .inputPower = dev.inputPower };
+	const char*      shared = board_port_problem(demand, *dev.port);
+
+	if (shared != nullptr) { return shared; }
+
+		// 5. What a DC device accepts behind its port, by its kind
+	const bool oneWayOrOnOff = (dev.signal == DcDrvSignal::PWM_ONE_WAY || dev.signal == DcDrvSignal::ON_OFF);
+
+	if (const DirectPins* const* direct = std::get_if<const DirectPins*>(&dev.port->hw)) {
+		if (!oneWayOrOnOff)        { return "direct pins deliver one way or on/off only"; }
+		if ((*direct)->pinCount == 0u) { return "its port has no pin"; }
 	}
 
-		// 5. A port of an expander: one way or on/off, its provider registered
-	if (onExpander(dev)) {
-		if (dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
-			return "an expander port delivers one way or on/off only";
-		}
-		if (port_provider_get(dev.drvPort->expander->provider) == nullptr) { return "its expander is not registered"; }
+	if (const PortExpander* const* exp = std::get_if<const PortExpander*>(&dev.port->hw)) {
+		if (!oneWayOrOnOff)                              { return "an expander port delivers one way or on/off only"; }
+		if (port_provider_get((*exp)->provider) == nullptr) { return "its expander is not registered"; }
 	}
 
 	return nullptr;

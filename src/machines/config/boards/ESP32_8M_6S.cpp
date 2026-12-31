@@ -5,8 +5,7 @@
  * Defines the complete hardware description of the ESP32_8M_6S motherboard.
  * This backend instantiates every board-level configuration object declared
  * in ESP32_8M_6S.h:
- *   - DC driver ports
- *   - Servo outputs
+ *   - The ports, and what is behind them
  *   - Battery sensing channels
  *   - Switch inputs
  *
@@ -15,154 +14,83 @@
 
 #if defined(BOARD_ESP32_8M_6S)
   #include "ESP32_8M_6S.h"
-  #include <core/config/vbat/config.h>  // HAS_VBAT_SENSING
+  #include <core/config/vbat/config.h>        // HAS_VBAT_SENSING
+  #include <core/system/hw/dev/drv_dev.h>     // DcDrvPins
+
+  using namespace controller;   // GPIOn
 
   // =============================================================================
-  // DC DRIVER PORTS
-  // Order must match DrvPort enum in ESP32_8M_6S.h.
+  // WHAT IS BEHIND THE PORTS
   // =============================================================================
 
-  DriverPort drvPortArray[DRV_PORT_COUNT] = {
-
-    {
-      .ID = DRV_PORT_1A,
-      .infoName = "M-1A",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 32,
-      .brkPin = DecayPin[CH_A],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_2A,
-      .infoName = "M-2A",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 27,
-      .brkPin = DecayPin[CH_A],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_3A,
-      .infoName = "M-3A",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 14,
-      .brkPin = DecayPin[CH_A],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_4A,
-      .infoName = "M-4A",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 12,
-      .brkPin = DecayPin[CH_A],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_1B,
-      .infoName = "M-1B",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 21,
-      .brkPin = DecayPin[CH_B],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_2B,
-      .infoName = "M-2B",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 5,
-      .brkPin = DecayPin[CH_B],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_3B,
-      .infoName = "M-3B",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 0,
-      .brkPin = DecayPin[CH_B],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
-
-    {
-      .ID = DRV_PORT_4B,
-      .infoName = "M-4B",
-      .driverModel = boardDcDrivers,
-      .pwmPin = 2,
-      .brkPin = DecayPin[CH_B],
-      .enPin  = DrvEnPin,
-      .slpPin = DrvSlpPin,
-      .fltPin = DrvFltPin
-    },
+    // The pins common to the two groups of H-bridge outputs: a brake line each; enable, sleep
+    // and fault shared by all 8.  A common instance has no control pin of its own.
+  static const DcDrvPins drvCommonA = {
+    .enPin       = GPIO33,
+    .brkPin      = GPIO26,
+    .slpPin      = GPIO25,
+    .fltPin      = GPIO34,
+    .driverModel = boardDcDrivers
   };
 
-
-  // =============================================================================
-  // SERVO OUTPUTS
-  // Order must match SrvPort enum in ESP32_8M_6S.h.
-  // =============================================================================
-
-  ServoPort srvPortArray[SRV_PORT_COUNT] = {
-
-    {
-      .ID = SRV_PORT_1A,
-      .infoName = "SRV-1A",
-      .pwmPin = 19,
-      .sensePin = SrvASensePin
-    },
-
-    {
-      .ID = SRV_PORT_2A,
-      .infoName = "SRV-2A",
-      .pwmPin = 22,
-      .sensePin = SrvASensePin
-    },
-
-    {
-      .ID = SRV_PORT_3A,
-      .infoName = "SRV-3A",
-      .pwmPin = 23,
-      .sensePin = SrvASensePin
-    },
-
-    {
-      .ID = SRV_PORT_1B,
-      .infoName = "SRV-1B",
-      .pwmPin = 4,
-      .sensePin = SrvBSensePin
-    },
-
-    {
-      .ID = SRV_PORT_2B,
-      .infoName = "SRV-2B",
-      .pwmPin = 16,
-      .sensePin = SrvBSensePin
-    },
-
-    {
-      .ID = SRV_PORT_3B,
-      .infoName = "SRV-3B",
-      .pwmPin = 17,
-      .sensePin = SrvBSensePin
-    },
+  static const DcDrvPins drvCommonB = {
+    .enPin       = GPIO33,
+    .brkPin      = GPIO15,
+    .slpPin      = GPIO25,
+    .fltPin      = GPIO34,
+    .driverModel = boardDcDrivers
   };
+
+    // The H-bridge outputs, by their port: their control pin, the rest from their group
+  static const DcDrvPins drvM1A = { .ctrlPin = GPIO32, .common = &drvCommonA };
+  static const DcDrvPins drvM2A = { .ctrlPin = GPIO27, .common = &drvCommonA };
+  static const DcDrvPins drvM3A = { .ctrlPin = GPIO14, .common = &drvCommonA };
+  static const DcDrvPins drvM4A = { .ctrlPin = GPIO12, .common = &drvCommonA };
+  static const DcDrvPins drvM1B = { .ctrlPin = GPIO21, .common = &drvCommonB };
+  static const DcDrvPins drvM2B = { .ctrlPin = GPIO5,  .common = &drvCommonB };
+  static const DcDrvPins drvM3B = { .ctrlPin = GPIO0,  .common = &drvCommonB };
+  static const DcDrvPins drvM4B = { .ctrlPin = GPIO2,  .common = &drvCommonB };
+
+    // The signal pins of the servo connectors
+  static const DirectPins sigSrv1A = { .pins = { GPIO19 }, .pinCount = 1u };
+  static const DirectPins sigSrv2A = { .pins = { GPIO22 }, .pinCount = 1u };
+  static const DirectPins sigSrv3A = { .pins = { GPIO23 }, .pinCount = 1u };
+  static const DirectPins sigSrv1B = { .pins = { GPIO4  }, .pinCount = 1u };
+  static const DirectPins sigSrv2B = { .pins = { GPIO16 }, .pinCount = 1u };
+  static const DirectPins sigSrv3B = { .pins = { GPIO17 }, .pinCount = 1u };
+
+
+  // =============================================================================
+  // THE PORTS
+  // Order must match BoardPortId enum in ESP32_8M_6S.h.
+  // =============================================================================
+
+    // What a H-bridge output delivers, and what the signal of a servo connector delivers
+  static constexpr uint16_t kBridgeCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;
+  static constexpr uint16_t kServoCaps  = PortCap::SERVO_SIG | PortCap::ONE_WAY_PWM | PortCap::ON_OFF
+                                        | PortCap::DIGITAL_IN | PortCap::PULSE_IN;
+
+  const BoardPort boardPorts[PORT_COUNT] = {
+
+      // The H-bridge outputs: a POWER signal
+    { .infoName = "M-1A",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM1A },
+    { .infoName = "M-2A",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM2A },
+    { .infoName = "M-3A",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM3A },
+    { .infoName = "M-4A",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM4A },
+    { .infoName = "M-1B",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM1B },
+    { .infoName = "M-2B",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM2B },
+    { .infoName = "M-3B",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM3B },
+    { .infoName = "M-4B",   .portCaps = kBridgeCaps, .signalPower = SignalPower::POWER, .hw = &drvM4B },
+
+      // The servo connectors: a LOGIC signal
+    { .infoName = "SRV-1A", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv1A },
+    { .infoName = "SRV-2A", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv2A },
+    { .infoName = "SRV-3A", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv3A },
+    { .infoName = "SRV-1B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv1B },
+    { .infoName = "SRV-2B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv2B },
+    { .infoName = "SRV-3B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv3B },
+  };
+
 
 
   // =============================================================================
