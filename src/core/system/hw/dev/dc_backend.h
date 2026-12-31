@@ -69,7 +69,7 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
 /**
  * @brief What is wrong with a DC device, or nullptr when it is right.
  *
- * @details Checked at boot by checkDrvHwConfig(), after the clones inherit their fields:
+ * @details Checked at boot by checkDrvHwConfig(), on the device and its config (`cfg`):
  *   - a channel (`channel`, dev_channel.h): one by construction, analog or digital; unset is refused;
  *   - a digital channel only for an `ON_OFF` device;
  *   - no PWM settings (`pwmCfg`) on an `ON_OFF` device;
@@ -83,7 +83,7 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  *     registered.
  *   A device without a port is not checked here: its init reports it.
  *
- * @param dev  The device, its clone fields inherited.
+ * @param dev  The device.
  * @return The problem, as a short text for the log; nullptr when the device is right.
  */
 

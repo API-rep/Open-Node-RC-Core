@@ -33,7 +33,7 @@ const HwRunLevelPolicy& hw_dc_policy(DcDevType type)
 
 const HwRunLevelPolicy& hw_dc_policy_of(const DcDevice& dev)
 {
-	return (dev.policy != nullptr) ? *dev.policy : hw_dc_policy(dev.props.type);
+	return (dev.cfg.policy != nullptr) ? *dev.cfg.policy : hw_dc_policy(dev.props.type);
 }
 
 

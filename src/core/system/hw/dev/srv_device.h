@@ -5,9 +5,10 @@
  * @details Instances live in the machine config array (`SrvDevArray[]`) and are initialised once by
  *   `servoInit()` (srv_dev.h), checked by `srv_dev_problem()`.
  *
- *   The settings of the servo (its signal, its mechanics, its limits) are in `SrvCfg`.  A field
- *   no code reads yet is kept as a comment, in its place: to implement or to remove (WIP Hardware
- *   ports, the cleanup).
+ *   The settings of the servo (its signal, its mechanics, its limits) are in its config
+ *   (`SrvCfg`), shared by the servos that are the same model.  A servo without a config does not
+ *   compile.  A field no code reads yet is kept as a comment, in its place: to implement or to
+ *   remove (WIP Hardware ports, the cleanup).
  *****************************************************************************/
 #pragma once
 
@@ -64,11 +65,8 @@ typedef struct {
 		// Its port
 	const BoardPort* port;                        ///< its port on the board (board_port.h): a servo signal, LOGIC
 
-		// Its settings
-	SrvCfg srvCfg;                                ///< its signal, its mechanics, its limits
-
-		// Clone mode: not implemented
-//	const std::optional<uint8_t> parentID;        ///< parent ID for clone mode
+		// What it does
+	const SrvCfg& cfg;                            ///< its config: its signal, its mechanics, its limits; shared by the same model
 } SrvDevice;
 
 // EOF srv_device.h

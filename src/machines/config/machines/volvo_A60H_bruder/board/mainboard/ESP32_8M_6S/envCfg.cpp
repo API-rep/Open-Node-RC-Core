@@ -9,8 +9,8 @@
  *   - `srvDevArray` — Servo-driven devices (none on this build).
  *   - `sigDevArray` — Signal-only sources (horn, lights, key, indicators).
  *
- *   Clone entries (parentID set) inherit their full configuration from the
- *   named parent at init time — only overrides need to be declared.
+ *   Each device names its channel, its properties and its port; what it
+ *   does is in a config (DcCfg, SrvCfg) shared by the devices that do the same.
  *   ComBus channel assignments reference the enums in combus_types.h and
  *   are validated at output module init.
  ******************************************************************************/
@@ -26,15 +26,32 @@
   // =============================================================================
   
   /**
+   * @brief The configs of the DC devices: what they do, shared by the devices that do the same.
+   *
+   * @details The actuators (steering, dump) and the wheel motors: each group shares one config,
+   *   at the same frequency, so one PWM timer.
+   */
+  static const DcCfg kActuatorCfg = {
+      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
+      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
+  };
+
+  static const DcCfg kWheelCfg = {
+      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
+      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
+  };
+
+
+  /**
    * @brief DC-motor device table for the Volvo A60H Bruder.
    *
    * @details Physical layout:
    *   - 1 steering actuator (or two wired in parallel) on port 1A.
    *   - 6 traction wheel motors: two in the cabin (1B, 2B) and four on the
-   *     trailer (3A, 4A, 3B, 4B).  All six share ENGINE_RPM_BUS and clone
-   *     their config from CABIN_LEFT_MOTOR.
-   *   - 2 dump actuators wired in parallel on port 2A, sharing DUMP_BUS.
-   *     They clone their mode/speed config from STEERING (PWM_TWO_WAY_NEUTRAL_CENTER).
+   *     trailer (3A, 4A, 3B, 4B).  All six read TRACTION_BUS, on the config
+   *     of the wheels.
+   *   - 2 dump actuators wired in parallel on port 2A, on DUMP_BUS, with the
+   *     config of the steering.
    *
    *   props.inverted corrects wiring direction per port without touching the ComBus value.
    */
@@ -46,66 +63,70 @@
       .channel    = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
       .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
       .port       = &boardPorts[PORT_M_1A],
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
+      .cfg        = kActuatorCfg
     },
   
     {
       .ID         = CABIN_LEFT_MOTOR,
-      .infoName   = "cabin left motor",       ///< reference traction device — cloned by all other wheel motors
+      .infoName   = "cabin left motor",
       .channel    = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
       .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
       .port       = &boardPorts[PORT_M_1B],
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = CABIN_RIGHT_MOTOR,
-      .infoName = "cabin right motor",
-      .props    = { .inverted = false },    ///< opposite wiring to cabin left
-      .port     = &boardPorts[PORT_M_2B],
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = CABIN_RIGHT_MOTOR,
+      .infoName   = "cabin right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },    ///< opposite wiring to cabin left
+      .port       = &boardPorts[PORT_M_2B],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_FRONT_LEFT_MOTOR,
-      .infoName = "trailer front left motor",
-      .props    = { .inverted = false },
-      .port     = &boardPorts[PORT_M_3A],
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_FRONT_LEFT_MOTOR,
+      .infoName   = "trailer front left motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .port       = &boardPorts[PORT_M_3A],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_FRONT_RIGHT_MOTOR,
-      .infoName = "trailer front right motor",
-      .props    = { .inverted = true },
-      .port     = &boardPorts[PORT_M_4A],
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_FRONT_RIGHT_MOTOR,
+      .infoName   = "trailer front right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .port       = &boardPorts[PORT_M_4A],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_REAR_LEFT_MOTOR,
-      .infoName = "trailer rear left motor",
-      .props    = { .inverted = true },
-      .port     = &boardPorts[PORT_M_3B],
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_REAR_LEFT_MOTOR,
+      .infoName   = "trailer rear left motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .port       = &boardPorts[PORT_M_3B],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_REAR_RIGHT_MOTOR,
-      .infoName = "trailer rear right motor",
-      .props    = { .inverted = false },
-      .port     = &boardPorts[PORT_M_4B],
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_REAR_RIGHT_MOTOR,
+      .infoName   = "trailer rear right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .port       = &boardPorts[PORT_M_4B],
+      .cfg        = kWheelCfg
     },
   
     {
       .ID         = DUMP_ACTUATOR,
       .infoName   = "dump actuators",         ///< two actuators wired in //
       .channel    = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
+      .props      = { .type = DcDevType::DC_ACTUATOR, .usage = DevUsage::HYD_LINEAR },
       .port       = &boardPorts[PORT_M_2A],
-      .parentID   = STEERING
+      .cfg        = kActuatorCfg
     },
 
   //  TEMPLATE  POWER_SW, the power switch: a relay module on a servo connector (signal, VCC, GND),
@@ -115,6 +136,10 @@
   //  TEMPLATE  the device below, a value POWER_SWITCH in the enum of envCfg.h, and
   //  TEMPLATE  -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
   //  TEMPLATE  The servo rail must be powered.  A bare relay coil (POWER) goes on a M-xx port.
+  //  TEMPLATE static const DcCfg kPowerSwCfg = {     ///< before dcDevArray
+  //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
+  //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE };
   //  TEMPLATE {
   //  TEMPLATE   .ID               = POWER_SWITCH,
   //  TEMPLATE   .infoName         = "power switch",
@@ -124,8 +149,7 @@
   //  TEMPLATE                         .inputPower = SignalPower::LOGIC,    ///< a relay module: a logic input
   //  TEMPLATE                         .inverted   = false },               ///< true: a relay board active low
   //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
-  //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
-  //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE   .cfg              = kPowerSwCfg
   //  TEMPLATE },
   };
   
@@ -141,13 +165,14 @@
    */
   SrvDevice srvDevArray[SRV_COUNT] = {
   
-  //  TEMPLATE   // steering servo
+  //  TEMPLATE   // steering servo, its config before srvDevArray
+  //  TEMPLATE static const SrvCfg kSteerServoCfg = { .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 };   ///< servo_presets.h
   //  TEMPLATE {
   //  TEMPLATE     .ID         = STEERING_SERVO,
   //  TEMPLATE     .infoName   = "steering servo",
   //  TEMPLATE     .channel    = AnalogComBusID::STEERING_BUS,
   //  TEMPLATE     .port       = &boardPorts[PORT_SRV_1A],
-  //  TEMPLATE     .srvCfg     = SrvCfg{ .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 }   ///< servo_presets.h
+  //  TEMPLATE     .cfg        = kSteerServoCfg
   //  TEMPLATE },
   };
 

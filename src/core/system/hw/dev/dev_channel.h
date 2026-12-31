@@ -4,8 +4,7 @@
  *
  * @details A device is commanded by one channel of the ComBus, of one kind: analog (a speed, a
  *   level) or digital (on or off).  One field holds it, so a device can never have two.  A
- *   device that names no channel holds `UnsetComBusID`: a clone takes the channel of its
- *   parent, any other device is refused at boot.
+ *   device that names no channel holds `UnsetComBusID`, and is refused at boot.
  *****************************************************************************/
 #pragma once
 
@@ -23,7 +22,7 @@ enum class DigitalComBusID : uint8_t;
 // 1. THE CHANNEL
 // =============================================================================
 
-	/// No channel named: a clone takes the one of its parent; any other device is refused at boot.
+	/// No channel named: the device is refused at boot.  Named, not a bare `std::monostate`.
 struct UnsetComBusID {};
 
 	/// The channel that commands a device: unset, analog or digital.

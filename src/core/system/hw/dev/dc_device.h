@@ -5,12 +5,10 @@
  * @details Instances live in the machine config array (`dcDevArray[]`) and are initialised once by
  *   `dcDriverInit()` (drv_dev.h), checked by `dc_dev_problem()` (dc_backend.h).
  *
- *   The fields common to every DC device stay in `DcDevice`; the settings of a signal with levels
- *   are in its PWM settings (`DcPwmCfg`), absent on an `ON_OFF` device.
- *
- *   Clone mode (`parentID` set): several devices share one config (six traction motors with the
- *   same signal and channel).  `applyParentConfig()` (drv_dev.cpp) copies every unset field from
- *   the parent at init, the PWM settings as a whole.  A field added here is added there too.
+ *   The device says what is wired: its channel, what it is (`DcDevProps`), its port.  Its config
+ *   (`DcCfg`) says what it does: its signal, its PWM settings, its run-level policy.  Several
+ *   devices point to the same config (the six wheel motors of a truck); each keeps its own
+ *   channel, properties and port.  A device without a config does not compile.
  *****************************************************************************/
 #pragma once
 
@@ -48,8 +46,7 @@ struct DcPwmCfg {
  * @brief What a DC device is: its type, its use, the nature of its input, its mounting.
  *
  * @details
- *   - `type` and `usage`: unset on a clone, they are taken from its parent.  Kept for the sound,
- *     which will read them (the sound of a device by what it is and what it does); until then,
+ *   - `type` and `usage`: kept for the sound, which will read them (the sound of a device by what it is and what it does); until then,
  *     `type` gives the run-level policy and the check of a light, `usage` is read by the
  *     dashboard only.
  *   - `inputPower`: what it asks of its port (board_port.h), beside the capability of its signal.
@@ -75,7 +72,33 @@ struct DcDevProps {
 
 
 /**
+ * @brief What a DC device does: its signal, its PWM settings, its run-level policy.
+ *
+ * @details Shared: several devices point to one instance.  The PWM timer follows: the devices
+ *   at the same frequency share one timer of the controller (its PWM broker).
+ *   - `pwmCfg`: for a signal with levels; unset, the defaults of the driver; set on an `ON_OFF`
+ *     device, refused at boot.
+ *   - `policy`: its own run-level policy (hw_update.h), over the one of its type; nullptr, the
+ *     policy of its type.
+ */
+
+struct DcCfg {
+		// Its signal
+	DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
+
+		// Its PWM, for a signal with levels
+	std::optional<DcPwmCfg> pwmCfg;               ///< its PWM settings
+
+		// Its run-level policy
+	const HwRunLevelPolicy* policy = nullptr;     ///< its own policy; nullptr: the one of its type
+};
+
+
+/**
  * @brief One DC device.
+ *
+ * @details `channel` is its own, even on a shared config (the dump reads `DUMP_BUS` on the
+ *   config of the steering); unset, it is refused at boot.
  */
 
 typedef struct {
@@ -84,7 +107,7 @@ typedef struct {
 	const char* infoName;                         ///< attached device short description
 
 		// Its command
-	DevChannel channel;                           ///< the ComBus channel that commands it, analog or digital (dev_channel.h); unset: a clone takes its parent's
+	DevChannel channel;                           ///< the ComBus channel that commands it (dev_channel.h)
 
 		// What it is
 	DcDevProps props;                             ///< its type, its use, the nature of its input, its mounting
@@ -92,17 +115,8 @@ typedef struct {
 		// Its port
 	const BoardPort* port;                        ///< its port on the board (board_port.h); nullptr: not wired
 
-		// Its signal
-	DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
-
-		// Clone mode
-	const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
-
-		// Its run-level policy
-	const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
-
-		// Its PWM, for a signal with levels
-	std::optional<DcPwmCfg> pwmCfg;                ///< unset: the defaults, or the parent's; set on an ON_OFF device: refused at boot
+		// What it does
+	const DcCfg& cfg;                             ///< its config, shared with the devices that do the same
 } DcDevice;
 
 

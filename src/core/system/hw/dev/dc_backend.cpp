@@ -53,7 +53,7 @@ static void writeExpander(const DcDevice& dev, float percent)
 		// Check
 	if (provider == nullptr) { return; }
 
-	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dc_dev_inverted(dev));
+	const bool  inverted = (dev.cfg.signal == DcDrvSignal::ON_OFF && dc_dev_inverted(dev));
 	const float level    = inverted ? static_cast<float>(PERCENT_MAX) - percent : percent;
 
 	provider->write(exp.channel, level);
@@ -139,7 +139,7 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	const DcDevice& dev = s_cfg->dcDev[idx];
 
 		// On or off
-	if (dev.signal == DcDrvSignal::ON_OFF) {
+	if (dev.cfg.signal == DcDrvSignal::ON_OFF) {
 		bool on = false;
 
 		const std::optional<DigitalComBusID> digital = dev_digital_channel(dev.channel);
@@ -158,7 +158,7 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	if (!analog) { return; }
 
 		// One way: a level
-	if (dev.signal == DcDrvSignal::PWM_ONE_WAY) {
+	if (dev.cfg.signal == DcDrvSignal::PWM_ONE_WAY) {
 		const int32_t level = combus_get_analog(bus, *analog);
 		const int32_t bound = (level < 0) ? 0 : (level > static_cast<int32_t>(CbusMaxVal)) ? static_cast<int32_t>(CbusMaxVal) : level;
 
@@ -205,35 +205,35 @@ const char* dc_dev_problem(const DcDevice& dev)
 {
 	const bool digital = dev_digital_channel(dev.channel).has_value();
 
-		// 1. A channel: one by construction, unset after the clones have inherited theirs
+		// 1. A channel: one by construction, unset is refused
 	if (dev_channel_unset(dev.channel)) { return "no channel"; }
 
 		// 2. A digital channel only for an on/off device
-	if (digital && dev.signal != DcDrvSignal::ON_OFF) { return "a digital channel needs the signal ON_OFF"; }
+	if (digital && dev.cfg.signal != DcDrvSignal::ON_OFF) { return "a digital channel needs the signal ON_OFF"; }
 
 		// 2 bis. An on/off device has no PWM settings
-	if (dev.signal == DcDrvSignal::ON_OFF && dev.pwmCfg.has_value()) { return "an on/off device has no PWM settings"; }
+	if (dev.cfg.signal == DcDrvSignal::ON_OFF && dev.cfg.pwmCfg.has_value()) { return "an on/off device has no PWM settings"; }
 
 		// 3. A light is one way or on/off
 	if (dev.props.type == DcDevType::LIGHT
-	 && dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
+	 && dev.cfg.signal != DcDrvSignal::PWM_ONE_WAY && dev.cfg.signal != DcDrvSignal::ON_OFF) {
 		return "a light needs the signal PWM_ONE_WAY or ON_OFF";
 	}
 
 		// 3 bis. A level is never inverted: stopped, its PWM at 0, it would be fully on
-	if (dev.signal == DcDrvSignal::PWM_ONE_WAY && dc_dev_inverted(dev)) { return "an inverted level is not handled yet"; }
+	if (dev.cfg.signal == DcDrvSignal::PWM_ONE_WAY && dc_dev_inverted(dev)) { return "an inverted level is not handled yet"; }
 
 		// Check
 	if (dev.port == nullptr) { return nullptr; }
 
 		// 4. What every device asks of its port: the capability, the nature of its input
-	const PortDemand demand = { .portCap = portCapOf(dev.signal), .inputPower = dev.props.inputPower };
+	const PortDemand demand = { .portCap = portCapOf(dev.cfg.signal), .inputPower = dev.props.inputPower };
 	const char*      shared = board_port_problem(demand, *dev.port);
 
 	if (shared != nullptr) { return shared; }
 
 		// 5. What a DC device accepts behind its port, by its kind
-	const bool oneWayOrOnOff = (dev.signal == DcDrvSignal::PWM_ONE_WAY || dev.signal == DcDrvSignal::ON_OFF);
+	const bool oneWayOrOnOff = (dev.cfg.signal == DcDrvSignal::PWM_ONE_WAY || dev.cfg.signal == DcDrvSignal::ON_OFF);
 
 	if (const DirectPins* const* direct = std::get_if<const DirectPins*>(&dev.port->hw)) {
 		if (!oneWayOrOnOff)        { return "direct pins deliver one way or on/off only"; }

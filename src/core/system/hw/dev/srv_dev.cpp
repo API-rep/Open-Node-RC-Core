@@ -102,7 +102,7 @@ bool checkSrvHwConfig(const EnvCfg& config)
 		}
 
 		  // 2.2 Hardware angle range must be non-zero.
-		const SrvHwAngle& ang = dev->srvCfg.hwAngle;
+		const SrvHwAngle& ang = dev->cfg.hwAngle;
 		if (ang.totalRange() <= 0.0f) {
 			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d hwAngle invalid range (min=%.1f max=%.1f)\n",
 			           dev->ID, ang.minHwAngle, ang.maxHwAngle);
@@ -110,9 +110,9 @@ bool checkSrvHwConfig(const EnvCfg& config)
 		}
 
 		  // 2.3 PWM tick window must be rational (min > 0 and min < max).
-		if (dev->srvCfg.minUsTick == 0 || dev->srvCfg.maxUsTick <= dev->srvCfg.minUsTick) {
+		if (dev->cfg.minUsTick == 0 || dev->cfg.maxUsTick <= dev->cfg.minUsTick) {
 			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d usTick invalid (min=%u max=%u)\n",
-			           dev->ID, dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick);
+			           dev->ID, dev->cfg.minUsTick, dev->cfg.maxUsTick);
 			hasError = true;
 		}
 
@@ -180,19 +180,19 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 		}
 
 		  // 4.3 Apply descriptor — PWM frequency, tick endpoints, angle range.
-		if (dev->srvCfg.pwmFreq) {
-			srvDevObj[i].setPwmFreq(*dev->srvCfg.pwmFreq);
+		if (dev->cfg.pwmFreq) {
+			srvDevObj[i].setPwmFreq(*dev->cfg.pwmFreq);
 		}
 
-		if (!srvDevObj[i].setTickDuration(dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick)) {
+		if (!srvDevObj[i].setTickDuration(dev->cfg.minUsTick, dev->cfg.maxUsTick)) {
 			hw_log_err("      [SRV] ERROR: SRV_%d invariant broken on tick duration (min=%u max=%u)\n",
-			           dev->ID, dev->srvCfg.minUsTick, dev->srvCfg.maxUsTick);
+			           dev->ID, dev->cfg.minUsTick, dev->cfg.maxUsTick);
 			continue;
 		}
 
-		if (!srvDevObj[i].setHwAngles(dev->srvCfg.hwAngle.minHwAngle, dev->srvCfg.hwAngle.maxHwAngle)) {
+		if (!srvDevObj[i].setHwAngles(dev->cfg.hwAngle.minHwAngle, dev->cfg.hwAngle.maxHwAngle)) {
 			hw_log_err("      [SRV] ERROR: SRV_%d invariant broken on hwAngle range (min=%.1f max=%.1f)\n",
-			           dev->ID, dev->srvCfg.hwAngle.minHwAngle, dev->srvCfg.hwAngle.maxHwAngle);
+			           dev->ID, dev->cfg.hwAngle.minHwAngle, dev->cfg.hwAngle.maxHwAngle);
 			continue;
 		}
 

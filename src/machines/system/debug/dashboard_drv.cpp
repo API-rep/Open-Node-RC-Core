@@ -82,7 +82,7 @@ static const DcDrvModel* modelOf(const DcDevice& d) {
 
 	/// The PWM frequency of a device, from its PWM settings; unset when it has none.
 static std::optional<uint32_t> pwmFreqOf(const DcDevice& d) {
-	return d.pwmCfg ? d.pwmCfg->pwmFreq : std::nullopt;
+	return d.cfg.pwmCfg ? d.cfg.pwmCfg->pwmFreq : std::nullopt;
 }
 
 	/// The control pin of a device: its DC driver output, or the first of its direct pins.
@@ -153,7 +153,7 @@ static void render_drv_view() {
 		if (dev_analog_channel(d.channel).has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
 			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
-			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
+			int16_t  pct   = (d.cfg.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			dLine("  %2d  %-32.32s  %2u   %6u  %+4d%%  %-7s  %s",
@@ -164,7 +164,7 @@ static void render_drv_view() {
 			dLine("  %2d  %-32.32s  d%-2u  %6s  %4s   %-7s  %s",
 			      d.ID, name, chIdx, on ? "ON" : "OFF", on ? "100%" : "0%", dc_dev_inverted(d) ? "INV" : "---", "on/off");
 		} else {
-			dLine("  %2d  %-32.32s  --     --    --%   %-7s  %s  (clone)",
+			dLine("  %2d  %-32.32s  --     --    --%   %-7s  %s  (no channel)",
 			      d.ID, name, dc_dev_inverted(d) ? "INV" : "---", pwmStr);
 		}
 	}
@@ -256,21 +256,17 @@ static void render_drv_detail() {
 			snprintf(chStr, sizeof(chStr), "---");
 		}
 
-			// Parent: look up name in device table
-		char parentStr[48];
-		if (d.parentID.has_value()) {
-			uint8_t     pid   = d.parentID.value();
-			const char* pname = "?";
-			for (uint8_t j = 0; j < s_mach->dcDevCount; j++) {
-				if (s_mach->dcDev[j].ID == (int8_t)pid) {
-					pname = s_mach->dcDev[j].infoName ? s_mach->dcDev[j].infoName : "?";
-					break;
-				}
-			}
-			snprintf(parentStr, sizeof(parentStr), "#%d - %s", (int)pid, pname);
-		} else {
-			snprintf(parentStr, sizeof(parentStr), "---");
+			// Config: the other devices that share its instance
+		char   cfgStr[48];
+		size_t cfgLen = 0u;
+
+		cfgStr[0] = '\0';
+		for (uint8_t j = 0; j < s_mach->dcDevCount; j++) {
+			if (j == idx || &s_mach->dcDev[j].cfg != &d.cfg) continue;
+			cfgLen += snprintf(cfgStr + cfgLen, sizeof(cfgStr) - cfgLen, "%s#%d", cfgLen ? " " : "shared with ", (int)s_mach->dcDev[j].ID);
+			if (cfgLen >= sizeof(cfgStr)) break;
 		}
+		if (cfgLen == 0u) snprintf(cfgStr, sizeof(cfgStr), "its own");
 
 			// Speed limits � merged on one line, fwStr/bkStr not needed
 
@@ -282,12 +278,12 @@ static void render_drv_detail() {
 		dLine("  Usage :  %s",        devUsageStr(d.props.usage));
 		dLine("  Port :  %s",         portName);
 		dLine("  Driver model :  %s", modelName);
-		dLine("  Signal :  %s",        drvSignalStr(d.signal));
+		dLine("  Signal :  %s",        drvSignalStr(d.cfg.signal));
 		dLine("  Channel :  %s",      chStr);
-		dLine("  Parent :  %s",       parentStr);
+		dLine("  Config :  %s",       cfgStr);
 		dLine("  Max forward/back speed :  %.1f / %.1f %%",
-		      (d.pwmCfg ? d.pwmCfg->maxFwSpeed : std::nullopt).value_or(100.0f),
-		      (d.pwmCfg ? d.pwmCfg->maxBackSpeed : std::nullopt).value_or(100.0f));
+		      (d.cfg.pwmCfg ? d.cfg.pwmCfg->maxFwSpeed : std::nullopt).value_or(100.0f),
+		      (d.cfg.pwmCfg ? d.cfg.pwmCfg->maxBackSpeed : std::nullopt).value_or(100.0f));
 	}
 	dMid();
 	dLine("  %-5s  %-8s  %-5s  %s", "Pin", "GPIO", "State", "Status");
@@ -312,7 +308,7 @@ static void render_drv_detail() {
 		if (dev_analog_channel(d.channel).has_value()) {
 			uint8_t  chIdx = static_cast<uint8_t>(dev_analog_channel(d.channel).value());
 			uint16_t raw   = combus_get_raw_analog(*s_bus, dev_analog_channel(d.channel).value());   // the driver reads it raw
-			int16_t  pct   = (d.signal == DcDrvSignal::PWM_ONE_WAY)
+			int16_t  pct   = (d.cfg.signal == DcDrvSignal::PWM_ONE_WAY)
 			                 ? dashPctOneway (raw, s_bus->analogBusMaxVal)
 			                 : dashPctBipolar(raw, s_bus->analogBusMaxVal);
 			snprintf(cmdStr, sizeof(cmdStr), "%+4d%%", pct);

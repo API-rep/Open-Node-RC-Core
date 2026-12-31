@@ -798,9 +798,11 @@ static void fakeRun(uint8_t, float speed)   { s_speed = speed; }
 
 static const DcDrvOps kFake = { noOp, noOp, noOp, noOp, noOp, fakeRun };
 
+	/// A LED with levels.
+static const DcCfg kOneWayCfg = { .signal = DcDrvSignal::PWM_ONE_WAY };
+
 static DcDevice s_led[] = {
-	{ .ID = 0, .infoName = "tail LED", .channel = AnalogComBusID::TEST_LAMP_1, .props = { .type = DcDevType::LIGHT }, .port = nullptr,
-	  .signal = DcDrvSignal::PWM_ONE_WAY },
+	{ .ID = 0, .infoName = "tail LED", .channel = AnalogComBusID::TEST_LAMP_1, .props = { .type = DcDevType::LIGHT }, .port = nullptr, .cfg = kOneWayCfg },
 };
 
 static EnvCfg s_machine = { .infoName = "lamps", .dcDev = s_led, .dcDevCount = 1u, .srvDev = nullptr, .srvDevCount = 0u, .light = &kBoard };

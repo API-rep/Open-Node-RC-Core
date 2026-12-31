@@ -8,9 +8,9 @@
  *   dcDriverInit() and exposed extern for modules that need direct motor
  *   control.
  *
- *   dcDriverInit() integrates clone propagation (applyParentConfig), the
- *   configuration check, array allocation, and hardware setup as sequential
- *   steps — the caller does not need to call these separately.
+ *   dcDriverInit() integrates the configuration check, array allocation,
+ *   and hardware setup as sequential steps — the caller does not need to
+ *   call these separately.
  ******************************************************************************/
 #pragma once
 
@@ -136,9 +136,9 @@ bool checkDrvHwConfig(const EnvCfg& config);
 /**
  * @brief Allocate and configure all DC motor outputs from a vehicle descriptor.
  *
- * @details Propagates parent fields to clone entries, calls checkDrvHwConfig(),
- *   allocates dcDevObj[], then configures each driver: PWM frequency, pin claim
- *   (DIR/FLT/SLP/EN/BRK), and attaches the PWM channel (clone or master timer).
+ * @details Calls checkDrvHwConfig(), allocates dcDevObj[], then configures
+ *   each driver: PWM frequency, pin claim (DIR/FLT/SLP/EN/BRK), and attaches
+ *   its PWM channel; the devices at the same frequency share one timer.
  *   No-op when config.dcDev is nullptr or config.dcDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the dcDev array and dcDevCount.
