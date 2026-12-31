@@ -154,21 +154,9 @@
   //  TEMPLATE     .srvCfg     = SrvCfg{ .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 }   ///< servo_presets.h
   //  TEMPLATE },
   };
-  
-  
-  // =============================================================================
-  // 3. COMMUNICATION PORTS
-  // =============================================================================
 
-  // Values from ESP32_8M_6S.h, included via envCfg.h → boards.h.
-  // Port names are the silkscreen texts of the board (UART1 is not wired on it).
-  const ComPortCfg comPorts[] = {
-  	ComPortCfg::makeUart("USB",      { 0, controller::kUart0TxPin, controller::kUart0RxPin, UartMaxBaud }),  // UART0 — USB / debug serial
-  	ComPortCfg::makeUart("COM/GPIO", { 2, TxdExtPin, RxdExtPin, UartMaxBaud }),  // UART2 — extension port / ComBus link
-  };
+  // The communication ports are those of the board (comPorts[], ESP32_8M_6S.cpp).
 
-  const uint8_t comPortsCount = static_cast<uint8_t>(sizeof(comPorts) / sizeof(comPorts[0]));
-  
 #endif  // BOARD_ESP32_8M_6S
 
 // EOF envCfg.cpp

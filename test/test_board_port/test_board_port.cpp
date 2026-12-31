@@ -17,6 +17,7 @@
 #include <unity.h>
 
 #include <core/system/hw/board_port.h>
+#include <core/system/hw/com_port.h>
 #include <core/system/hw/controllers/controller.h>
 
 using namespace controller;
@@ -115,13 +116,49 @@ void test_the_kind_behind_a_port_is_known_by_its_type()
 }
 
 
+	// Sub-step 4: a communication port serves one end of a link through its connector
+void test_a_communication_port_serves_an_end_through_its_connector()
+{
+	static const DirectPins kOnePin   = { .pins = { GPIO18 },         .pinCount = 1u };
+	static const DirectPins kUsbPins  = { .pins = { GPIO1, GPIO3 },   .pinCount = 2u };
+	static const BoardPort  kUsb      = { .infoName = "USB", .portCaps = PortCap::USB_SERIAL,
+	                                      .signalPower = SignalPower::LOGIC, .hw = &kUsbPins };
+	static const BoardPort  kTxOnly   = { .infoName = "TX only", .portCaps = PortCap::UART,
+	                                      .signalPower = SignalPower::LOGIC, .hw = &kOnePin };
+	static const BoardPort  kPowerOut = { .infoName = "power", .portCaps = PortCap::UART,
+	                                      .signalPower = SignalPower::POWER, .hw = &kComPins };
+	static const BoardPort  kOnDriver = { .infoName = "driver", .portCaps = PortCap::UART,
+	                                      .signalPower = SignalPower::LOGIC, .hw = kDrvOut };
+
+	const ComPortCfg com    = ComPortCfg::makeUart("COM/GPIO", kComPort,   { 2, 115200u });
+	const ComPortCfg usb    = ComPortCfg::makeUart("USB",      kUsb,       { 0, 115200u });
+	const ComPortCfg txOnly = ComPortCfg::makeUart("TX only",  kTxOnly,    { 2, 115200u });
+	const ComPortCfg servo  = ComPortCfg::makeUart("SRV-1A",   kServoPort, { 2, 115200u });
+	const ComPortCfg power  = ComPortCfg::makeUart("power",    kPowerOut,  { 2, 115200u });
+	const ComPortCfg driver = ComPortCfg::makeUart("driver",   kOnDriver,  { 2, 115200u });
+	const ComPortCfg none;
+
+		// The agreements
+	TEST_ASSERT_NULL_MESSAGE(com_port_problem(com,    true,  true),  "COM/GPIO, both ways");
+	TEST_ASSERT_NULL_MESSAGE(com_port_problem(usb,    true,  true),  "USB behind a serial bridge, both ways");
+	TEST_ASSERT_NULL_MESSAGE(com_port_problem(txOnly, true,  false), "one pin, an end that transmits");
+
+		// The refusals
+	TEST_ASSERT_EQUAL_STRING("an end that receives needs its RX pin", com_port_problem(txOnly, false, true));
+	TEST_ASSERT_EQUAL_STRING("its connector offers no UART",          com_port_problem(servo,  true,  false));
+	TEST_ASSERT_EQUAL_STRING("a UART needs a LOGIC connector",        com_port_problem(power,  true,  false));
+	TEST_ASSERT_EQUAL_STRING("a UART needs direct pins",              com_port_problem(driver, true,  false));
+	TEST_ASSERT_EQUAL_STRING("a port with no usable type",            com_port_problem(none,   true,  false));
+}
+
+
 	// Rb2: the four capabilities of the DC ports keep their bits, moved from machines_defs.h
 void test_the_capabilities_of_the_dc_ports_keep_their_bits()
 {
-	TEST_ASSERT_EQUAL_UINT16(1u, PortCap::TWO_WAY_PWM);
-	TEST_ASSERT_EQUAL_UINT16(2u, PortCap::ONE_WAY_PWM);
-	TEST_ASSERT_EQUAL_UINT16(4u, PortCap::ON_OFF);
-	TEST_ASSERT_EQUAL_UINT16(8u, PortCap::SERVO_SIG);
+	TEST_ASSERT_EQUAL_UINT32(1u, PortCap::TWO_WAY_PWM);
+	TEST_ASSERT_EQUAL_UINT32(2u, PortCap::ONE_WAY_PWM);
+	TEST_ASSERT_EQUAL_UINT32(4u, PortCap::ON_OFF);
+	TEST_ASSERT_EQUAL_UINT32(8u, PortCap::SERVO_SIG);
 }
 
 
@@ -134,6 +171,7 @@ void setup() {
 	RUN_TEST(test_a_capability_the_port_lacks_is_refused);
 	RUN_TEST(test_the_natures_must_agree_both_ways);
 	RUN_TEST(test_the_kind_behind_a_port_is_known_by_its_type);
+	RUN_TEST(test_a_communication_port_serves_an_end_through_its_connector);
 	RUN_TEST(test_the_capabilities_of_the_dc_ports_keep_their_bits);
 
 	UNITY_END();

@@ -11,7 +11,7 @@
 #include <const.h>
 #include <struct/struct.h>
 #include <defs/defs.h>
-// NOTE: board constants (SerialExt, TxdExtPin, UartMaxBaud …) are available because
+// NOTE: board constants (comPorts, SerialExt, UartMaxBaud …) are available because
 //       com/com.h is always included via output_init.h → init.h,
 //       by which point the board header is already in scope.
 

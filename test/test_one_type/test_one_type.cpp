@@ -46,7 +46,11 @@ static constexpr ComProtocolCfg kProto = { 115200u, 50u, 100u, 200u };
 static constexpr ComDev kDev = {
     "test_lights", LinkScope::INTRA_NODE, LinkType::BIDIRECTIONAL, &kProto, LinkActivation::ALWAYS, nullptr
 };
-static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", { 2, 18, 19, 115200u });
+	/// The connector of the test: TX then RX, joined by the jumper of the bench, a LOGIC UART.
+static const DirectPins s_testPins      = { .pins = { 18u, 19u }, .pinCount = 2u };
+static const BoardPort  s_testConnector = { .infoName = "test", .portCaps = PortCap::UART,
+                                            .signalPower = SignalPower::LOGIC, .hw = &s_testPins };
+static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", s_testConnector, { 2, 115200u });
 
 static UartCtx        s_uartPool[1];
 static CombusTxState  s_txStates[1];

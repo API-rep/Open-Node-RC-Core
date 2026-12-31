@@ -59,6 +59,10 @@
   static const DirectPins sigSrv2B = { .pins = { GPIO16 }, .pinCount = 1u };
   static const DirectPins sigSrv3B = { .pins = { GPIO17 }, .pinCount = 1u };
 
+    // The pins of the communication connectors: TX first, RX second
+  static const DirectPins pinsUsb    = { .pins = { static_cast<uint8_t>(kUart0TxPin), static_cast<uint8_t>(kUart0RxPin) }, .pinCount = 2u };
+  static const DirectPins pinsComExt = { .pins = { GPIO18, GPIO13 }, .pinCount = 2u };
+
 
   // =============================================================================
   // THE PORTS
@@ -66,8 +70,8 @@
   // =============================================================================
 
     // What a H-bridge output delivers, and what the signal of a servo connector delivers
-  static constexpr uint16_t kBridgeCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;
-  static constexpr uint16_t kServoCaps  = PortCap::SERVO_SIG | PortCap::ONE_WAY_PWM | PortCap::ON_OFF
+  static constexpr uint32_t kBridgeCaps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;
+  static constexpr uint32_t kServoCaps  = PortCap::SERVO_SIG | PortCap::ONE_WAY_PWM | PortCap::ON_OFF
                                         | PortCap::DIGITAL_IN | PortCap::PULSE_IN;
 
   const BoardPort boardPorts[PORT_COUNT] = {
@@ -89,6 +93,22 @@
     { .infoName = "SRV-1B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv1B },
     { .infoName = "SRV-2B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv2B },
     { .infoName = "SRV-3B", .portCaps = kServoCaps,  .signalPower = SignalPower::LOGIC, .hw = &sigSrv3B },
+
+      // The communication connectors: LOGIC signals
+    { .infoName = "USB",      .portCaps = PortCap::USB_SERIAL,  .signalPower = SignalPower::LOGIC, .hw = &pinsUsb },
+    { .infoName = "COM/GPIO", .portCaps = PortCap::UART | PortCap::I2C | PortCap::ON_OFF | PortCap::DIGITAL_IN,
+      .signalPower = SignalPower::LOGIC, .hw = &pinsComExt },
+  };
+
+
+  // =============================================================================
+  // THE COMMUNICATION PORTS
+  // Order must match ComPortId enum in ESP32_8M_6S.h.
+  // =============================================================================
+
+  const ComPortCfg comPorts[COM_PORT_COUNT] = {
+    ComPortCfg::makeUart("USB",      boardPorts[PORT_USB],      { 0, UartMaxBaud }),   // UART0, behind the USB to serial bridge
+    ComPortCfg::makeUart("COM/GPIO", boardPorts[PORT_COM_GPIO], { 2, UartMaxBaud }),   // UART2, the extension port
   };
 
 

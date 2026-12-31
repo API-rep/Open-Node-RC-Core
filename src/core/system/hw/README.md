@@ -40,18 +40,18 @@ No expander module exists yet: only the hook. Two devices on the same channel of
 
 ### Declaring a Port
 
-A **`ComPortCfg`** ([`com_port.h`](com_port.h)) describes one communication port of a board: its name, its kind, and the settings of that kind, such as its pins and its highest rate. It is purely descriptive and lives in flash: declaring a port does not start it.
+A **`ComPortCfg`** ([`com_port.h`](com_port.h)) describes one connector of a board used as a communication port: its name, its kind, its connector (a `BoardPort`, which gives its pins), and the settings of that kind. It is purely descriptive and lives in flash: declaring a port does not start it.
 
-The board lists all its ports in `comPorts[]` of its `envCfg.cpp`, even those that no link uses yet, each one created with the factory of its kind:
+The board lists all its ports in `comPorts[]` of its board file, even those that no link uses yet, each one created with the factory of its kind:
 
 ```cpp
-const ComPortCfg comPorts[] = {
-	ComPortCfg::makeUart("USB",      { 0, controller::kUart0TxPin, controller::kUart0RxPin, UartMaxBaud }),   // UART0, debug serial
-	ComPortCfg::makeUart("COM/GPIO", { 2, TxdExtPin, RxdExtPin, UartMaxBaud }),   // UART2, extension port
+const ComPortCfg comPorts[COM_PORT_COUNT] = {
+	ComPortCfg::makeUart("USB",      boardPorts[PORT_USB],      { 0, UartMaxBaud }),   // UART0, behind the USB to serial bridge
+	ComPortCfg::makeUart("COM/GPIO", boardPorts[PORT_COM_GPIO], { 2, UartMaxBaud }),   // UART2, extension port
 };
 ```
 
-The name is the one printed on the board, so that the logs point to the right connector. A link names the port it uses in its `ComDevMap`; a link faster than its port allows is refused at boot.
+The name is the one printed on the board, so that the logs point to the right connector. A link names the port it uses in its `ComDevMap`. At boot, a link is refused when its connector does not serve its end (no UART, not a logic signal, a missing pin), or when it is faster than one of its two ceilings: the line of the port (`lineMaxBaud`: a USB to serial bridge, a level shifter) or the UART of the controller.
 
 *To come*: the configuration of the boards will move to configuration files, like the channels in `.cb` files. The ports will then be declared there.
 

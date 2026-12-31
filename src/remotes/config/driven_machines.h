@@ -41,9 +41,14 @@ inline constexpr ComDev kComDevMachine = {
 #define REMOTE_MACHINE_RX_PIN 16
 #endif
 
-	/// The port of the remote board to the machine: UART2, GPIO 17 TX / 16 RX (see above).
+	/// The connector of the remote board to the machine: TX then RX (see above), a LOGIC UART.
 	/// TODO(chantier 4): from a board configuration of the remote.
-inline const ComPortCfg kPortMachine = ComPortCfg::makeUart("machine", { 2, REMOTE_MACHINE_TX_PIN, REMOTE_MACHINE_RX_PIN, 115200u });
+inline const DirectPins kPinsMachine      = { .pins = { REMOTE_MACHINE_TX_PIN, REMOTE_MACHINE_RX_PIN }, .pinCount = 2u };
+inline const BoardPort  kConnectorMachine = { .infoName = "machine", .portCaps = PortCap::UART,
+                                              .signalPower = SignalPower::LOGIC, .hw = &kPinsMachine };
+
+	/// The port of the remote board to the machine: UART2, on its connector.
+inline const ComPortCfg kPortMachine = ComPortCfg::makeUart("machine", kConnectorMachine, { 2, 115200u });
 
 
 /**

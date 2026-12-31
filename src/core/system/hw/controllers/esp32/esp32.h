@@ -39,7 +39,7 @@
 
 #include <stdint.h>
 
-#include <soc/soc_caps.h>        // SOC_GPIO_PIN_COUNT, SOC_UART_NUM, SOC_I2C_NUM, SOC_ADC_MAX_BITWIDTH
+#include <soc/soc_caps.h>        // SOC_GPIO_PIN_COUNT, SOC_UART_NUM, SOC_UART_BITRATE_MAX, SOC_I2C_NUM, SOC_ADC_MAX_BITWIDTH
 #include <soc/uart_channel.h>    // UART_NUM_0_TXD_DIRECT_GPIO_NUM, UART_NUM_0_RXD_DIRECT_GPIO_NUM
 
 
@@ -585,6 +585,7 @@ static constexpr uint8_t GPIO39 = 39;
 static constexpr uint8_t kUartCount  = SOC_UART_NUM;                     ///< the UART of the chip
 static constexpr int8_t  kUart0TxPin = UART_NUM_0_TXD_DIRECT_GPIO_NUM;   ///< the TX pin of UART0, wired to the USB bridge of most boards
 static constexpr int8_t  kUart0RxPin = UART_NUM_0_RXD_DIRECT_GPIO_NUM;   ///< the RX pin of UART0
+static constexpr uint32_t kUartMaxBaud = SOC_UART_BITRATE_MAX;           ///< the highest rate its UART can do; the line of a port may set a lower one
 
 	// The I2C
 static constexpr uint8_t kI2cCount = SOC_I2C_NUM;                        ///< the I2C buses of the chip

@@ -106,7 +106,11 @@ static constexpr ComDev kTrailerDev = {
     "test_trailer", LinkScope::INTER_NODE, LinkType::BIDIRECTIONAL,
     &kProto, LinkActivation::ALWAYS, nullptr, &kLink
 };
-static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", { 2, kTxPin, kRxPin, 115200u });
+	/// The connector of the test: TX then RX, joined by the jumper of the bench, a LOGIC UART.
+static const DirectPins s_testPins      = { .pins = { kTxPin, kRxPin }, .pinCount = 2u };
+static const BoardPort  s_testConnector = { .infoName = "test", .portCaps = PortCap::UART,
+                                            .signalPower = SignalPower::LOGIC, .hw = &s_testPins };
+static const ComPortCfg s_portCfg = ComPortCfg::makeUart("test", s_testConnector, { 2, 115200u });
 static ComLinkRuntime s_runtime;
 static ComBusLink     s_link;
 

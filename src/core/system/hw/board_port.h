@@ -35,7 +35,8 @@
 // =============================================================================
 
 /**
- * @brief What the signal of a port can do, as a bit mask: a port may offer several.
+ * @brief What the signal of a port can do, as a bit mask: one bit per capability, a port may
+ *   offer several.  32 bits: room for 32 capabilities.
  *
  * @details The capability belongs to the port, not to the device: behind one connector, a
  *   H-bridge offers `TWO_WAY_PWM`, a MOSFET on a PWM pin `ONE_WAY_PWM` and `ON_OFF`, a bare pin
@@ -45,20 +46,21 @@
 namespace PortCap {
 
 		// Outputs
-	static constexpr uint16_t NONE        = 0u;
-	static constexpr uint16_t TWO_WAY_PWM = 1u << 0;   ///< bidirectional PWM (a H-bridge)
-	static constexpr uint16_t ONE_WAY_PWM = 1u << 1;   ///< unidirectional PWM: levels (a MOSFET on a PWM pin)
-	static constexpr uint16_t ON_OFF      = 1u << 2;   ///< on or off only (a bare output)
-	static constexpr uint16_t SERVO_SIG   = 1u << 3;   ///< a servo signal, 50 Hz
+	static constexpr uint32_t NONE        = 0u;
+	static constexpr uint32_t TWO_WAY_PWM = 1u << 0;   ///< bidirectional PWM (a H-bridge)
+	static constexpr uint32_t ONE_WAY_PWM = 1u << 1;   ///< unidirectional PWM: levels (a MOSFET on a PWM pin)
+	static constexpr uint32_t ON_OFF      = 1u << 2;   ///< on or off only (a bare output)
+	static constexpr uint32_t SERVO_SIG   = 1u << 3;   ///< a servo signal, 50 Hz
 
 		// Inputs
-	static constexpr uint16_t DIGITAL_IN  = 1u << 4;   ///< a digital input (a switch)
-	static constexpr uint16_t PULSE_IN    = 1u << 5;   ///< a pulse input (a channel of a RC receiver)
-	static constexpr uint16_t ANALOG_IN   = 1u << 6;   ///< an analog input
+	static constexpr uint32_t DIGITAL_IN  = 1u << 4;   ///< a digital input (a switch)
+	static constexpr uint32_t PULSE_IN    = 1u << 5;   ///< a pulse input (a channel of a RC receiver)
+	static constexpr uint32_t ANALOG_IN   = 1u << 6;   ///< an analog input
 
 		// Buses
-	static constexpr uint16_t UART        = 1u << 7;   ///< a serial link: TX, then RX
-	static constexpr uint16_t I2C         = 1u << 8;   ///< an I2C bus: SDA, then SCL
+	static constexpr uint32_t UART        = 1u << 7;   ///< a serial link: TX, then RX
+	static constexpr uint32_t I2C         = 1u << 8;   ///< an I2C bus: SDA, then SCL
+	static constexpr uint32_t USB_SERIAL  = 1u << 9;   ///< a USB connector behind a USB to serial bridge, on a UART: TX, then RX
 
 }  // namespace PortCap
 
@@ -114,7 +116,7 @@ struct BoardPort {
 	const char* infoName;           ///< its name, as printed on the board (M-1A)
 
 		// Its signal
-	uint16_t  portCaps;             ///< what it can do (PortCap), several at once
+	uint32_t  portCaps;             ///< what it can do (PortCap), several at once
 	SignalPower signalPower;        ///< its electrical nature: a logic signal, or a power output
 
 		// What is behind it
@@ -132,7 +134,7 @@ struct BoardPort {
  */
 
 struct PortDemand {
-	uint16_t  portCap;      ///< the capability it uses (one PortCap); NONE: nothing to check
+	uint32_t  portCap;      ///< the capability it uses (one PortCap); NONE: nothing to check
 	SignalPower inputPower;   ///< the nature of its input: POWER (it takes the load current on the signal), LOGIC (a logic input)
 };
 

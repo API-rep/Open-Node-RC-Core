@@ -112,7 +112,7 @@ enum class DcDrvSignal : uint8_t {
 
 
   /** @brief The capability a signal needs from its port (PortCap, board_port.h; NONE for UNDEFINED). */
-constexpr uint16_t portCapOf(DcDrvSignal signal) {
+constexpr uint32_t portCapOf(DcDrvSignal signal) {
     return (signal == DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER) ? PortCap::TWO_WAY_PWM
          : (signal == DcDrvSignal::PWM_ONE_WAY)                ? PortCap::ONE_WAY_PWM
          : (signal == DcDrvSignal::SERVO_SIG_NEUTRAL_CENTER)   ? PortCap::SERVO_SIG

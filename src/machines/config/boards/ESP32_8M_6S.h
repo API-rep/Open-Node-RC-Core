@@ -22,6 +22,7 @@
   #include <defs/defs.h>
   #include <machines/config/boards/drivers/drivers.h>
   #include <core/system/hw/controllers/controller.h>   // the controller of the board: its pins, its UART, its ADC
+  #include <core/system/hw/com_port.h>                 // ComPortCfg
   #include <Arduino.h>
 
 
@@ -31,6 +32,9 @@
    *   brake line; enable, sleep and fault are shared by all 8 (ESP32_8M_6S.cpp).
    * - SRV-1A to SRV-3B: 6 servo connectors, a signal pin of the controller and the power of a
    *   servo rail (A or B, each rail with its own power input).
+   * - USB: the USB connector of the development board soldered on the board, behind its USB to
+   *   serial bridge, on UART0.
+   * - COM/GPIO: the extension connector, two direct pins (a UART, an I2C, or two GPIO).
    * NOTE: the enum and boardPorts[] MUST have the same order.
    */
 
@@ -50,6 +54,8 @@
     PORT_SRV_1B,
     PORT_SRV_2B,
     PORT_SRV_3B,
+    PORT_USB,
+    PORT_COM_GPIO,
     PORT_COUNT
   };
 
@@ -59,21 +65,26 @@
 
 
   /**
-   * Extension and communication ports.
-   * Can be use for serial connection, I2C, extension board output... 
+   * The communication ports of the board: its connectors used as a transport (com_port.h).
+   * The ports in use are the ones the links of the node (comLinks, envCfg.h) wire.
+   * NOTE: the enum and comPorts[] MUST have the same order.
    */
 
-    // The serial port of the USB connector: UART0, on the pins of the controller
-    // (controller::kUart0TxPin, controller::kUart0RxPin).
+    // The communication ports, by their name on the board. Keep COM_PORT_COUNT last.
+  enum ComPortId : uint8_t {
+    COM_PORT_USB = 0,   // UART0, behind the USB to serial bridge
+    COM_PORT_EXT,       // UART2, on COM/GPIO: the extension port, link to the sound node (or any future ext device)
+    COM_PORT_COUNT
+  };
 
-    // Extension port — UART link to the sound node (or any future ext device).
+    // The table of the communication ports. Edit data in cpp file
+  extern const ComPortCfg comPorts[COM_PORT_COUNT];
+
+    // Extension port: its Arduino serial object (unused, for the cleanup).
   inline HardwareSerial& SerialExt = Serial2;       // SerialExt maps to the physical UART port
 
-  static constexpr int8_t  TxdExtPin = 18;  // UART ext TX pin
-  static constexpr int8_t  RxdExtPin = 13;  // UART ext RX pin
-
-    // General UART hardware ceiling for all ext/com ports on this board.
-  static constexpr uint32_t UartMaxBaud = 115200u;  // hardware ceiling for all UART links on this board
+    // The ceiling of the lines of the board, for its UART ports (the UART of the controller has its own).
+  static constexpr uint32_t UartMaxBaud = 115200u;
 
     // power sensing pins (the battery sensing channels below)
   static constexpr uint8_t SrvASensePin  = controller::GPIO39;  // SRV-A power rail ADC sense pin
