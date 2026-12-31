@@ -45,36 +45,59 @@ struct DcPwmCfg {
 
 
 /**
+ * @brief What a DC device is: its type, its use, the nature of its input, its mounting.
+ *
+ * @details
+ *   - `type` and `usage`: unset on a clone, they are taken from its parent.  Kept for the sound,
+ *     which will read them (the sound of a device by what it is and what it does); until then,
+ *     `type` gives the run-level policy and the check of a light, `usage` is read by the
+ *     dashboard only.
+ *   - `inputPower`: what it asks of its port (board_port.h), beside the capability of its signal.
+ *     POWER, its input takes the load current on the signal (a motor, a lamp, a bare relay coil);
+ *     LOGIC, a logic input (a relay module, an ESC).
+ *   - `inverted`: its mounting inverts it.  A motor turns the other way (a wheel on the right
+ *     side); an ON_OFF device is active low (a relay module).
+ */
+
+struct DcDevProps {
+		// What it is
+	DcDevType type = DcDevType::UNDEFINED;        ///< its type; kept for the sound
+	DevUsage usage = DevUsage::UNDEFINED;         ///< its usage in the vehicle; kept for the sound
+
+		// What it asks of its port
+	SignalPower inputPower = SignalPower::POWER;  ///< the nature of its input
+
+		// Its mounting
+	bool inverted = false;                        ///< its mounting inverts it
+};
+
+
+/**
  * @brief One DC device.
  */
 
 typedef struct {
-		// The device, and its port
+		// The device
 	const int8_t ID;                              ///< DC device ID
 	const char* infoName;                         ///< attached device short description
 
 		// Its command
 	DevChannel channel;                           ///< the ComBus channel that commands it, analog or digital (dev_channel.h); unset: a clone takes its parent's
 
+		// What it is
+	DcDevProps props;                             ///< its type, its use, the nature of its input, its mounting
+
 		// Its port
 	const BoardPort* port;                        ///< its port on the board (board_port.h); nullptr: not wired
 
-		// What it is
-	DcDevType DevType = DcDevType::UNDEFINED;     ///< attached device type
-	DevUsage usage = DevUsage::UNDEFINED;         ///< attached device usage in the vehicle
+		// Its signal
 	DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
-
-		// Its output
-	bool polInv = false;                          ///< polarity inversion (true = inverted); an ON_OFF device: active low
 
 		// Clone mode
 	const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
 
 		// Its run-level policy
 	const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
-
-		// What it asks of its port (board_port.h), beside the capability of its signal
-	SignalPower inputPower = SignalPower::POWER;   ///< the nature of its input: POWER, it takes the load current on the signal (a motor, a lamp, a bare relay coil); LOGIC, a logic input (a relay module, an ESC)
 
 		// Its PWM, for a signal with levels
 	std::optional<DcPwmCfg> pwmCfg;                ///< unset: the defaults, or the parent's; set on an ON_OFF device: refused at boot

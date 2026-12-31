@@ -38,7 +38,7 @@ static bool onExpander(const DcDevice& dev)
 /**
  * @brief A level on the channel of an expander, through its provider.
  *
- * @details An on/off device with `polInv` is active low: its level is inverted.  A provider that
+ * @details An on/off device with `props.inverted` is active low: its level is inverted.  A provider that
  *   is not registered writes nothing (the boot refused the device: dc_dev_problem).
  *
  * @param dev      The device, on a port of an expander.
@@ -53,7 +53,7 @@ static void writeExpander(const DcDevice& dev, float percent)
 		// Check
 	if (provider == nullptr) { return; }
 
-	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dev.polInv);
+	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dev.props.inverted);
 	const float level    = inverted ? static_cast<float>(PERCENT_MAX) - percent : percent;
 
 	provider->write(exp.channel, level);
@@ -170,7 +170,7 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	const uint16_t value = combus_get_raw_analog(bus, *analog);
 	float          speed = (float)map(value, 0, bus.analogBusMaxVal, -PERCENT_MAX, PERCENT_MAX);
 
-	if (dev.polInv) { speed = -speed; }
+	if (dev.props.inverted) { speed = -speed; }
 
 	runDevice(idx, dev, speed);
 }
@@ -215,7 +215,7 @@ const char* dc_dev_problem(const DcDevice& dev)
 	if (dev.signal == DcDrvSignal::ON_OFF && dev.pwmCfg.has_value()) { return "an on/off device has no PWM settings"; }
 
 		// 3. A light is one way or on/off
-	if (dev.DevType == DcDevType::LIGHT
+	if (dev.props.type == DcDevType::LIGHT
 	 && dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
 		return "a light needs the signal PWM_ONE_WAY or ON_OFF";
 	}
@@ -224,7 +224,7 @@ const char* dc_dev_problem(const DcDevice& dev)
 	if (dev.port == nullptr) { return nullptr; }
 
 		// 4. What every device asks of its port: the capability, the nature of its input
-	const PortDemand demand = { .portCap = portCapOf(dev.signal), .inputPower = dev.inputPower };
+	const PortDemand demand = { .portCap = portCapOf(dev.signal), .inputPower = dev.props.inputPower };
 	const char*      shared = board_port_problem(demand, *dev.port);
 
 	if (shared != nullptr) { return shared; }

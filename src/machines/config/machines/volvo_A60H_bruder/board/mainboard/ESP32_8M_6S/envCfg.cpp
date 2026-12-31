@@ -36,7 +36,7 @@
    *   - 2 dump actuators wired in parallel on port 2A, sharing DUMP_BUS.
    *     They clone their mode/speed config from STEERING (PWM_TWO_WAY_NEUTRAL_CENTER).
    *
-   *   polInv corrects wiring direction per port without touching the ComBus value.
+   *   props.inverted corrects wiring direction per port without touching the ComBus value.
    */
   DcDevice dcDevArray[DC_DRV_COUNT] = {
   
@@ -44,11 +44,9 @@
       .ID         = STEERING,
       .infoName   = "steering actuators",     ///< one or two actuators wired in //
       .channel    = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
       .port       = &boardPorts[PORT_M_1A],
-      .DevType    = DcDevType::DC_MOTOR,
-      .usage      = DevUsage::STEER_MOTOR,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .polInv     = true,
       .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
   
@@ -56,51 +54,49 @@
       .ID         = CABIN_LEFT_MOTOR,
       .infoName   = "cabin left motor",       ///< reference traction device — cloned by all other wheel motors
       .channel    = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
+      .props      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
       .port       = &boardPorts[PORT_M_1B],
-      .DevType    = DcDevType::DC_MOTOR,
-      .usage      = DevUsage::TRACT_WHEEL,
       .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .polInv     = true,
       .pwmCfg     = DcPwmCfg{ .pwmFreq = M_DEF_PWM_FREQ }
     },
   
     {
       .ID       = CABIN_RIGHT_MOTOR,
       .infoName = "cabin right motor",
+      .props    = { .inverted = false },    ///< opposite wiring to cabin left
       .port     = &boardPorts[PORT_M_2B],
-      .polInv   = false,                      ///< opposite wiring to cabin left
       .parentID = CABIN_LEFT_MOTOR
     },
   
     {
       .ID       = TRAILER_FRONT_LEFT_MOTOR,
       .infoName = "trailer front left motor",
+      .props    = { .inverted = false },
       .port     = &boardPorts[PORT_M_3A],
-      .polInv   = false,
       .parentID = CABIN_LEFT_MOTOR
     },
   
     {
       .ID       = TRAILER_FRONT_RIGHT_MOTOR,
       .infoName = "trailer front right motor",
+      .props    = { .inverted = true },
       .port     = &boardPorts[PORT_M_4A],
-      .polInv   = true,
       .parentID = CABIN_LEFT_MOTOR
     },
   
     {
       .ID       = TRAILER_REAR_LEFT_MOTOR,
       .infoName = "trailer rear left motor",
+      .props    = { .inverted = true },
       .port     = &boardPorts[PORT_M_3B],
-      .polInv   = true,
       .parentID = CABIN_LEFT_MOTOR
     },
   
     {
       .ID       = TRAILER_REAR_RIGHT_MOTOR,
       .infoName = "trailer rear right motor",
+      .props    = { .inverted = false },
       .port     = &boardPorts[PORT_M_4B],
-      .polInv   = false,
       .parentID = CABIN_LEFT_MOTOR
     },
   
@@ -123,13 +119,13 @@
   //  TEMPLATE   .ID               = POWER_SWITCH,
   //  TEMPLATE   .infoName         = "power switch",
   //  TEMPLATE   .channel          = DigitalComBusID::POWER_SW,
+  //  TEMPLATE   .props            = { .type       = DcDevType::SOLENOID,
+  //  TEMPLATE                         .usage      = DevUsage::SIG_SOLENOID,
+  //  TEMPLATE                         .inputPower = SignalPower::LOGIC,    ///< a relay module: a logic input
+  //  TEMPLATE                         .inverted   = false },               ///< true: a relay board active low
   //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
-  //  TEMPLATE   .DevType          = DcDevType::SOLENOID,
-  //  TEMPLATE   .usage            = DevUsage::SIG_SOLENOID,
   //  TEMPLATE   .signal           = DcDrvSignal::ON_OFF,
-  //  TEMPLATE   .polInv           = false,                      ///< true: a relay board active low
   //  TEMPLATE   .policy           = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
-  //  TEMPLATE   .inputPower       = SignalPower::LOGIC,           ///< a relay module: a logic input
   //  TEMPLATE },
   };
   

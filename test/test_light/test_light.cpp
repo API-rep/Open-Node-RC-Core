@@ -799,7 +799,7 @@ static void fakeRun(uint8_t, float speed)   { s_speed = speed; }
 static const DcDrvOps kFake = { noOp, noOp, noOp, noOp, noOp, fakeRun };
 
 static DcDevice s_led[] = {
-	{ .ID = 0, .infoName = "tail LED", .channel = AnalogComBusID::TEST_LAMP_1, .port = nullptr, .DevType = DcDevType::LIGHT,
+	{ .ID = 0, .infoName = "tail LED", .channel = AnalogComBusID::TEST_LAMP_1, .props = { .type = DcDevType::LIGHT }, .port = nullptr,
 	  .signal = DcDrvSignal::PWM_ONE_WAY },
 };
 

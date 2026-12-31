@@ -10,7 +10,7 @@
  *   - `ARMED`, `DRIVEN`:  stop, wakeup, enable;
  *   - applied from its bus, by the signal of the device:
  *     - a motor (`PWM_TWO_WAY_NEUTRAL_CENTER`): the raw bus mapped on −100..+100 percent, inverted
- *       by `polInv`;
+ *       by `props.inverted`;
  *     - a level (`PWM_ONE_WAY`): the logical value of its analog channel on 0..100 percent;
  *     - on or off (`ON_OFF`): 100 when its digital channel is true or its analog channel above 0,
  *       else 0.

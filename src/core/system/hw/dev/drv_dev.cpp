@@ -102,12 +102,12 @@ static void applyParentConfig(const EnvCfg& config)
 			const DcDevice* parent = &config.dcDev[j];
 
 			if (parent->ID == *child->parentID) {
-				if (child->DevType == DcDevType::UNDEFINED)    child->DevType      = parent->DevType;
-				if (child->usage == DevUsage::UNDEFINED)       child->usage        = parent->usage;
-				if (child->signal == DcDrvSignal::UNDEFINED)   child->signal       = parent->signal;
-				if (dev_channel_unset(child->channel))         child->channel      = parent->channel;   // a clone that names a channel keeps it
-				if (!child->pwmCfg)                            child->pwmCfg       = parent->pwmCfg;   // as a whole
-				if (child->policy == nullptr)                  child->policy       = parent->policy;
+				if (child->props.type == DcDevType::UNDEFINED)  child->props.type   = parent->props.type;
+				if (child->props.usage == DevUsage::UNDEFINED)  child->props.usage  = parent->props.usage;
+				if (child->signal == DcDrvSignal::UNDEFINED)    child->signal       = parent->signal;
+				if (dev_channel_unset(child->channel))          child->channel      = parent->channel;   // a clone that names a channel keeps it
+				if (!child->pwmCfg)                             child->pwmCfg       = parent->pwmCfg;   // as a whole
+				if (child->policy == nullptr)                   child->policy       = parent->policy;
 
 				parentIsFound = true;
 				break;
@@ -232,10 +232,10 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 				continue;
 			}
 			pinMode(ctrlPin, OUTPUT);
-			digitalWrite(ctrlPin, currentDev->polInv ? HIGH : LOW);
+			digitalWrite(ctrlPin, currentDev->props.inverted ? HIGH : LOW);
 			s_onOffReady[i] = true;
 			hw_log_info("      > DRV_%d on/off output on pin %d%s\n",
-			            currentDev->ID, ctrlPin, currentDev->polInv ? " (active low)" : "");
+			            currentDev->ID, ctrlPin, currentDev->props.inverted ? " (active low)" : "");
 			continue;
 		}
 
@@ -392,7 +392,7 @@ static bool onOff(uint8_t idx)
 
 
 /**
- * @brief An on/off output on or off; `polInv` makes it active low (a relay board).
+ * @brief An on/off output on or off; `props.inverted` makes it active low (a relay board).
  */
 
 static void writeOnOff(uint8_t idx, bool on)
@@ -400,7 +400,7 @@ static void writeOnOff(uint8_t idx, bool on)
 	const DcDevice& dev = s_cfg->dcDev[idx];
 	DcDrvPins       pins;
 
-	if (pinsOf(dev, pins)) { digitalWrite(pins.ctrlPin, (on != dev.polInv) ? HIGH : LOW); }
+	if (pinsOf(dev, pins)) { digitalWrite(pins.ctrlPin, (on != dev.props.inverted) ? HIGH : LOW); }
 }
 
 
