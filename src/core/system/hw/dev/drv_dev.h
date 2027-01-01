@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file drv_dev.h
- * @brief DC driver configuration check and initialization.
+ * @brief DC driver initialization.
  *
  * @details Provides the generic entry points for DC motor outputs driven by a
  *   DcDevice descriptor array contained in an EnvCfg.
@@ -9,7 +9,7 @@
  *   control.
  *
  *   The configuration is checked by the early stage of the boot
- *   (checkDrvHwConfig()); dcDriverInit() allocates the array and sets up the
+ *   (check/dc_check.h); dcDriverInit() allocates the array and sets up the
  *   hardware.
  ******************************************************************************/
 #pragma once
@@ -18,7 +18,6 @@
 #include <core/system/hw/pin_reg.h>
 #include <struct/machines_struct.h>  // for EnvCfg
 #include <core/system/hw/dev/dc_backend.h>  // HwBackend, DcDrvOps, dc_backend()
-#include <core/system/hw/cfg_check.h>       // CfgReport
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used below as type
 // parameters for DcDevice structure.
@@ -116,31 +115,13 @@ extern DcMotorCore* dcDevObj;
 
 
 // =============================================================================
-// 2. CONFIGURATION CHECK
-// =============================================================================
-
-/**
- * @brief Check the DC devices of a machine, before any init: every problem, at once.
- *
- * @details Run by the early stage of the boot (WIP Hardware ports §8), never by the init.  Each
- *   index of the table matches its declared ID; each device is right (dc_dev_problem(),
- *   dc_backend.h).  What is only known at init (an expander registered) is not checked here.
- *
- * @param config  The machine.
- * @param report  Where each problem goes (cfg_check.h).
- * @return The number of problems; 0: the DC devices are right.
- */
-uint8_t checkDrvHwConfig(const EnvCfg& config, const CfgReport& report);
-
-
-// =============================================================================
-// 3. INITIALIZATION
+// 2. INITIALIZATION
 // =============================================================================
 
 /**
  * @brief Allocate and configure all DC motor outputs from a vehicle descriptor.
  *
- * @details The table is already checked, by the early stage (checkDrvHwConfig()).
+ * @details The table is already checked, by the early stage (check/dc_check.h).
  *   Allocates dcDevObj[], then configures each driver: PWM frequency, pin claim
  *   (DIR/FLT/SLP/EN/BRK), and attaches its PWM channel; the devices at the same
  *   frequency share one timer.  A fault of the hardware (an expander not
@@ -154,7 +135,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg);
 
 
 // =============================================================================
-// 4. THE DRIVERS FOR HW_UPDATE
+// 3. THE DRIVERS FOR HW_UPDATE
 // =============================================================================
 
 /**

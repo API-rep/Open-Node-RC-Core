@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file test_cfg_check.cpp
- * @brief The checks of the tables of a board, before any init (core/system/hw/cfg_check.h).
+ * @brief The checks of the tables of a board, before any init (core/system/hw/check/cfg_check.h).
  *
  * @details Fake tables of ports and of users, and a report that records every problem:
  *   - the ports of a board: a right table (two groups of bridges sharing their lines through
@@ -18,8 +18,8 @@
 #include <unity.h>
 #include <string.h>
 
-#include <core/system/hw/cfg_check.h>
-#include <core/system/hw/cfg_halt.h>                  // cfg_halt_sink(): what the stop keeps
+#include <core/system/hw/check/cfg_check.h>
+#include <core/system/hw/check/cfg_halt.h>                  // cfg_halt_sink(): what the stop keeps
 #include <core/system/hw/dev/drv_dev.h>              // DcDrvPins
 #include <core/system/hw/controllers/controller.h>
 

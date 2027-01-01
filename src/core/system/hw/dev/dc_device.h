@@ -3,7 +3,7 @@
  * @brief A DC device: what is plugged into a port and driven by a DC signal (a motor, a lamp, a relay).
  *
  * @details Instances live in the machine config array (`dcDevArray[]`) and are initialised once by
- *   `dcDriverInit()` (drv_dev.h), checked by `dc_dev_problem()` (dc_backend.h).
+ *   `dcDriverInit()` (drv_dev.h), checked by `dc_dev_problem()` (check/dc_check.h).
  *
  *   The device says what is wired: its channel, what it is (`DcDevSpec`), its port.  Its config
  *   (`DcCfg`) says what it does: the kind of its signal, and the settings of that kind.  Several
@@ -43,7 +43,7 @@ struct HwModeForState;   // core/system/hw/hw_update.h
  *   - `inverted`: its mounting inverts it.  A motor turns the other way (a wheel on the right
  *     side); an ON_OFF device is active low (a relay module).  Its port may invert the level too
  *     (`BoardPort::invertedLevel`): dc_dev_inverted() gives the inversion applied.  A level
- *     (`DcOneWayCfg`) is never inverted: refused at boot (dc_dev_problem, dc_backend.h).
+ *     (`DcOneWayCfg`) is never inverted: refused at boot (dc_dev_problem, check/dc_check.h).
  *   - `modeForState`: its mode at each state of the machine, its run level (hw_update.h).  By default (nullptr), the one of its
  *     type: a light (kHwLightModeForState), anything else (kHwMotorModeForState).  A device that must act
  *     elsewhere names its own: a power switch acts in SHUTDOWN (kHwAlwaysModeForState).

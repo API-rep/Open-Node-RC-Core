@@ -10,10 +10,10 @@
 
 #include <machines/config/config.h>                             // machine, boardCfg, comLinks[]
 #include <core/system/debug/logging/debug.h>                    // MonitorBaud, sys_log_info()
-#include <core/system/hw/cfg_check.h>                           // cfg_check_board_ports(), cfg_check_port_users()
-#include <core/system/hw/cfg_halt.h>                            // cfg_halt_sink(), cfg_halt()
-#include <core/system/hw/dev/drv_dev.h>                         // checkDrvHwConfig()
-#include <core/system/hw/dev/srv_dev.h>                         // checkSrvHwConfig()
+#include <core/system/hw/check/cfg_check.h>                     // cfg_check_board_ports(), cfg_check_port_users()
+#include <core/system/hw/check/cfg_halt.h>                      // cfg_halt_sink(), cfg_halt()
+#include <core/system/hw/check/dc_check.h>                      // checkDrvHwConfig()
+#include <core/system/hw/check/srv_check.h>                     // checkSrvHwConfig()
 #include <core/system/combus/protocol/link/combus_link_setup.h> // combus_link_check()
 
 

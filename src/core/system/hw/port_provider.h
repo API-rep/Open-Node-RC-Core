@@ -19,7 +19,7 @@
  *   the pins: dc_backend writes its level through the provider.  It is one way or on/off (a lamp,
  *   a relay): no direction, no sleep, no enable.
  *
- *   At boot, dc_dev_problem() refuses a device whose provider is not registered.  The providers
+ *   At init, a device whose provider is not registered is skipped (dc_dev_expander_ready()).  The providers
  *   register before the DC drivers are checked (hw_init).  No provider exists yet: the hook only.
  *****************************************************************************/
 #pragma once

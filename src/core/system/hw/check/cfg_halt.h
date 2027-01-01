@@ -22,7 +22,7 @@
 #include <Arduino.h>
 #include <stdint.h>
 
-#include <core/system/hw/cfg_check.h>          // CfgProblem, CfgReport
+#include <core/system/hw/check/cfg_check.h>          // CfgProblem, CfgReport
 #include <core/system/debug/logging/debug.h>   // MonitorBaud
 
 

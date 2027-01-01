@@ -41,7 +41,8 @@
 #include <core/system/hw/hw_update.h>
 #include <core/system/hw/dev/dc_backend.h>
 #include <core/system/hw/dev/drv_dev.h>       // DcDrvPins, dc_drv_pins_resolved()
-#include <core/system/hw/dev/srv_dev.h>       // srv_dev_problem()
+#include <core/system/hw/check/dc_check.h>     // dc_dev_problem()
+#include <core/system/hw/check/srv_check.h>    // srv_dev_problem()
 #include <core/system/hw/port_provider.h>
 
 

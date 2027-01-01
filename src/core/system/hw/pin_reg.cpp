@@ -18,7 +18,7 @@
  *****************************************************************************/
 
 #include "pin_reg.h"
-#include <core/system/hw/cfg_halt.h>   // cfg_halt(): the clean stop
+#include <core/system/hw/check/cfg_halt.h>   // cfg_halt(): the clean stop
 
 #include <Arduino.h>
 #include <core/system/debug/logging/debug.h>

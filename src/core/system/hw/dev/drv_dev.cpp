@@ -1,9 +1,9 @@
 /******************************************************************************
  * @file drv_dev.cpp
- * @brief DC driver configuration check and initialization — core.
+ * @brief DC driver initialization — core.
  *
- * @details Implements checkDrvHwConfig() and dcDriverInit().
- *   The early stage runs the check; dcDriverInit() allocates dcDevObj[], then
+ * @details Implements dcDriverInit(); the table is checked before, by the early
+ *   stage (check/dc_check.h).  dcDriverInit() allocates dcDevObj[], then
  *   configures each driver: PWM frequency, pin claims (DIR/FLT/SLP/EN/BRK),
  *   and attaches its PWM channel.  The devices at the same frequency share
  *   one LEDC timer: the PWM broker gives it.
@@ -74,48 +74,7 @@ static void allocateDrivers(int8_t count)
 
 
 // =============================================================================
-// 3. CONFIGURATION CHECK
-// =============================================================================
-
-/**
- * @brief Check the DC devices of a machine, before any init.
- *
- * @details Steps:
- *   1. no table: nothing to check;
- *   2. each index against its declared ID;
- *   3. each device (dc_dev_problem): its channel, its signal, its port.
- */
-
-uint8_t checkDrvHwConfig(const EnvCfg& config, const CfgReport& report)
-{
-	uint8_t problems = 0u;
-
-		// 1. Check
-	if (config.dcDev == nullptr || config.dcDevCount == 0) { return 0u; }
-
-	for (int i = 0; i < config.dcDevCount; i++) {
-		const DcDevice& dev  = config.dcDev[i];
-		const char*     name = (dev.infoName != nullptr) ? dev.infoName : "?";
-
-			// 2. Its index
-		if (dev.ID != i) {
-			if (report.fn) { report.fn(report.ctx, { "a DC device whose ID is not its index", name, nullptr, nullptr, -1 }); }
-			++problems;
-		}
-
-			// 3. The device
-		if (const char* problem = dc_dev_problem(dev)) {
-			if (report.fn) { report.fn(report.ctx, { problem, name, nullptr, nullptr, -1 }); }
-			++problems;
-		}
-	}
-
-	return problems;
-}
-
-
-// =============================================================================
-// 4. INITIALIZATION
+// 3. INITIALIZATION
 // =============================================================================
 
 void dcDriverInit(const EnvCfg& config, PinReg& reg)
@@ -280,7 +239,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 
 // =============================================================================
-// 5. THE DRIVERS FOR HW_UPDATE
+// 4. THE DRIVERS FOR HW_UPDATE
 // =============================================================================
 
 	/// The machine the drivers belong to: its ports say which pins exist.
