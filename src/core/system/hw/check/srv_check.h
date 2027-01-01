@@ -3,7 +3,7 @@
  * @brief The check of the servos of a machine, before any init (WIP Hardware ports §8).
  *
  * @details Run once, by the early stage of the boot (machines/init/early/); never by the init
- *   of the servos (dev/srv_dev.h), which finds the table already checked.
+ *   of the servos (dev/srv/srv_drv.h), which finds the table already checked.
  *****************************************************************************/
 #pragma once
 

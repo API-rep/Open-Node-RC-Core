@@ -45,8 +45,8 @@ typedef struct {
 
 
 	// The devices of the machine, each with its module (core/system/hw/dev/).
-#include <core/system/hw/dev/dc_device.h>    // DcDevice, DcCfg
-#include <core/system/hw/dev/srv_device.h>   // SrvDevice, SrvCfg
+#include <core/system/hw/dev/dc/dc_device.h>    // DcDevice, DcCfg
+#include <core/system/hw/dev/srv/srv_device.h>   // SrvDevice, SrvCfg
 
 
 /**

@@ -20,7 +20,7 @@
 
 #include <core/system/hw/check/cfg_check.h>
 #include <core/system/hw/check/cfg_halt.h>                  // cfg_halt_sink(): what the stop keeps
-#include <core/system/hw/dev/drv_dev.h>              // DcDrvPins
+#include <core/system/hw/dev/dc/dc_drv.h>              // DcDrvPins
 #include <core/system/hw/controllers/controller.h>
 
 using namespace controller;

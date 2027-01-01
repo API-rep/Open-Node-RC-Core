@@ -1,5 +1,5 @@
 /******************************************************************************
- * @file srv_dev.h
+ * @file srv_drv.h
  * @brief Servo device configuration check and initialization.
  *
  * @details Provides the generic entry points for servo outputs driven by a
@@ -25,7 +25,7 @@ enum class DigitalComBusID : uint8_t;
 
 
 // =============================================================================
-// 1. SERVO INSTANCE ARRAY  (defined in srv.cpp)
+// 1. SERVO INSTANCE ARRAY  (defined in srv_drv.cpp)
 // =============================================================================
 
 /// Dynamic ServoCore array allocated by servoInit().  Nullptr until called.

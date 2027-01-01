@@ -1,5 +1,5 @@
 /******************************************************************************
- * @file srv_dev.cpp
+ * @file srv_drv.cpp
  * @brief Servo device initialization — core.
  *
  * @details Implements servoInit(); the table is checked before, by the early stage
@@ -12,7 +12,7 @@
  *   a sudden jump when the physical position is unknown.
  ******************************************************************************/
 
-#include "srv_dev.h"
+#include "srv_drv.h"
 #include <struct/struct.h>
 #include <core/system/debug/logging/debug.h>
 #include <core/system/hw/board_port.h>   // DirectPins
@@ -121,4 +121,4 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 	hw_log_info("    [SRV] Servo devices initialized\n");
 }
 
-// EOF srv_dev.cpp
+// EOF srv_drv.cpp

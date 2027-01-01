@@ -18,7 +18,7 @@
  *   output) is the business of the verbs.
  *
  *   The verbs are a table of functions: the real one drives the DcMotorCore objects
- *   (`drv_dev_backend()`), a test gives a fake one.
+ *   (`dc_drv_backend()`), a test gives a fake one.
  *****************************************************************************/
 #pragma once
 

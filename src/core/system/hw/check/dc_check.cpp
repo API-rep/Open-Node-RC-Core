@@ -6,7 +6,7 @@
 #include "dc_check.h"
 
 #include <core/system/hw/board_port.h>         // board_port_problem(), PortDemand
-#include <core/system/hw/dev/dc_device.h>      // dc_cfg_port_cap(), dc_dev_inverted()
+#include <core/system/hw/dev/dc/dc_device.h>      // dc_cfg_port_cap(), dc_dev_inverted()
 #include <core/system/hw/dev/dev_channel.h>    // dev_channel_unset(), dev_digital_channel()
 
 
@@ -33,7 +33,7 @@ const char* dc_dev_problem(const DcDevice& dev)
 	const bool onOff  = std::holds_alternative<DcOnOffCfg>(dev.cfg);
 	const bool oneWay = std::holds_alternative<DcOneWayCfg>(dev.cfg);
 
-		// 2. A kind of signal: unset is refused; an ESC is not handled yet (esc_dev, the cleanup)
+		// 2. A kind of signal: unset is refused; an ESC is not handled yet (the cleanup, step (e))
 	if (std::holds_alternative<DcUnsetSignal>(dev.cfg)) { return "no signal"; }
 	if (std::holds_alternative<DcServoSigCfg>(dev.cfg)) { return "an ESC on a servo signal is not handled yet"; }
 

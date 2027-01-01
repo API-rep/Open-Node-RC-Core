@@ -10,7 +10,7 @@
 
 #include "init.h"
 #include <core/system/hw/hw_update.h>          // hw_update_init()
-#include <core/system/hw/dev/drv_dev.h>        // drv_dev_backend()
+#include <core/system/hw/dev/dc/dc_drv.h>        // dc_drv_backend()
 #include <core/system/modules/light/light_render.h>   // light_update_init() (HAS_LIGHT_MODULE)
 #if defined(HAS_LIGHT_MANAGER)
 #include <core/system/modules/light/light_flasher_links.h>          // light_flasher_slow_links()
@@ -114,7 +114,7 @@ void machine_init() {
   combus_set_analog(comBus, AnalogComBusID::RUNLEVEL, (uint16_t)DEF_RUNLEVEL);
 
   HwBackends backends;
-  backends.dc = &drv_dev_backend(machine);
+  backends.dc = &dc_drv_backend(machine);
   hw_update_init(machine, backends);               // every device stopped, asleep, disabled
 
 #if defined(HAS_LIGHT_MODULE)

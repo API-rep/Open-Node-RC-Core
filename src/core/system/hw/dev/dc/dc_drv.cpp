@@ -1,5 +1,5 @@
 /******************************************************************************
- * @file drv_dev.cpp
+ * @file dc_drv.cpp
  * @brief DC driver initialization — core.
  *
  * @details Implements dcDriverInit(); the table is checked before, by the early
@@ -9,7 +9,7 @@
  *   one LEDC timer: the PWM broker gives it.
  ******************************************************************************/
 
-#include "drv_dev.h"
+#include "dc_drv.h"
 #include <struct/struct.h>
 #include <core/system/debug/logging/debug.h>
 
@@ -352,10 +352,10 @@ static const DcDrvOps kDrvOps = { opStop, opSleep, opWakeup, opEnable, opDisable
  *   has neither sleep nor enable.
  */
 
-const HwBackend& drv_dev_backend(const EnvCfg& config)
+const HwBackend& dc_drv_backend(const EnvCfg& config)
 {
 	s_cfg = &config;
 	return dc_backend(config, kDrvOps);
 }
 
-// EOF drv_dev.cpp
+// EOF dc_drv.cpp

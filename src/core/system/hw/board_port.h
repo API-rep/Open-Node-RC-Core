@@ -8,7 +8,7 @@
  *   - what its signal can do (`PortCap`, a mask: several at once), fixed by the electronics of the
  *     board;
  *   - the electrical nature of that signal (`SignalPower`): a logic signal, or a power output;
- *   - what is behind it, one kind known by its type (`PortHw`): a DC driver output (drv_dev.h),
+ *   - what is behind it, one kind known by its type (`PortHw`): a DC driver output (dc_drv.h),
  *     direct pins of the controller, or a channel of an expander (port_provider.h).
  *   Each kind has only its own fields.
  *
@@ -95,7 +95,7 @@ struct DirectPins {
 };
 
 
-	// Defined with the DC drivers (core/system/hw/dev/drv_dev.h).
+	// Defined with the DC drivers (core/system/hw/dev/dc/dc_drv.h).
 struct DcDrvPins;
 
 	/// What is behind a port: one kind, known by its type.

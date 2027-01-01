@@ -13,7 +13,7 @@
 
 #include <const.h>
 #include <struct/struct.h>
-#include <core/system/hw/dev/drv_dev.h>   // DcDrvModel
+#include <core/system/hw/dev/dc/dc_drv.h>   // DcDrvModel
 #include <defs/defs.h>
 
 /**

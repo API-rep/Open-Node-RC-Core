@@ -101,7 +101,7 @@ enum class DcDevType : uint8_t {
     LIGHT       = 4     ///< A light: a LED or a lamp, one-way PWM (levels) or on/off
 };
 
-  // The kind of signal of a DC device is the kind of its config (DcCfg, core/system/hw/dev/dc_device.h).
+  // The kind of signal of a DC device is the kind of its config (DcCfg, core/system/hw/dev/dc/dc_device.h).
 
 
 

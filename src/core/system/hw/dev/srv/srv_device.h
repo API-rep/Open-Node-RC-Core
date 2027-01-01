@@ -3,7 +3,7 @@
  * @brief A servo device: a servo plugged into a port, and its settings.
  *
  * @details Instances live in the machine config array (`SrvDevArray[]`) and are initialised once by
- *   `servoInit()` (srv_dev.h), checked by `srv_dev_problem()` (check/srv_check.h).
+ *   `servoInit()` (srv_drv.h), checked by `srv_dev_problem()` (check/srv_check.h).
  *
  *   The settings of the servo (its signal, its mechanics, its limits) are in its config
  *   (`SrvCfg`), shared by the servos that are the same model.  A servo without a config does not

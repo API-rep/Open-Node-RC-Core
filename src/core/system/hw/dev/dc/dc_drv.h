@@ -1,5 +1,5 @@
 /******************************************************************************
- * @file drv_dev.h
+ * @file dc_drv.h
  * @brief DC driver initialization.
  *
  * @details Provides the generic entry points for DC motor outputs driven by a
@@ -17,7 +17,7 @@
 #include <DcMotorCore.h>
 #include <core/system/hw/pin_reg.h>
 #include <struct/machines_struct.h>  // for EnvCfg
-#include <core/system/hw/dev/dc_backend.h>  // HwBackend, DcDrvOps, dc_backend()
+#include <core/system/hw/dev/dc/dc_backend.h>  // HwBackend, DcDrvOps, dc_backend()
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used below as type
 // parameters for DcDevice structure.
@@ -106,7 +106,7 @@ static inline DcDrvPins dc_drv_pins_resolved(const DcDrvPins& pins)
 
 
 // =============================================================================
-// 1. DC DRIVER INSTANCE ARRAY  (defined in drv.cpp)
+// 1. DC DRIVER INSTANCE ARRAY  (defined in dc_drv.cpp)
 // =============================================================================
 
 /// Dynamic DcMotorCore array allocated by dcDriverInit().  Nullptr until called.
@@ -149,6 +149,6 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg);
  * @return The backend, for `HwBackends::dc`.
  */
 
-const HwBackend& drv_dev_backend(const EnvCfg& config);
+const HwBackend& dc_drv_backend(const EnvCfg& config);
 
-// EOF drv_dev.h
+// EOF dc_drv.h

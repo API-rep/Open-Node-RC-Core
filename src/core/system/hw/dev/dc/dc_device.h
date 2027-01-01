@@ -3,7 +3,7 @@
  * @brief A DC device: what is plugged into a port and driven by a DC signal (a motor, a lamp, a relay).
  *
  * @details Instances live in the machine config array (`dcDevArray[]`) and are initialised once by
- *   `dcDriverInit()` (drv_dev.h), checked by `dc_dev_problem()` (check/dc_check.h).
+ *   `dcDriverInit()` (dc_drv.h), checked by `dc_dev_problem()` (check/dc_check.h).
  *
  *   The device says what is wired: its channel, what it is (`DcDevSpec`), its port.  Its config
  *   (`DcCfg`) says what it does: the kind of its signal, and the settings of that kind.  Several
@@ -77,7 +77,7 @@ struct DcDevSpec {
  *     read by the dashboard only.
  *   - `DcOneWayCfg`: a level, 0 to 100 % (a lamp with levels).
  *   - `DcOnOffCfg`: on or off only, a bare output; no PWM, so no PWM setting.
- *   - `DcServoSigCfg`: an ESC on a servo signal.  Not handled yet (esc_dev, the cleanup):
+ *   - `DcServoSigCfg`: an ESC on a servo signal.  Not handled yet (the cleanup, step (e)):
  *     refused at boot (and by the builder, when it comes).
  *   A frequency unset is the default of the driver.
  */

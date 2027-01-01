@@ -8,7 +8,7 @@
 #include "dashboard_drv.h"
 #include <core/system/debug/dashboard/dashboard.h>
 #include "combus_ids.h"   // AnalogComBusID::RUNLEVEL — uses the generated combus_generated/ CPPPATH
-#include <core/system/hw/dev/drv_dev.h>      // DcDrvPins, dc_drv_pins_resolved()
+#include <core/system/hw/dev/dc/dc_drv.h>      // DcDrvPins, dc_drv_pins_resolved()
 
 #include <Arduino.h>
 #include <stdio.h>

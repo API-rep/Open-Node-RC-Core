@@ -26,7 +26,7 @@
 #include <core/system/combus/processors/cb_time.h>  // cb_time_set_source()
 #include <core/system/modules/light/light_render.h>
 #include <core/system/hw/hw_update.h>
-#include <core/system/hw/dev/dc_backend.h>
+#include <core/system/hw/dev/dc/dc_backend.h>
 #include <core/system/modules/light/light_flasher_links.h>
 #include <core/system/combus/protocol/link/combus_peer_link_defs.h>   // ComPeerLink
 #include <core/system/combus/protocol/link/combus_link_setup.h>       // combus_link_tx_period_ms()

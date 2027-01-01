@@ -15,7 +15,7 @@
 #if defined(BOARD_ESP32_8M_6S)
   #include "ESP32_8M_6S.h"
   #include <core/config/vbat/config.h>        // HAS_VBAT_SENSING
-  #include <core/system/hw/dev/drv_dev.h>     // DcDrvPins
+  #include <core/system/hw/dev/dc/dc_drv.h>     // DcDrvPins
 
   using namespace controller;   // GPIOn
 
