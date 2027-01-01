@@ -8,6 +8,7 @@
  *     line with two roles, a pin twice in one port, a channel of an expander in two ports;
  *   - the users of the ports: one connector, one use, whoever the users are;
  *   - every problem is reported, not the first one only; without a receiver, they are counted;
+ *   - the indicator of errors, in the stop (cfg_halt.h): its rhythm, held then released;
  *   - the stop (cfg_halt.h) keeps every problem sent to it, and counts those beyond its list.
  *     Its loop never returns: it is seen on the board, not here.
  *
@@ -22,6 +23,7 @@
 #include <core/system/hw/check/cfg_halt.h>                  // cfg_halt_sink(): what the stop keeps
 #include <core/system/hw/dev/dc/dc_drv.h>              // DcDrvPins
 #include <core/system/hw/controllers/controller.h>
+#include <soc/gpio_reg.h>                                  // GPIO_ENABLE_REG: the outputs enabled
 
 using namespace controller;
 
@@ -202,6 +204,53 @@ void test_three_users_on_one_port_give_one_problem_per_pair(void)
 
 
 // =============================================================================
+// THE INDICATOR OF ERRORS
+// =============================================================================
+
+	// The rhythm of the stop: three flashes of 150 ms, then a pause of 1 s, again and again
+void test_the_indicator_flashes_three_times_then_pauses(void)
+{
+	const uint32_t cycle = 1900u;
+
+	for (uint32_t n = 0u; n < 2u; ++n) {
+		const uint32_t t0 = n * cycle;
+
+		TEST_ASSERT_TRUE (cfg_halt_indicator_lit(t0 + 0u));
+		TEST_ASSERT_TRUE (cfg_halt_indicator_lit(t0 + 149u));
+		TEST_ASSERT_FALSE(cfg_halt_indicator_lit(t0 + 150u));
+		TEST_ASSERT_TRUE (cfg_halt_indicator_lit(t0 + 300u));
+		TEST_ASSERT_FALSE(cfg_halt_indicator_lit(t0 + 450u));
+		TEST_ASSERT_TRUE (cfg_halt_indicator_lit(t0 + 600u));
+		TEST_ASSERT_TRUE (cfg_halt_indicator_lit(t0 + 749u));
+		TEST_ASSERT_FALSE_MESSAGE(cfg_halt_indicator_lit(t0 + 900u),  "the pause");
+		TEST_ASSERT_FALSE_MESSAGE(cfg_halt_indicator_lit(t0 + 1899u), "the end of the pause");
+	}
+}
+
+
+	// Held, it lights its pin at its active level; released, its pin is an input again (its
+	// output disabled in the chip), and nothing is written.  On the board: the LED of the
+	// development board, GPIO2.
+void test_the_indicator_is_held_then_released(void)
+{
+	cfg_halt_indicator_begin(GPIO2, true);
+	TEST_ASSERT_EQUAL_INT16(GPIO2, cfg_halt_indicator().pin);
+	TEST_ASSERT_TRUE_MESSAGE((REG_READ(GPIO_ENABLE_REG) >> GPIO2) & 1u, "held: an output");
+	TEST_ASSERT_EQUAL_INT_MESSAGE(LOW, digitalRead(GPIO2), "held: off");
+	cfg_halt_indicator_write(true);
+	TEST_ASSERT_EQUAL_INT_MESSAGE(HIGH, digitalRead(GPIO2), "lit, at its active level");
+
+	cfg_halt_indicator_release();
+	TEST_ASSERT_EQUAL_INT16(-1, cfg_halt_indicator().pin);
+	TEST_ASSERT_FALSE_MESSAGE((REG_READ(GPIO_ENABLE_REG) >> GPIO2) & 1u, "released: an input");
+	cfg_halt_indicator_write(true);   // released: nothing written
+	TEST_ASSERT_FALSE_MESSAGE((REG_READ(GPIO_ENABLE_REG) >> GPIO2) & 1u, "still an input");
+	TEST_ASSERT_EQUAL_INT_MESSAGE(LOW, digitalRead(GPIO2), "not lit");
+}
+
+
+
+// =============================================================================
 // WHAT THE STOP KEEPS
 // =============================================================================
 
@@ -241,6 +290,8 @@ void setup() {
 	RUN_TEST(test_one_user_per_port_is_right);
 	RUN_TEST(test_a_port_with_two_users_is_refused);
 	RUN_TEST(test_three_users_on_one_port_give_one_problem_per_pair);
+	RUN_TEST(test_the_indicator_flashes_three_times_then_pauses);
+	RUN_TEST(test_the_indicator_is_held_then_released);
 	RUN_TEST(test_the_stop_keeps_every_problem_it_receives);
 
 	UNITY_END();

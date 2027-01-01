@@ -10,7 +10,6 @@
  *  for more info : http://......
  * 
  * TODO:
- * - Create array + enum of com + ext port and put them in boardCfg
  * - Add SRV_A and SRV_B VBatSenseConfig instances once servo sensing is wired
  *******************************************************************************/// 
 #pragma once
@@ -86,23 +85,16 @@
     // The ceiling of the lines of the board, for its UART ports (the UART of the controller has its own).
   static constexpr uint32_t UartMaxBaud = 115200u;
 
+    // The indicator of errors (a LED, an active buzzer), flashed by the clean stop of the early
+    // stage, then given back: the blue LED of the development board, on GPIO2, the control pin of
+    // M-4B.  -1: none.
+  static constexpr int16_t ErrIndicatorPin        = controller::GPIO2;
+  static constexpr bool    ErrIndicatorActiveHigh = true;
+
     // power sensing pins (the battery sensing channels below)
   static constexpr uint8_t SrvASensePin  = controller::GPIO39;  // SRV-A power rail ADC sense pin
   static constexpr uint8_t SrvBSensePin  = controller::GPIO35;  // SRV-B power rail ADC sense pin
   static constexpr uint8_t VBatSensePin  = controller::GPIO36;  // V-BAT main battery ADC sense pin
-
-
-
-  /**
-   * @brief Board config structure definition
-   * Place here all board configuration contants
-   */
-
-  inline constexpr Board boardCfg {
-    .infoName  = "ESP32 8 motors + 6 servos motherboard", // board name
-    .ports     = boardPorts,                              // the ports of the board
-    .portCount = PORT_COUNT                               // number of ports
-  };
 
 
 

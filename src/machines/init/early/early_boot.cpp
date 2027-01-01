@@ -8,7 +8,7 @@
 #include <Arduino.h>
 #include <new>
 
-#include <machines/config/config.h>                             // machine, boardCfg, comLinks[]
+#include <machines/config/config.h>                             // machine, boardPorts[], ErrIndicatorPin, comLinks[]
 #include <core/system/debug/logging/debug.h>                    // MonitorBaud, sys_log_info()
 #include <core/system/hw/check/cfg_check.h>                     // cfg_check_board_ports(), cfg_check_port_users()
 #include <core/system/hw/check/cfg_halt.h>                      // cfg_halt_sink(), cfg_halt()
@@ -91,10 +91,12 @@ static void checkUsers(const CfgReport& report)
  *
  * @details Steps:
  *   1. the debug port, whatever the debug flags;
- *   2. the indicator of errors of the board: sub-step 3;
+ *   2. the indicator of errors of the board, when it has one (ErrIndicatorPin): taken;
  *   3. every check, each problem kept by the stop: the ports of the board, the DC devices, the
  *      servos, the links, one use per port;
- *   4. a problem: the clean stop, never returns.
+ *   4. a problem: the clean stop, the indicator flashing, never returns;
+ *   5. else, the indicator released: its pin back to an input, free for a device.
+ *   Under NO_BOOT_CFG_CHECK, nothing but the debug port: no check, no stop, no indicator.
  */
 
 void early_boot()
@@ -102,13 +104,14 @@ void early_boot()
 		// 1. The debug port
 	Serial.begin(MonitorBaud);
 
-		// 2. The indicator of errors: sub-step 3
-
 #if !defined(NO_BOOT_CFG_CHECK)
-		// 3. The checks
 	const CfgReport sink = cfg_halt_sink();
 
-	cfg_check_board_ports(boardCfg.ports, boardCfg.portCount, sink);
+		// 2. The indicator of errors
+	cfg_halt_indicator_begin(ErrIndicatorPin, ErrIndicatorActiveHigh);
+
+		// 3. The checks
+	cfg_check_board_ports(boardPorts, PORT_COUNT, sink);
 	checkDrvHwConfig(machine, sink);
 	checkSrvHwConfig(machine, sink);
 	checkLinks(sink);
@@ -117,8 +120,14 @@ void early_boot()
 		// 4. A problem: the clean stop
 	if (cfg_halt_count() > 0u) { cfg_halt(); }
 
+		// 5. The indicator released
+	if (cfg_halt_indicator().pin >= 0) {
+		sys_log_info("[EARLY] indicator of errors released: GPIO%d\n", (int)cfg_halt_indicator().pin);
+		cfg_halt_indicator_release();
+	}
+
 	sys_log_info("[EARLY] config check OK: %u ports, %u DC devices, %u servos, %u links\n",
-	             (unsigned)boardCfg.portCount, (unsigned)machine.dcDevCount,
+	             (unsigned)PORT_COUNT, (unsigned)machine.dcDevCount,
 	             (unsigned)machine.srvDevCount, (unsigned)comLinksCount);
 #endif
 }

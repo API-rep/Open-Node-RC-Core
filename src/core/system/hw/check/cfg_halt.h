@@ -10,6 +10,8 @@
  *   - the list of the problems is printed again every few seconds, on the debug port, whatever
  *     the debug flags (a monitor plugged in later still sees it);
  *   - the system keeps running (a delay at each turn): no restart by the watchdog;
+ *   - the indicator of errors of the board (a LED, an active buzzer), when it has one, flashes:
+ *     three flashes, a pause;
  *   - no other output is touched: they stay in their reset state.
  *
  *   A conflict found later, at the init of the board (the pin registry), is a bug the checks
@@ -22,8 +24,8 @@
 #include <Arduino.h>
 #include <stdint.h>
 
-#include <core/system/hw/check/cfg_check.h>          // CfgProblem, CfgReport
-#include <core/system/debug/logging/debug.h>   // MonitorBaud
+#include <core/system/hw/check/cfg_check.h>       // CfgProblem, CfgReport
+#include <core/system/debug/logging/debug.h>      // MonitorBaud
 
 
 
@@ -98,7 +100,88 @@ inline CfgReport cfg_halt_sink() { return { cfg_halt_receive, nullptr }; }
 
 
 // =============================================================================
-// 2. THE STOP
+// 2. THE INDICATOR OF ERRORS
+// =============================================================================
+
+/**
+ * @brief The indicator of errors of the board: a LED or an active buzzer, on one pin.
+ *
+ * @details The board gives its pin in clear (ErrIndicatorPin, -1: none).  Taken by the early stage,
+ *   before its checks; flashed by the stop; released when the early stage succeeds, its pin back
+ *   to an input, free for the device of its port.  Driven directly: no ComBus, no device.
+ */
+
+struct CfgHaltIndicator {
+	int16_t pin        = -1;      ///< its pin; -1: none, or released
+	bool    activeHigh = true;    ///< true: on at the high level
+};
+
+
+	/// The one indicator of the board.
+inline CfgHaltIndicator& cfg_halt_indicator()
+{
+	static CfgHaltIndicator ind;
+	return ind;
+}
+
+
+	/// Light the indicator, or put it off; nothing when none is held.
+inline void cfg_halt_indicator_write(bool lit)
+{
+	const CfgHaltIndicator& ind = cfg_halt_indicator();
+
+		// Check
+	if (ind.pin < 0) { return; }
+
+	digitalWrite(static_cast<uint8_t>(ind.pin), (lit == ind.activeHigh) ? HIGH : LOW);
+}
+
+
+	/// Take the indicator: its pin as an output, off.  A pin below 0: none, nothing done.
+inline void cfg_halt_indicator_begin(int16_t pin, bool activeHigh)
+{
+		// Check
+	if (pin < 0) { return; }
+
+	pinMode(static_cast<uint8_t>(pin), OUTPUT);
+	cfg_halt_indicator() = { pin, activeHigh };
+	cfg_halt_indicator_write(false);
+}
+
+
+	/// Give its pin back: off, then an input, its reset state.
+inline void cfg_halt_indicator_release()
+{
+	CfgHaltIndicator& ind = cfg_halt_indicator();
+
+		// Check
+	if (ind.pin < 0) { return; }
+
+	cfg_halt_indicator_write(false);
+	pinMode(static_cast<uint8_t>(ind.pin), INPUT);
+	ind.pin = -1;
+}
+
+
+/**
+ * @brief Whether the indicator is lit at a moment of the stop: three flashes of 150 ms, then a
+ *   pause of 1 s.
+ *
+ * @param ms  The time since the stop started.
+ * @return true when lit.
+ */
+
+inline bool cfg_halt_indicator_lit(uint32_t ms)
+{
+	const uint32_t t = ms % 1900u;
+
+	return t < 900u && (t % 300u) < 150u;
+}
+
+
+
+// =============================================================================
+// 3. THE STOP
 // =============================================================================
 
 /**
@@ -130,7 +213,8 @@ inline void cfg_halt_print()
  *
  * @details Steps, forever:
  *   1. print the list;
- *   2. wait kCfgHaltReprintMs, by small delays: the system keeps running, no restart.
+ *   2. wait kCfgHaltReprintMs, by small delays: the system keeps running, no restart; the
+ *      indicator follows its rhythm (nothing when none is held).
  *   The debug port is opened again first: the stop may come before it, or without it.
  */
 
@@ -138,12 +222,17 @@ inline void cfg_halt_print()
 {
 	Serial.begin(MonitorBaud);
 
+	const uint32_t start = millis();
+
 	for (;;) {
 			// 1. The list
 		cfg_halt_print();
 
 			// 2. The wait
-		for (uint32_t waited = 0u; waited < kCfgHaltReprintMs; waited += 50u) { delay(50u); }
+		for (uint32_t waited = 0u; waited < kCfgHaltReprintMs; waited += 50u) {
+			cfg_halt_indicator_write(cfg_halt_indicator_lit(millis() - start));
+			delay(50u);
+		}
 	}
 }
 

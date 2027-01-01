@@ -28,18 +28,8 @@ struct HwModeForState;
 // Forward declaration only — the lamps of a board (core/system/modules/light/light_render.h).
 struct LightCfg;
 
-/**
- * @brief Board main structure
- * NOTE:
- * - Instance of these structures is created in src/config/machines/boards/borad_name.h
- * - Its ports are described once, in one table (core/system/hw/board_port.h).
- */
-
-typedef struct {
-  const char* infoName;                         // board name
-  const BoardPort* ports;                       // the ports of the board, one per connector
-  uint8_t portCount;                            // number of ports
-} Board;
+// A board is described by names, not by one structure: its file (machines/config/boards/) defines
+// boardPorts[] and PORT_COUNT, comPorts[] and COM_PORT_COUNT, ErrIndicatorPin, and its other tables.
 
 
 
@@ -127,7 +117,7 @@ struct SwitchPortState {
  * @details cfg points to the board-defined config array (flash).
  *   state points to the module runtime state array (RAM).
  *   count holds the number of active channels.
- *   Mirrors the VBatSense / Board / EnvCfg container pattern.
+ *   Mirrors the VBatSense / EnvCfg container pattern.
  */
 struct SwitchPort {
   const SwitchPortCfg* cfg   = nullptr;  ///< Pointer to board config array (flash).

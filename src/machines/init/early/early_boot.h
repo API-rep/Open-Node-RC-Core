@@ -11,7 +11,7 @@
  *
  *   The early stage, in order:
  *   1. the debug port, whatever the debug flags: the one channel of the stop;
- *   2. the indicator of errors of the board (to come: sub-step 3);
+ *   2. the indicator of errors of the board, held until the end of the stage;
  *   3. the check of every table, every problem at once (cfg_check.h, checkDrvHwConfig(),
  *      checkSrvHwConfig(), the links), unless NO_BOOT_CFG_CHECK;
  *   4. a problem: the clean stop (cfg_halt.h), setup() never returns.  Else, the boot goes on.
