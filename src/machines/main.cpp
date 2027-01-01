@@ -5,6 +5,7 @@
 
 #include "config/config.h"
 #include "init/init.h"
+#include "init/early/early_boot.h"            // early_boot(): the fixed tables checked first
 #include "system/utils.h"
 #include <core/system/debug/logging/debug.h>
 #include <core/system/debug/dashboard/dashboard.h>
@@ -23,6 +24,7 @@
  * @brief Main Setup
  */
 void setup() {
+  early_boot();     // the early stage: on an error of the config, the board stops here
   machine_init();
 }
 

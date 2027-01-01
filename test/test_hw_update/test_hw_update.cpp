@@ -837,9 +837,12 @@ void test_the_check_of_a_device_on_an_expander(void)
 	const DcDevice motor = { .ID = 0, .infoName = "motor", .channel = AnalogComBusID::TRACTION_BUS, .spec = { .type = DcDevType::DC_MOTOR }, .port = &hBridge, .cfg = kTwoWayCfg };
 
 	port_provider_clear();
-	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(s_expDevs[1]), "its expander is not registered");
+	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(s_expDevs[1]), "not registered: the config is right, the registration is a fact of the init");
+	TEST_ASSERT_FALSE_MESSAGE(dc_dev_expander_ready(s_expDevs[1]), "its expander is not registered: not ready");
+	TEST_ASSERT_TRUE_MESSAGE(dc_dev_expander_ready(s_expDevs[0]), "a device not on an expander: always ready");
 
 	TEST_ASSERT_TRUE(port_provider_register(1u, kFakeExpander));
+	TEST_ASSERT_TRUE_MESSAGE(dc_dev_expander_ready(s_expDevs[1]), "registered: ready");
 	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(s_expDevs[1]), "registered: right");
 	TEST_ASSERT_NULL_MESSAGE(dc_dev_problem(s_expDevs[2]), "an on/off device: right");
 	TEST_ASSERT_NOT_NULL_MESSAGE(dc_dev_problem(motor), "a motor on an expander, even with the caps of a H-bridge");

@@ -2,7 +2,7 @@
  * @file srv_dev.cpp
  * @brief Servo device configuration check and initialization — core.
  *
- * @details Implements checkSrvHwConfig() and servoInit().
+ * @details Implements checkSrvHwConfig(), run by the early stage, and servoInit().
  *   servoInit() calls the check as its first step, allocates srvDevObj[],
  *   claims each board pin, applies the SrvDevice descriptor
  *   (PWM frequency, tick endpoints, hardware angle range), and de-energizes
@@ -79,58 +79,49 @@ const char* srv_dev_problem(const SrvDevice& dev)
 }
 
 
-bool checkSrvHwConfig(const EnvCfg& config)
+/**
+ * @brief Check the servos of a machine, before any init.
+ *
+ * @details Steps, for each servo:
+ *   1. its index against its declared ID;
+ *   2. its hardware angle range, not empty;
+ *   3. its PWM tick window, rational (min > 0 and min < max);
+ *   4. its port (srv_dev_problem): a servo signal, LOGIC, on direct pins.
+ */
+
+uint8_t checkSrvHwConfig(const EnvCfg& config, const CfgReport& report)
 {
-	hw_log_info("  [SRV] Servos config check...");
-	bool hasError = false;
+	uint8_t problems = 0u;
 
-	  // 1. Early-out: no servo devices declared.
-	if (!config.srvDev || config.srvDevCount == 0) {
-		hw_log_info(" (none)\n");
-		return false;
-	}
+		// Check
+	if (config.srvDev == nullptr || config.srvDevCount == 0) { return 0u; }
 
-	  // 2. Iterate every declared servo device and apply validation rules.
 	for (int i = 0; i < config.srvDevCount; i++) {
-		const SrvDevice* dev = &config.srvDev[i];
+		const SrvDevice& dev  = config.srvDev[i];
+		const char*      name = (dev.infoName != nullptr) ? dev.infoName : "?";
+		const char*      what[4] = { nullptr, nullptr, nullptr, nullptr };
 
-		  // 2.1 Array index must match the declared device ID.
-		if (dev->ID != i) {
-			hw_log_err("\n      [SRV] CONFIG ERROR: Servo index [%d] mismatch with srvID (%d)\n",
-			           i, dev->ID);
-			hasError = true;
-		}
+			// 1. Its index
+		if (dev.ID != i) { what[0] = "a servo whose ID is not its index"; }
 
-		  // 2.2 Hardware angle range must be non-zero.
-		const SrvHwAngle& ang = dev->cfg.hwAngle;
-		if (ang.totalRange() <= 0.0f) {
-			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d hwAngle invalid range (min=%.1f max=%.1f)\n",
-			           dev->ID, ang.minHwAngle, ang.maxHwAngle);
-			hasError = true;
-		}
+			// 2. Its angle range
+		if (dev.cfg.hwAngle.totalRange() <= 0.0f) { what[1] = "a servo with an empty angle range"; }
 
-		  // 2.3 PWM tick window must be rational (min > 0 and min < max).
-		if (dev->cfg.minUsTick == 0 || dev->cfg.maxUsTick <= dev->cfg.minUsTick) {
-			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d usTick invalid (min=%u max=%u)\n",
-			           dev->ID, dev->cfg.minUsTick, dev->cfg.maxUsTick);
-			hasError = true;
-		}
+			// 3. Its tick window
+		if (dev.cfg.minUsTick == 0 || dev.cfg.maxUsTick <= dev.cfg.minUsTick) { what[2] = "a servo with a wrong tick window"; }
 
-		  // 2.4 Its port: a servo signal, LOGIC, on direct pins.
-		const char* problem = srv_dev_problem(*dev);
+			// 4. Its port
+		what[3] = srv_dev_problem(dev);
 
-		if (problem != nullptr) {
-			hw_log_err("\n      [SRV] CONFIG ERROR: SRV_%d (%s): %s\n",
-			           dev->ID, dev->infoName ? dev->infoName : "?", problem);
-			hasError = true;
+		for (const char* w : what) {
+			if (w == nullptr) { continue; }
+
+			if (report.fn) { report.fn(report.ctx, { w, name, nullptr, nullptr, -1 }); }
+			++problems;
 		}
 	}
 
-	if (!hasError) {
-		hw_log_info(" OK\n");
-	}
-
-	return hasError;
+	return problems;
 }
 
 
@@ -148,20 +139,14 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 		return;
 	}
 
-	  // --- 2. Config coherence check ---
-	if (checkSrvHwConfig(config)) {
-		hw_log_err("    [SRV] FATAL: Invalid servo configuration — init aborted\n");
-		return;
-	}
-
-	  // --- 3. Allocate servo objects ---
+	  // --- 2. Allocate servo objects (the table is checked by the early stage) ---
 	allocateServos(config.srvDevCount);
 
-	  // --- 4. Claim pin and configure each servo ---
+	  // --- 3. Claim pin and configure each servo ---
 	for (int i = 0; i < config.srvDevCount; i++) {
 		const SrvDevice* dev = &config.srvDev[i];
 
-		  // 4.1 Skip if device has no port mapping.
+		  // 3.1 Skip if device has no port mapping.
 		const DirectPins* const* direct = (dev->port != nullptr) ? std::get_if<const DirectPins*>(&dev->port->hw) : nullptr;
 
 		if (direct == nullptr || (*direct)->pinCount == 0u) {
@@ -169,7 +154,7 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 4.2 Claim pin ownership before touching ServoCore.
+		  // 3.2 Claim pin ownership before touching ServoCore.
 		const uint8_t pwmPin = (*direct)->pins[0];
 		const char* label    = (dev->infoName != nullptr) ? dev->infoName : "SRV";
 
@@ -179,7 +164,7 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 4.3 Apply descriptor — PWM frequency, tick endpoints, angle range.
+		  // 3.3 Apply descriptor — PWM frequency, tick endpoints, angle range.
 		if (dev->cfg.pwmFreq) {
 			srvDevObj[i].setPwmFreq(*dev->cfg.pwmFreq);
 		}
@@ -196,7 +181,7 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 4.4 Attach to GPIO, then de-energize (no PWM pulse, 0 V output).
+		  // 3.4 Attach to GPIO, then de-energize (no PWM pulse, 0 V output).
 		  //     The servo coasts at its current mechanical position — safer than
 		  //     any predetermined angle (centre or minimum) because the physical
 		  //     position at boot is unknown.

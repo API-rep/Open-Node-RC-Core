@@ -10,13 +10,15 @@
  *   (typically ≤ 32 pins per environment).
  *
  *   Conflict policy:
- *     - Critical pin conflict  → `sys_log_err` + infinite loop (fatal halt).
- *     - Registry-full overflow → always fatal (misconfigured `PinRegSize`).
+ *     - Critical pin conflict  → the clean stop of the board (cfg_halt.h): the problem kept,
+ *       printed again and again, nothing else runs.
+ *     - Registry-full overflow → always the clean stop (misconfigured `PinRegSize`).
  *     - Non-critical conflict  → `sys_log_warn` + `false` return; caller
  *       must skip the peripheral's `begin()` call.
  *****************************************************************************/
 
 #include "pin_reg.h"
+#include <core/system/hw/cfg_halt.h>   // cfg_halt(): the clean stop
 
 #include <Arduino.h>
 #include <core/system/debug/logging/debug.h>
@@ -123,7 +125,8 @@ bool pin_claim(PinReg& reg, uint8_t pin, PinOwner owner, const char* label, bool
                         owner_name(existing->owner),
                         label,
                         owner_name(owner));
-            while (true) {}
+            cfg_halt_add({ "a pin claimed twice", existing->label, label, nullptr, static_cast<int16_t>(pin) });
+            cfg_halt();
         }
         sys_log_warn("[pin_reg] conflict GPIO%u: '%s' (%s) already claimed — '%s' (%s) skipped\n",
                      pin,
@@ -138,7 +141,8 @@ bool pin_claim(PinReg& reg, uint8_t pin, PinOwner owner, const char* label, bool
     if (reg.pinEntryCursor >= reg.pinRegEntryCount) {
         sys_log_err("[pin_reg] FATAL: registry full (max=%u) — GPIO%u '%s' not recorded\n",
                     reg.pinRegEntryCount, pin, label);
-        while (true) {}
+        cfg_halt_add({ "the pin registry is full", label, nullptr, nullptr, static_cast<int16_t>(pin) });
+        cfg_halt();
     }
 
         // 3. Record claim

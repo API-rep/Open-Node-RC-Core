@@ -8,9 +8,9 @@
  *   dcDriverInit() and exposed extern for modules that need direct motor
  *   control.
  *
- *   dcDriverInit() integrates the configuration check, array allocation,
- *   and hardware setup as sequential steps — the caller does not need to
- *   call these separately.
+ *   The configuration is checked by the early stage of the boot
+ *   (checkDrvHwConfig()); dcDriverInit() allocates the array and sets up the
+ *   hardware.
  ******************************************************************************/
 #pragma once
 
@@ -18,6 +18,7 @@
 #include <core/system/hw/pin_reg.h>
 #include <struct/machines_struct.h>  // for EnvCfg
 #include <core/system/hw/dev/dc_backend.h>  // HwBackend, DcDrvOps, dc_backend()
+#include <core/system/hw/cfg_check.h>       // CfgReport
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used below as type
 // parameters for DcDevice structure.
@@ -119,14 +120,17 @@ extern DcMotorCore* dcDevObj;
 // =============================================================================
 
 /**
- * @brief Verify DC driver configuration coherence.
+ * @brief Check the DC devices of a machine, before any init: every problem, at once.
  *
- * @details Checks that each driver array index matches its declared ID and
- *   that every declared motion config passes motion_check().
- *   Returns true when at least one error is detected — halting is the
- *   caller's responsibility.
+ * @details Run by the early stage of the boot (WIP Hardware ports §8), never by the init.  Each
+ *   index of the table matches its declared ID; each device is right (dc_dev_problem(),
+ *   dc_backend.h).  What is only known at init (an expander registered) is not checked here.
+ *
+ * @param config  The machine.
+ * @param report  Where each problem goes (cfg_check.h).
+ * @return The number of problems; 0: the DC devices are right.
  */
-bool checkDrvHwConfig(const EnvCfg& config);
+uint8_t checkDrvHwConfig(const EnvCfg& config, const CfgReport& report);
 
 
 // =============================================================================
@@ -136,9 +140,11 @@ bool checkDrvHwConfig(const EnvCfg& config);
 /**
  * @brief Allocate and configure all DC motor outputs from a vehicle descriptor.
  *
- * @details Calls checkDrvHwConfig(), allocates dcDevObj[], then configures
- *   each driver: PWM frequency, pin claim (DIR/FLT/SLP/EN/BRK), and attaches
- *   its PWM channel; the devices at the same frequency share one timer.
+ * @details The table is already checked, by the early stage (checkDrvHwConfig()).
+ *   Allocates dcDevObj[], then configures each driver: PWM frequency, pin claim
+ *   (DIR/FLT/SLP/EN/BRK), and attaches its PWM channel; the devices at the same
+ *   frequency share one timer.  A fault of the hardware (an expander not
+ *   registered, no PWM channel free) skips the device, with a log.
  *   No-op when config.dcDev is nullptr or config.dcDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the dcDev array and dcDevCount.

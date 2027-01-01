@@ -8,38 +8,11 @@
 #include <core/system/vbat/vbat.h>
 
 // =============================================================================
-// 1. HARDWARE CONFIG CHECK
+// 1. MAIN HARDWARE INIT ROUTINE
 // =============================================================================
 
 /**
- * @brief Verify hardware configuration coherence.
- *
- * @details Delegates to sub-module checks for drivers.
- *   Servo and signal devices are checked inside servoInit() / sigDevInit().
- *   Halts the system when a critical error is detected.
- */
-static void checkHwConfig() {
-  hw_log_info("[HW] Configuration files check...\n");
-  bool hasError = false;
-
-  hasError |= checkDrvHwConfig(machine);
-
-  if (hasError) {
-    hw_log_err("  [HW] FATAL: Config check failed — system halted\n");
-    while(1);
-  }
-
-  hw_log_info("[HW] Configuration files check successfully\n");
-  hw_log_info("\n");
-}
-
-
-// =============================================================================
-// 2. MAIN HARDWARE INIT ROUTINE
-// =============================================================================
-
-/**
- * @brief Main hardware initialization \u2014 config check then hardware setup.
+ * @brief Main hardware initialization: the hardware setup (the config is checked by the early stage).
  */
 void hw_init() {
   hw_log_info("[HW] Hardware init start\n");

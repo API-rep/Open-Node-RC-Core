@@ -389,7 +389,9 @@ Les `while (true)` muets disparaissent (`pin_reg.cpp`, le registre plein, un con
 
 **Rc6 — L'extended boot : ce qui n'est pas une erreur de config.** Une panne découverte à l'init du dynamique ou en marche : un expandeur qui ne répond pas, le broker PWM à court de canaux, une puce absente, un port d'extension débranché. Pour (c), le comportement actuel reste (le device sauté, un log). Plus tard, un module de santé matérielle (nom à trancher : `hw_health` proposé, `hw_safety` écarté par le propriétaire) branchera ces pannes au failsafe, chacune à sa sévérité (soft ou hard : certaines seront soft, d'autres hard), et publiera la santé du matériel du nœud (`HW_FAULT`, comme `LIGHT_FAULT`).
 
-**Rc7 — Le builder fera ces contrôles au build** (ordre 8). Le contrôle au boot reste en filet (propriétaire : « les deux contrôles restent »).
+**Rc7 — Un seul code de contrôle, au build et au boot** (propriétaire, 2027-01-01, option A). Le contrôle est écrit une fois, en C++, en fonctions pures (`cfg_check`) ; le builder (ordre 8) le compilera pour le PC (un env `native`) et l'exécutera sur les tables qu'il produit. Pas de second contrôle en Python. Le contrôle au boot reste utile pour une config qui ne sort pas du builder (écrite à la main, les tests, un banc), un builder en défaut, une config changée sans rebuild.
+- **Un flag le désactive au boot**, pour gagner de la place sur le contrôleur si besoin (`NO_BOOT_CFG_CHECK`, nom proposé) ; par défaut, il tourne.
+- **Le contrôle runtime** (un device branché à chaud, l'extended boot) est exécuté dans `loop()`, et s'appuie sur la réclamation des broches (Rc5) : c'est la place du registre après l'early stage.
 
 **Rc8 — La preuve.**
 - Les fonctions du contrôle, en Unity, un mutant par règle.
@@ -399,3 +401,16 @@ Les `while (true)` muets disparaissent (`pin_reg.cpp`, le registre plein, un con
 - Les 10 envs compilent, les suites Unity passent.
 
 **En sous-étapes, une preuve à chaque fois** : 1 le contrôle de la table des ports et « un connecteur, un seul usage » (fonctions pures) ; 2 l'early stage et l'arrêt net (le contrôle de toutes les tables, la boucle, les `while (true)` retirés, les refus de `dcDriverInit` classés) ; 3 l'indicateur d'erreur de la carte, rendu après l'early stage ; 4 la réservation des ports (Rc5).
+
+**Sous-étape 1, le contrôle des tables** (`core/system/hw/cfg_check.h`) : `cfg_check_board_ports()` et `cfg_check_port_users()`, des fonctions pures qui rapportent chaque problème par un rappel (`CfgReport`, `CfgProblem` : le problème, les deux parties, le port partagé, la broche) et en rendent le nombre.
+- **Une broche dans un seul port**, avec une nuance tirée de l'`ESP32_8M_6S` : ses deux groupes de ponts partagent EN, SLP et FLT par deux instances communes distinctes. La règle est donc celle du registre des broches : une ligne (dir, en, brk, slp, flt) peut revenir dans plusieurs ports, toujours avec le même rôle ; la broche de commande et les broches directes sont propres à leur port. Refus : une broche dans deux ports, une ligne partagée avec deux rôles, une broche deux fois dans un port, un canal d'expandeur dans deux ports.
+- **Un connecteur, un seul usage** : deux usagers sur un port, quels qu'ils soient, refusés ; trois usagers, un refus par paire. Conséquence : deux liens sur un même UART (l'un en TX, l'autre en RX) seront refusés ; aucune config réelle ne le fait (`test_peer_link` le fait par commodité, hors de ce contrôle).
+- Une suite, `test_cfg_check` (env à part, le hook ComBus seulement parce que `drv_dev.h` atteint les identifiants générés).
+
+**Sous-étape 2, l'early stage et l'arrêt net.**
+- **`early_boot()`** (`machines/init/early/`), appelé en tête de `setup()`, avant `machine_init()` : le port de debug (`Serial`, quels que soient les flags), puis, sauf `NO_BOOT_CFG_CHECK`, la table des ports (`boardCfg`), les devices DC (`checkDrvHwConfig`), les servos (`checkSrvHwConfig`), les liens (`combus_link_check`), un connecteur par usage. Un problème : l'arrêt net.
+- **L'arrêt net** (`core/system/hw/cfg_halt.h`, en-tête seul, pour que le registre des broches l'appelle dans tous les envs qui l'ont) : garde jusqu'à 24 problèmes (au-delà, comptés), les réaffiche toutes les 5 s sur `Serial`, ne rend jamais la main, un `delay()` à chaque tour.
+- **`checkDrvHwConfig` et `checkSrvHwConfig`** rapportent au lieu de logger, et ne sont plus appelés par l'init : l'early stage les lance une fois. La fonction morte `checkHwConfig()` de `hw_init.cpp` (et son `while(1)`) est retirée.
+- **« its expander is not registered » quitte `dc_dev_problem`** : un fait de l'init, pas de la config. Il devient `dc_dev_expander_ready()`, que l'init des drivers appelle (le device sauté, un log). Une attache PWM refusée (`DcMotorCore::attach()`) saute aussi le device, avec un log : une panne.
+- **Pour l'étape (e) des feux, `pin_reg` change** (branche `light-rework`) : ses deux `while (true)` (un conflit critique, le registre plein) passent par l'arrêt net, avec le problème gardé ; le conflit non critique garde son comportement (`false`, le périphérique sauté) jusqu'à la réservation des ports (sous-étape 4). Son API ne change pas.
+- **Limite** : la raison d'un lien refusé est écrite au log par `combus_link_check()`, filtrée par les flags de debug ; l'arrêt net en garde le nom seulement.

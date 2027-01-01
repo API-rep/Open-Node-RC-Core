@@ -8,14 +8,16 @@
  *   by servoInit() and exposed extern for modules that need direct servo
  *   control (e.g. light_servo_beacon).
  *
- *   servoInit() integrates the configuration check as its first step — the
- *   caller does not need to call checkSrvHwConfig() separately.
+ *   The configuration is checked by the early stage of the boot
+ *   (checkSrvHwConfig()); servoInit() allocates the array and sets up the
+ *   hardware.
  ******************************************************************************/
 #pragma once
 
 #include <ServoCore.h>
 #include <struct/machines_struct.h>
 #include <core/system/hw/pin_reg.h>
+#include <core/system/hw/cfg_check.h>   // CfgReport
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
 // below solely as type parameters for SrvDevice structure.
@@ -50,15 +52,17 @@ const char* srv_dev_problem(const SrvDevice& dev);
 
 
 /**
- * @brief Verify servo device configuration coherence.
+ * @brief Check the servos of a machine, before any init: every problem, at once.
  *
- * @details Checks that each servo array index matches its declared ID, that
- *   the hwAngle range is valid, that the PWM tick window is rational, and
- *   that its port serves it (srv_dev_problem).
- *   Returns true when at least one error is detected — halting is the
- *   caller's responsibility.
+ * @details Run by the early stage of the boot (WIP Hardware ports §8), never by the init.  Each
+ *   index of the table matches its declared ID, the hwAngle range is valid, the PWM tick window
+ *   is rational, and its port serves it (srv_dev_problem).
+ *
+ * @param config  The machine.
+ * @param report  Where each problem goes (cfg_check.h).
+ * @return The number of problems; 0: the servos are right.
  */
-bool checkSrvHwConfig(const EnvCfg& config);
+uint8_t checkSrvHwConfig(const EnvCfg& config, const CfgReport& report);
 
 
 // =============================================================================
@@ -68,7 +72,7 @@ bool checkSrvHwConfig(const EnvCfg& config);
 /**
  * @brief Allocate and configure all servo outputs from a vehicle descriptor.
  *
- * @details Calls checkSrvHwConfig() as first step; aborts on config error.
+ * @details The table is already checked, by the early stage (checkSrvHwConfig()).
  *   Allocates srvDevObj[], claims each board pin via reg, applies the
  *   descriptor (PWM frequency, tick endpoints, hardware angle range), and
  *   parks each servo at centre (0.0f).

@@ -244,12 +244,28 @@ const char* dc_dev_problem(const DcDevice& dev)
 		if ((*direct)->pinCount == 0u) { return "its port has no pin"; }
 	}
 
-	if (const PortExpander* const* exp = std::get_if<const PortExpander*>(&dev.port->hw)) {
-		if (!oneWayOrOnOff)                              { return "an expander port delivers one way or on/off only"; }
-		if (port_provider_get((*exp)->provider) == nullptr) { return "its expander is not registered"; }
+	if (std::holds_alternative<const PortExpander*>(dev.port->hw)) {
+		if (!oneWayOrOnOff) { return "an expander port delivers one way or on/off only"; }
 	}
 
 	return nullptr;
+}
+
+
+/**
+ * @brief Whether the expander of a device is registered: a fact of the init, not of the config.
+ *
+ * @details A device that is not on an expander is always ready.
+ */
+
+bool dc_dev_expander_ready(const DcDevice& dev)
+{
+		// Check
+	if (dev.port == nullptr) { return true; }
+
+	const PortExpander* const* exp = std::get_if<const PortExpander*>(&dev.port->hw);
+
+	return exp == nullptr || *exp == nullptr || port_provider_get((*exp)->provider) != nullptr;
 }
 
 // EOF dc_backend.cpp

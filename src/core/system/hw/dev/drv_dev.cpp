@@ -3,7 +3,7 @@
  * @brief DC driver configuration check and initialization — core.
  *
  * @details Implements checkDrvHwConfig() and dcDriverInit().
- *   dcDriverInit() calls the check first, allocates dcDevObj[], then
+ *   The early stage runs the check; dcDriverInit() allocates dcDevObj[], then
  *   configures each driver: PWM frequency, pin claims (DIR/FLT/SLP/EN/BRK),
  *   and attaches its PWM channel.  The devices at the same frequency share
  *   one LEDC timer: the PWM broker gives it.
@@ -77,44 +77,40 @@ static void allocateDrivers(int8_t count)
 // 3. CONFIGURATION CHECK
 // =============================================================================
 
-bool checkDrvHwConfig(const EnvCfg& config)
+/**
+ * @brief Check the DC devices of a machine, before any init.
+ *
+ * @details Steps:
+ *   1. no table: nothing to check;
+ *   2. each index against its declared ID;
+ *   3. each device (dc_dev_problem): its channel, its signal, its port.
+ */
+
+uint8_t checkDrvHwConfig(const EnvCfg& config, const CfgReport& report)
 {
-	hw_log_info("  [DRV] DC drivers config check...");
-	bool hasError = false;
+	uint8_t problems = 0u;
 
-	  // 1. Early-out: no DC drivers declared.
-	if (!config.dcDev || config.dcDevCount == 0) {
-		hw_log_info(" (none)\n");
-		return false;
-	}
+		// 1. Check
+	if (config.dcDev == nullptr || config.dcDevCount == 0) { return 0u; }
 
-	  // 2. Validate driver index vs declared ID.
 	for (int i = 0; i < config.dcDevCount; i++) {
-		if (config.dcDev[i].ID != i) {
-			hw_log_err("\n      [DRV] CONFIG ERROR: Driver index [%d] mismatch with driverID (%d)\n",
-			           i, config.dcDev[i].ID);
-			hasError = true;
+		const DcDevice& dev  = config.dcDev[i];
+		const char*     name = (dev.infoName != nullptr) ? dev.infoName : "?";
+
+			// 2. Its index
+		if (dev.ID != i) {
+			if (report.fn) { report.fn(report.ctx, { "a DC device whose ID is not its index", name, nullptr, nullptr, -1 }); }
+			++problems;
+		}
+
+			// 3. The device
+		if (const char* problem = dc_dev_problem(dev)) {
+			if (report.fn) { report.fn(report.ctx, { problem, name, nullptr, nullptr, -1 }); }
+			++problems;
 		}
 	}
 
-	  // 3. Each device: its channels, its type, its signal against its port (dc_dev_problem)
-	for (int i = 0; i < config.dcDevCount; i++) {
-		const char* problem = dc_dev_problem(config.dcDev[i]);
-
-		if (problem != nullptr) {
-			hw_log_err("\n      [DRV] CONFIG ERROR: DRV_%d (%s): %s\n",
-			           config.dcDev[i].ID, config.dcDev[i].infoName ? config.dcDev[i].infoName : "?", problem);
-			hasError = true;
-		}
-	}
-
-	  // 4. No motion config — the traction is in the chains of the machine.
-
-	if (!hasError) {
-		hw_log_info(" OK\n");
-	}
-
-	return hasError;
+	return problems;
 }
 
 
@@ -132,29 +128,29 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		return;
 	}
 
-	  // --- 2. Config coherence check ---
-	if (checkDrvHwConfig(config)) {
-		hw_log_err("    [DRV] FATAL: Invalid driver configuration — init aborted\n");
-		return;
-	}
-
-	  // --- 3. Allocate driver objects ---
+	  // --- 2. Allocate driver objects (the table is checked by the early stage) ---
 	allocateDrivers(config.dcDevCount);
 
-	  // --- 4. Claim pins and configure each driver ---
+	  // --- 3. Claim pins and configure each driver ---
 	for (int i = 0; i < config.dcDevCount; i++) {
 		const DcDevice* currentDev = &config.dcDev[i];
 
-		  // 4.1 A port of an expander: a channel of its provider, never a pin of the controller.
+		  // 3.1 A port of an expander: a channel of its provider, never a pin of the controller.
 		  //     No claim, no DcMotorCore: dc_backend writes it through the provider.
 		if (currentDev->port != nullptr && std::holds_alternative<const PortExpander*>(currentDev->port->hw)) {
 			const PortExpander& exp = *std::get<const PortExpander*>(currentDev->port->hw);
+
+			  // A fault of the hardware, not of the config: the device is skipped
+			if (!dc_dev_expander_ready(*currentDev)) {
+				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (its expander %d is not registered)\n", currentDev->ID, exp.provider);
+				continue;
+			}
 
 			hw_log_info("      > DRV_%d on expander %d, channel %d\n", currentDev->ID, exp.provider, exp.channel);
 			continue;
 		}
 
-		  // 4.1 bis Skip if device has no DC driver port mapping.
+		  // 3.1 bis Skip if device has no DC driver port mapping.
 		DcDrvPins pins;
 
 		if (!pinsOf(*currentDev, pins)) {
@@ -163,14 +159,14 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 4.2 Resolve the control pin, DIR pin, and driver model.
+		  // 3.2 Resolve the control pin, DIR pin, and driver model.
 		const uint8_t ctrlPin = pins.ctrlPin;
 		std::optional<int8_t> dirPin = std::nullopt;
 		const DcDrvModel* model = pins.driverModel;
 		const char* pinLabel = (currentDev->infoName != nullptr) ? currentDev->infoName : "DRV";
 		const std::optional<uint32_t> pwmFreq = dc_cfg_pwm_freq(currentDev->cfg);
 
-		  // 4.2.0 An on/off device: a bare output on the control pin of its port, no LEDC channel, off
+		  // 3.2.0 An on/off device: a bare output on the control pin of its port, no LEDC channel, off
 		if (std::holds_alternative<DcOnOffCfg>(currentDev->cfg)) {
 			if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (output GPIO already claimed)\n",
@@ -185,7 +181,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 4.2.1 Resolve and claim DIR pin when present.
+		  // 3.2.1 Resolve and claim DIR pin when present.
 		if (pins.dirPin) {
 			if (!pin_claim(reg, *pins.dirPin, PinOwner::DcDrvDir, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (DIR GPIO already claimed)\n",
@@ -198,7 +194,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			dirPin = -1;
 		}
 
-		  // 4.2.2 Resolve and claim fault pin when present.
+		  // 3.2.2 Resolve and claim fault pin when present.
 		if (pins.fltPin) {
 			if (!pin_claim(reg, *pins.fltPin, PinOwner::DcDrvFlt, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (FLT GPIO already claimed)\n",
@@ -207,7 +203,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			}
 		}
 
-		  // 4.2.3 Resolve and claim sleep pin when present.
+		  // 3.2.3 Resolve and claim sleep pin when present.
 		if (pins.slpPin) {
 			if (!pin_claim(reg, *pins.slpPin, PinOwner::DcDrvSlp, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (SLP GPIO already claimed)\n",
@@ -219,7 +215,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			dcDevObj[i].sleep();
 		}
 
-		  // 4.2.4 Resolve and claim enable pin when present.
+		  // 3.2.4 Resolve and claim enable pin when present.
 		if (pins.enPin) {
 			if (!pin_claim(reg, *pins.enPin, PinOwner::DcDrvEn, pinLabel, false, true)) {
 				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (EN GPIO already claimed)\n",
@@ -231,7 +227,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			dcDevObj[i].disable();
 		}
 
-		  // 4.2.5 Resolve and claim brake/decay pin when present.
+		  // 3.2.5 Resolve and claim brake/decay pin when present.
 		if (pins.brkPin && model &&
 		    (model->DecayPinHighState == DecayMode::SlowDecay ||
 		     model->DecayPinHighState == DecayMode::FastDecay)) {
@@ -253,15 +249,19 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 			dcDevObj[i].setPwmFreq(*pwmFreq);
 		}
 
-		  // 4.3 Claim the control pin (its PWM).
+		  // 3.3 Claim the control pin (its PWM).
 		if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
 			hw_log_warn("      [DRV] WARNING: DRV_%d skipped (PWM GPIO already claimed)\n",
 			            currentDev->ID);
 			continue;
 		}
 
-		  // 4.4 Attach to its PWM channel: the broker shares a timer between equal frequencies.
-		dcDevObj[i].attach(ctrlPin, dirPin);
+		  // 3.4 Attach to its PWM channel: the broker shares a timer between equal frequencies.
+		  //     A fault of the hardware, not of the config: no PWM channel free, the device is skipped
+		if (!dcDevObj[i].attach(ctrlPin, dirPin)) {
+			hw_log_warn("      [DRV] WARNING: DRV_%d skipped (no PWM channel: a fault of the hardware)\n", currentDev->ID);
+			continue;
+		}
 		if (pwmFreq) {
 			hw_log_info("      > DRV_%d attached to pin %d at %uHz frequency\n",
 			            currentDev->ID, ctrlPin, *pwmFreq);

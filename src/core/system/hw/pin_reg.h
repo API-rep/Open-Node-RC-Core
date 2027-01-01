@@ -10,7 +10,7 @@
  *  slot is performed. If no existing claim is found, the new claim is recorded in
  *  the first free slot. If an existing claim is found, the conflict is resolved
  *  according to the `critical` flag of the claimant.
- *  - Critical claim: logs the conflict and halts the init.
+ *  - Critical claim: logs the conflict and stops the board cleanly (cfg_halt.h).
  *  - Non-critical claim: logs the conflict and skips the peripheral's init.
  *
  *   Pin ownership is set by init order. High-priority peripherals (UART,
@@ -92,7 +92,7 @@ void pin_reg_init(PinReg& pinReg, uint8_t size);
  * @brief Attempt to claim one GPIO pin for an owner.
  *
  * @details On conflict:
- *   - `critical = true`  → logs + halts firmware (`while(true)`).
+ *   - `critical = true`  → logs + the clean stop of the board (cfg_halt.h).
  *   - `critical = false` → logs + returns `false`; caller skips the peripheral.
  *   - `sharedPin = true` allows a repeated claim only when the existing owner
  *      is identical to `owner` and both claims opt in.
