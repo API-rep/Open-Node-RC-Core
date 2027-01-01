@@ -341,6 +341,61 @@ Restent à leur place : `UartMaxBaud` (le plafond de la carte, qui dépend de so
 - **La politique de run level passe dans les propriétés** (propriétaire, 2026-12-31 : « props, avec un default par type, overwritable si besoin ») : `props.policy`, `nullptr` par défaut, la politique du type (`LIGHT` : `kHwLightPolicy`, tout autre : `kHwMotorPolicy`). Elle dit quand le device agit, pas son signal : deux devices sur une même config peuvent en avoir deux. `DcCfg` ne portant plus que le signal, il devient le variant lui-même.
 - **Deux renommages** (propriétaire, 2026-12-31) : `DcDevProps` / `props` deviennent **`DcDevSpec` / `spec`** (« props » fait penser au savon) ; `HwRunLevelPolicy` devient **`HwModeForState`** (« policy » gênait ; l'état est le run level de la machine), avec `kHwMotorModeForState`, `kHwLightModeForState`, `kHwAlwaysModeForState`, `hw_dc_mode_for_state()`, `hw_dc_mode_for_state_of()` et le champ `spec.modeForState`. Les notes plus haut gardent les anciens noms, ceux du moment.
 - **Constaté** : `core/system/hw/drv.h` n'est inclus nulle part (un doublon ancien de `drv_dev.h`, qui cite encore `applyParentConfig`) : au ménage (e).
-- **À mettre à jour à la fin de la refonte** (déjà périmés avant elle : `drvPort`, `pwmFreq`) : les exemples de config de `doc/developement/conventions/coding_configs.md` et `layout.md`, et le README des feux (`digitalChannel`, `polInv`).
+- **À mettre à jour au merge de la branche** (propriétaire, 2026-12-31 ; déjà périmés avant la refonte : `drvPort`, `pwmFreq`) : les exemples de config de `doc/developement/conventions/coding_configs.md` et `layout.md`, et le README des feux (`digitalChannel`, `polInv`).
 - **Le canal unique** (`std::variant` d'`AnalogComBusID` et de `DigitalComBusID`, le `DevChannel` du WIP Master §3 bis) : décision reportée par le propriétaire au rangement des structures. La charge est à évaluer : environ 70 lectures dans 8 fichiers, et `SigDevice` a les deux mêmes champs.
 - **Question ouverte, l'expandeur branché sur un port I2C** (propriétaire, 2026-12-31). Un expandeur décrit dans la table d'une carte en fait partie, comme s'il y était soudé. Un module expandeur branché sur un port I2C est une carte à part : il a sa propre table de ports, il dit sur quel port de la carte il est branché (un port qui offre `I2C`), et le boot le vérifie. À concevoir en (c) ou avec la carte son (f).
+
+---
+
+## 8. L'étape (c) : le boot en deux stades, le contrôle avant toute init, l'arrêt net (2027-01-01)
+
+Écrites selon ia-guidelines §3.7, d'après les décisions du propriétaire du 2026-12-31 et du 2027-01-01. Le §5 prévoyait pour (c) la priorité déclarée et un refus remonté à la santé. Discuté, le refus remonté est remplacé par l'arrêt net : **une erreur de config est une erreur du firmware, pas une panne** (propriétaire : « une erreur est une erreur, et la machine ne doit PAS démarrer au-delà »).
+
+**Le chemin de la discussion** (pour ne pas le refaire). D'abord choisis : un canal `HW_FAULT` qui tient la machine en `IDLE` (A1), la réservation des ports dans le registre des broches (B1), le lien refusé qui bloque aussi. Puis écartés : `HW_FAULT` en faute soft (une config fausse ne se lève que par un reflashage, « soft » laisserait croire qu'on repart), une troisième sévérité `FAILSAFE_BOOT` (« ça commence à faire beaucoup »), `IDLE` même (une config fausse n'y arrive pas), un canal ComBus pour l'alerte (le ComBus et `loop()` viendraient trop tard). Reste de B1 : la réservation des ports (Rc5).
+
+**Rc1 — Le boot en deux stades** (propriétaire, 2027-01-01).
+- **L'early stage : le fixe**, le matériel « bas niveau », tout ce qui ne changera pas en cours de fonctionnement (les broches de la carte, ses ports, les tables). Une fois, au début de `setup()`, dans l'ordre :
+  1. le port de debug ;
+  2. l'indicateur d'erreur de la carte (Rc2), s'il en a un ;
+  3. le contrôle de toutes les tables (Rc3) ;
+  4. un refus : l'arrêt net (Rc4) ; sinon, la réservation des ports (Rc5), l'indicateur rendu (Rc2), puis le boot normal.
+
+  Rien d'autre n'est initialisé avant la fin du contrôle : ni le registre des broches, ni les drivers, ni le ComBus, ni les liens, ni les services.
+- **L'extended boot : le dynamique**, ce qui peut changer en marche : les ports d'extension (branchés à chaud), le broker PWM, les expandeurs. Il a sa phase d'init, au boot ou en fonctionnement (un branchement à chaud la rejoue). Un refus y est une panne, jamais une erreur de config (Rc6).
+- **Aujourd'hui**, `dcDriverInit` fait les deux : réclamer les broches (fixe) et attacher le PWM par le broker (dynamique). Pour (c), la fonction n'est pas découpée : ses refus sont classés (le registre : erreur de config ; le broker : panne). Le découpage viendra avec le premier port branché à chaud.
+
+**Rc2 — L'indicateur d'erreur appartient à la carte** (propriétaire) : une LED ou un buzzer, soudés ou branchés sur un de ses connecteurs, déclarés dans le fichier de la carte (`boards/…`), avec leur niveau actif.
+- **Piloté en direct, en early boot** : une sortie simple (`pinMode`, `digitalWrite`), sans ComBus, sans device, sans driver, sans run level. Pas d'exception : l'indicateur s'initialise dans le pré-boot, avant le contrôle.
+- **Facultatif** : une carte sans sortie libre n'a que son port de debug. C'est le cas de l'`ESP32_8M_6S` (la LED de la devboard est sur GPIO2, la broche de DRV_6).
+- **Son port est rendu après l'early stage** (propriétaire) : réservé pendant l'early stage, libéré quand il réussit. Un device de la machine peut ensuite le reprendre (un device qui lit `FIRMWARE_ALERT` pour une erreur en marche, ou un autre usage). L'indicateur ne compte donc pas dans « un connecteur, un seul usage » (Rc3) : il n'existe qu'avant le boot normal.
+- **Il est contrôlé le premier** : une broche qui ne sort pas, ou hors du contrôleur, et l'arrêt net se fait sans indicateur, avec le refus au log.
+- **`FIRMWARE_ALERT`**, un canal pour une erreur du firmware découverte en marche, lu par l'indicateur : possible plus tard, pas pour (c).
+
+**Rc3 — Le contrôle des tables, avant toute init** : des fonctions pures, sur les tables seules, qui rassemblent **tous** les refus (une seule lecture du log suffit à tout corriger) :
+- la table des ports de la carte : une broche dans un seul port ; seules les broches d'une instance commune `DcDrvPins` (EN, SLP, FLT, BRK d'un groupe de ponts) sont partagées ;
+- **un connecteur, un seul usage** : les devices DC, les servos, les ports de com des liens ; deux usagers sur un même port, un refus qui les nomme ;
+- chaque device DC (`dc_dev_problem`), chaque servo (`srv_dev_problem`), chaque lien (`com_port_problem`, les deux plafonds de débit), l'index contre l'ID de chaque table ;
+- ce qui ne se sait qu'à l'init n'en fait pas partie (Rc6) : « its expander is not registered » en sort.
+
+**Rc4 — L'arrêt net, en early stage seulement.** `setup()` ne rend jamais la main, `loop()` n'est jamais atteint. La boucle d'arrêt :
+- fait battre l'indicateur sur un rythme fixe, reconnaissable (trois éclats, une pause) ;
+- réaffiche la liste des refus toutes les quelques secondes (un moniteur branché après coup la voit) ;
+- laisse tourner le système (un `delay()` à chaque tour) : pas de redémarrage en boucle par le watchdog ;
+- ne touche à aucune autre sortie : elles restent à leur état de reset (en entrée, haute impédance). Les ponts doivent avoir leurs rappels : à vérifier sur chaque carte.
+
+Les `while (true)` muets disparaissent (`pin_reg.cpp`, le registre plein, un conflit critique) : un refus passe par l'arrêt net, avec son texte. La carte atteint `INIT COMPLETE` seulement si tout est accepté.
+
+**Rc5 — La priorité déclarée, en fin d'early stage** (reste de B1). Le contrôle accepté, la carte réserve dans le registre des broches toutes les broches de ses ports, le connecteur USB (le debug) compris, même sans usager ; le port de l'indicateur est libéré (Rc2). Un usager (un device, un lien) réclame ensuite par son port, quel que soit l'ordre d'init : la broche est accordée si elle est réservée à ce port. Un conflit découvert à l'init, que le contrôle n'a pas vu, est un bug : il passe aussi par l'arrêt net.
+
+**Rc6 — L'extended boot : ce qui n'est pas une erreur de config.** Une panne découverte à l'init du dynamique ou en marche : un expandeur qui ne répond pas, le broker PWM à court de canaux, une puce absente, un port d'extension débranché. Pour (c), le comportement actuel reste (le device sauté, un log). Plus tard, un module de santé matérielle (nom à trancher : `hw_health` proposé, `hw_safety` écarté par le propriétaire) branchera ces pannes au failsafe, chacune à sa sévérité (soft ou hard : certaines seront soft, d'autres hard), et publiera la santé du matériel du nœud (`HW_FAULT`, comme `LIGHT_FAULT`).
+
+**Rc7 — Le builder fera ces contrôles au build** (ordre 8). Le contrôle au boot reste en filet (propriétaire : « les deux contrôles restent »).
+
+**Rc8 — La preuve.**
+- Les fonctions du contrôle, en Unity, un mutant par règle.
+- Un mutant flashé : une config refusée (un device sans canal, comme M4 ; deux usagers sur un port) donne l'arrêt net, la liste des refus répétée, pas d'`INIT COMPLETE`, pas de redémarrage.
+- L'indicateur, sur une carte de test qui en déclare un (une LED de test sur une broche libre), au rythme de l'arrêt ; rendu après l'early stage (un device le reprend au boot normal).
+- Le Volvo normal boote comme avant, avec la table des réservations au log.
+- Les 10 envs compilent, les suites Unity passent.
+
+**En sous-étapes, une preuve à chaque fois** : 1 le contrôle de la table des ports et « un connecteur, un seul usage » (fonctions pures) ; 2 l'early stage et l'arrêt net (le contrôle de toutes les tables, la boucle, les `while (true)` retirés, les refus de `dcDriverInit` classés) ; 3 l'indicateur d'erreur de la carte, rendu après l'early stage ; 4 la réservation des ports (Rc5).
