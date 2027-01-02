@@ -18,7 +18,7 @@ Unity suites are compiled with a selection of the project sources, uploaded to t
 
 ### The Suites
 
-One suite is one folder under `test/` and one env of the same name in `platformio.ini`.
+One suite is one folder under `test/`, with its env of the same name beside its code, in `test/test_<name>/test_<name>.ini`.
 
 | Suite | What it tests | Wiring |
 |---|---|---|
@@ -50,7 +50,7 @@ If the `pio` command is not available, `python -m platformio` does the same.
 
 ### Adding a Suite
 
-Start from this template:
+Create `test/test_<name>/test_<name>.ini` from this template (`platformio.ini` includes it):
 
 ```ini
 [env:test_<name>]
@@ -94,6 +94,6 @@ Remove-Item ".pio\libdeps\test_<name>" -Recurse -Force
 
 ## Two-Board Bench
 
-*Being written.* A Unity run drives a single board; a real link needs two, driven at the same time. The bench is a Python script, `test/two_boards/bench.py`, that flashes two boards wired crossed (TX of one to RX of the other, both ways), drives them over their USB serial and prints one PASS / FAIL line per check. The firmware of the bench is in `src/bench/`, one env per role in `platformio.ini` ("TWO-BOARD BENCH" section).
+*Being written.* A Unity run drives a single board; a real link needs two, driven at the same time. The bench is a Python script, `test/two_boards/bench.py`, that flashes two boards wired crossed (TX of one to RX of the other, both ways), drives them over their USB serial and prints one PASS / FAIL line per check. The firmware of the bench is in `src/bench/`, one env per role in `src/bench/bench.ini`.
 
 This section will be completed when the bench is finished.

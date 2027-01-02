@@ -152,23 +152,45 @@ def _parse_env_sections(text: str) -> list[str]:
     return names
 
 
+def _extra_config_patterns(text: str) -> list[str]:
+    """Return the patterns of `extra_configs`, in the [platformio] section of a platformio.ini text."""
+    block = re.search(r"^\[platformio\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    if block is None:
+        return []
+    found = re.search(r"^extra_configs\s*=(.*?)(?=^\S|\Z)", block.group(1), re.M | re.S)
+    if found is None:
+        return []
+    patterns: list[str] = []
+    for line in found.group(1).splitlines():
+        line = line.split(";", 1)[0].strip()
+        patterns.extend(part.strip() for part in line.split(",") if part.strip())
+    return patterns
+
+
 def list_known_envs(project_dir: Path | str) -> list[str]:
     """
-    Return the list of PlatformIO env names declared in platformio.ini.
+    Return the list of PlatformIO env names declared in platformio.ini, and in the
+    files its `extra_configs` includes (as PlatformIO merges them).
 
     Sorted alphabetically. Does NOT validate that `pio` accepts them
     (an env declared in the .ini can still fail at build time).
     """
-    ini = Path(project_dir) / "platformio.ini"
+    root = Path(project_dir)
+    ini = root / "platformio.ini"
     if not ini.is_file():
         raise FileNotFoundError(
             f"platformio.ini not found at {ini}. Pass a valid project_dir."
         )
-    return sorted(_parse_env_sections(ini.read_text(encoding="utf-8")))
+    text = ini.read_text(encoding="utf-8")
+    names = set(_parse_env_sections(text))
+    for pattern in _extra_config_patterns(text):
+        for extra in sorted(root.glob(pattern)):
+            names.update(_parse_env_sections(extra.read_text(encoding="utf-8")))
+    return sorted(names)
 
 
 def is_known_env(env_name: str, project_dir: Path | str) -> bool:
-    """True if `env_name` is declared as a [env:NAME] in platformio.ini."""
+    """True if `env_name` is declared as a [env:NAME] in platformio.ini or its extra_configs."""
     return env_name in list_known_envs(project_dir)
 
 

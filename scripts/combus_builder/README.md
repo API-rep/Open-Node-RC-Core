@@ -312,7 +312,7 @@ The compilation tests use `g++`, `clang++` or, failing that, the PlatformIO tool
 
 Coherence tools with PlatformIO:
 
-- `python -m scripts.combus_builder.coherence <env>...` compares the `BuildContext` acquired by the builder with the real definitions returned by `pio run -t idedata` (`--no-strict` to only report; without an argument, all the envs of `platformio.ini`).
+- `python -m scripts.combus_builder.coherence <env>...` compares the `BuildContext` acquired by the builder with the real definitions returned by `pio run -t idedata` (`--no-strict` to only report; without an argument, all the envs of `platformio.ini` and of the files its `extra_configs` includes).
 - `scripts/combus_builder_dump_ctx.py` is an end-of-build hook that writes `combus_ctx.json` into the build folder, to compare the context of the real build with `idedata` through two separate `pio` invocations. It is referenced neither by `platformio.ini` nor by the main hook; it is used by the integration tests.
 - The heavy integration tests of `test_flags.py` only run with `COMBUS_INTEGRATION=1`.
 
