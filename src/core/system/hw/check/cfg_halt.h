@@ -2,8 +2,8 @@
  * @file  cfg_halt.h
  * @brief The clean stop of a board on an error of its config: it keeps the problems, and stops.
  *
- * @details An error of the config is an error of the firmware, not a fault of the hardware (WIP
- *   Hardware ports §8): the board must not start beyond it.  The checks of the early stage
+ * @details An error of the config is an error of the firmware, not a fault of the hardware (hw/README.md,
+ *   the checks at boot): the board must not start beyond it.  The checks of the early stage
  *   (cfg_check.h) send their problems here (cfg_halt_sink()); then, when there is one,
  *   cfg_halt() stops the board:
  *   - nothing else is initialised, setup() never returns, loop() is never reached;
@@ -106,9 +106,9 @@ inline CfgReport cfg_halt_sink() { return { cfg_halt_receive, nullptr }; }
 /**
  * @brief The indicator of errors of the board: a LED or an active buzzer, on one pin.
  *
- * @details The board gives its pin in clear (ErrIndicatorPin, -1: none).  Taken by the early stage,
- *   before its checks; flashed by the stop; released when the early stage succeeds, its pin back
- *   to an input, free for the device of its port.  Driven directly: no ComBus, no device.
+ * @details The board gives its pin in clear (ErrIndicatorPin, -1: none): a pin of its own, used by
+ *   no port.  Taken by the early stage, before its checks, and held, off, for the whole run;
+ *   flashed by the stop.  Driven directly: no ComBus, no device.
  */
 
 struct CfgHaltIndicator {
@@ -146,20 +146,6 @@ inline void cfg_halt_indicator_begin(int16_t pin, bool activeHigh)
 	pinMode(static_cast<uint8_t>(pin), OUTPUT);
 	cfg_halt_indicator() = { pin, activeHigh };
 	cfg_halt_indicator_write(false);
-}
-
-
-	/// Give its pin back: off, then an input, its reset state.
-inline void cfg_halt_indicator_release()
-{
-	CfgHaltIndicator& ind = cfg_halt_indicator();
-
-		// Check
-	if (ind.pin < 0) { return; }
-
-	cfg_halt_indicator_write(false);
-	pinMode(static_cast<uint8_t>(ind.pin), INPUT);
-	ind.pin = -1;
 }
 
 

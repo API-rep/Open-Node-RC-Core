@@ -2,7 +2,7 @@
  * @file  cfg_check.h
  * @brief The checks of the tables of a board, before any init: every refusal, at once.
  *
- * @details The early stage of the boot (WIP Hardware ports §8) checks the fixed tables before it
+ * @details The early stage of the boot (hw/README.md, the checks at boot) checks the fixed tables before it
  *   initialises anything: a refusal is an error of the firmware, and the board stops there.  The
  *   checks are pure: they read the tables only, never the hardware.  Each one reports every
  *   problem it finds, not the first one only: one reading of the log is enough to fix them all.
@@ -12,7 +12,7 @@
  *   - the users of the ports (cfg_check_port_users()): one connector, one use.
  *
  *   What is only known at init (an expander that answers, a PWM channel free) is not checked
- *   here: it is a fault of the hardware, not of the config.
+ *   here: the init checks it, and a problem there is the clean stop too.
  *****************************************************************************/
 #pragma once
 

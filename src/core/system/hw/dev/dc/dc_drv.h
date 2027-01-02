@@ -124,8 +124,8 @@ extern DcMotorCore* dcDevObj;
  * @details The table is already checked, by the early stage (check/dc_check.h).
  *   Allocates dcDevObj[], then configures each driver: PWM frequency, pin claim
  *   (DIR/FLT/SLP/EN/BRK), and attaches its PWM channel; the devices at the same
- *   frequency share one timer.  A fault of the hardware (an expander not
- *   registered, no PWM channel free) skips the device, with a log.
+ *   frequency share one timer.  An expander not registered, or no PWM channel
+ *   free, is the clean stop (cfg_halt.h).
  *   No-op when config.dcDev is nullptr or config.dcDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the dcDev array and dcDevCount.

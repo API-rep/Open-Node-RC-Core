@@ -94,8 +94,8 @@ static void checkUsers(const CfgReport& report)
  *   2. the indicator of errors of the board, when it has one (ErrIndicatorPin): taken;
  *   3. every check, each problem kept by the stop: the ports of the board, the DC devices, the
  *      servos, the links, one use per port;
- *   4. a problem: the clean stop, the indicator flashing, never returns;
- *   5. else, the indicator released: its pin back to an input, free for a device.
+ *   4. a problem: the clean stop, the indicator flashing, never returns.
+ *   The indicator has a pin of its own: it stays held, off, for the whole run.
  *   Under NO_BOOT_CFG_CHECK, nothing but the debug port: no check, no stop, no indicator.
  */
 
@@ -119,12 +119,6 @@ void early_boot()
 
 		// 4. A problem: the clean stop
 	if (cfg_halt_count() > 0u) { cfg_halt(); }
-
-		// 5. The indicator released
-	if (cfg_halt_indicator().pin >= 0) {
-		sys_log_info("[EARLY] indicator of errors released: GPIO%d\n", (int)cfg_halt_indicator().pin);
-		cfg_halt_indicator_release();
-	}
 
 	sys_log_info("[EARLY] config check OK: %u ports, %u DC devices, %u servos, %u links\n",
 	             (unsigned)PORT_COUNT, (unsigned)machine.dcDevCount,

@@ -39,7 +39,7 @@ static bool onExpander(const DcDevice& dev)
  * @brief A level on the channel of an expander, through its provider.
  *
  * @details An on/off device inverted (dc_dev_inverted(): its mounting, exclusive or its port) is
- *   active low: its level is inverted.  A provider that is not registered writes nothing (its init skipped the device: dc_dev_expander_ready).
+ *   active low: its level is inverted.  A provider that is not registered writes nothing (its init stops the board first: dc_dev_expander_ready).
  *
  * @param dev      The device, on a port of an expander.
  * @param percent  Its level, 0..100.

@@ -25,7 +25,7 @@
  */
 void setup() {
   early_boot();     // the early stage: on an error of the config, the board stops here
-  machine_init();
+  machine_init();   // the init: on a conflict, a missing PWM channel or expander, the board stops here
 }
 
 

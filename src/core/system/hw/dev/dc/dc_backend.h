@@ -70,8 +70,8 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
  * @brief Whether the expander of a device is registered, at init.
  *
  * @details Not a check of the config: an expander registers when its chip has started
- *   (port_provider.h).  A device whose expander is missing is skipped by its init, with a log: a
- *   fault of the hardware.
+ *   (port_provider.h).  A device whose expander is missing stops the board at its init (the
+ *   clean stop, cfg_halt.h).
  *
  * @param dev  The device.
  * @return true when it is not on an expander, or when its expander is registered.

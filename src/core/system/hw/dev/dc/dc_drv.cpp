@@ -12,6 +12,7 @@
 #include "dc_drv.h"
 #include <struct/struct.h>
 #include <core/system/debug/logging/debug.h>
+#include <core/system/hw/check/cfg_halt.h>   // cfg_halt(): the clean stop
 
 #include <Arduino.h>
 
@@ -100,10 +101,10 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		if (currentDev->port != nullptr && std::holds_alternative<const PortExpander*>(currentDev->port->hw)) {
 			const PortExpander& exp = *std::get<const PortExpander*>(currentDev->port->hw);
 
-			  // A fault of the hardware, not of the config: the device is skipped
+			  // Its expander must answer: not registered, the clean stop
 			if (!dc_dev_expander_ready(*currentDev)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (its expander %d is not registered)\n", currentDev->ID, exp.provider);
-				continue;
+				cfg_halt_add({ "an expander that does not answer", (currentDev->infoName != nullptr) ? currentDev->infoName : "DRV", nullptr, currentDev->port->infoName, -1 });
+				cfg_halt();
 			}
 
 			hw_log_info("      > DRV_%d on expander %d, channel %d\n", currentDev->ID, exp.provider, exp.channel);
@@ -189,10 +190,10 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, true, false);
 
 		  // 3.4 Attach to its PWM channel: the broker shares a timer between equal frequencies.
-		  //     A fault of the hardware, not of the config: no PWM channel free, the device is skipped
+		  //     No PWM channel free: the config asks more than the controller has, the clean stop
 		if (!dcDevObj[i].attach(ctrlPin, dirPin)) {
-			hw_log_warn("      [DRV] WARNING: DRV_%d skipped (no PWM channel: a fault of the hardware)\n", currentDev->ID);
-			continue;
+			cfg_halt_add({ "no free PWM channel", pinLabel, nullptr, currentDev->port->infoName, static_cast<int16_t>(ctrlPin) });
+			cfg_halt();
 		}
 		if (pwmFreq) {
 			hw_log_info("      > DRV_%d attached to pin %d at %uHz frequency\n",

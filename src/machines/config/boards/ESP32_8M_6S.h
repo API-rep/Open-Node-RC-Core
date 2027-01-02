@@ -85,10 +85,10 @@
     // The ceiling of the lines of the board, for its UART ports (the UART of the controller has its own).
   static constexpr uint32_t UartMaxBaud = 115200u;
 
-    // The indicator of errors (a LED, an active buzzer), flashed by the clean stop of the early
-    // stage, then given back: the blue LED of the development board, on GPIO2, the control pin of
-    // M-4B.  -1: none.
-  static constexpr int16_t ErrIndicatorPin        = controller::GPIO2;
+    // The indicator of errors (a LED, an active buzzer), flashed by the clean stop: a pin of its
+    // own, used by no port.  -1: none.  This board has no free pin (the LED of the development
+    // board is on GPIO2, the control pin of M-4B): none.
+  static constexpr int16_t ErrIndicatorPin        = -1;
   static constexpr bool    ErrIndicatorActiveHigh = true;
 
     // power sensing pins (the battery sensing channels below)

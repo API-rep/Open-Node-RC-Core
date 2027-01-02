@@ -2,7 +2,7 @@
  * @file  early_boot.h
  * @brief The early stage of the boot: the fixed tables checked before anything starts.
  *
- * @details The boot has two stages (WIP Hardware ports §8, Rc1):
+ * @details The boot has two stages (hw/README.md, the checks at boot):
  *   - the early stage, here: what is fixed and will not change while the machine runs (the pins
  *     of the board, its ports, its tables).  Once, first thing of setup();
  *   - the extended boot: what is dynamic (a port plugged in while running, the PWM broker, the
