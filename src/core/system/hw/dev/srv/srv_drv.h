@@ -47,7 +47,7 @@ extern ServoCore* srvDevObj;
  *   No-op when config.srvDev is nullptr or config.srvDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the srvDev array and srvDevCount.
- * @param reg     Board pin registry for conflict detection.
+ * @param reg     Board pin registry; a conflict is the clean stop (cfg_halt.h).
  */
 void servoInit(const EnvCfg& config, PinReg& reg);
 

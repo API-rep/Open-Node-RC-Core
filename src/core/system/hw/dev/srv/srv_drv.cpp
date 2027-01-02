@@ -70,15 +70,12 @@ void servoInit(const EnvCfg& config, PinReg& reg)
 			continue;
 		}
 
-		  // 3.2 Claim pin ownership before touching ServoCore.
+		  // 3.2 Claim pin ownership before touching ServoCore; a conflict is a bug (the early stage
+		  //     checked the ports and their users): the clean stop.
 		const uint8_t pwmPin = (*direct)->pins[0];
 		const char* label    = (dev->infoName != nullptr) ? dev->infoName : "SRV";
 
-		if (!pin_claim(reg, pwmPin, PinOwner::ServoOut, label, false)) {
-			hw_log_warn("      [SRV] WARNING: SRV_%d skipped (GPIO%d already claimed)\n",
-			            dev->ID, pwmPin);
-			continue;
-		}
+		pin_claim(reg, pwmPin, PinOwner::ServoOut, label, true);
 
 		  // 3.3 Apply descriptor — PWM frequency, tick endpoints, angle range.
 		if (dev->cfg.pwmFreq) {

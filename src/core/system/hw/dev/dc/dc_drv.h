@@ -129,7 +129,7 @@ extern DcMotorCore* dcDevObj;
  *   No-op when config.dcDev is nullptr or config.dcDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the dcDev array and dcDevCount.
- * @param reg     Board pin registry for conflict detection.
+ * @param reg     Board pin registry; a conflict is the clean stop (cfg_halt.h).
  */
 void dcDriverInit(const EnvCfg& config, PinReg& reg);
 

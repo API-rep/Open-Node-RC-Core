@@ -12,6 +12,8 @@
  *  according to the `critical` flag of the claimant.
  *  - Critical claim: logs the conflict and stops the board cleanly (cfg_halt.h).
  *  - Non-critical claim: logs the conflict and skips the peripheral's init.
+ *  The devices and the links of a machine claim critical: after the checks of the early stage
+ *  (check/), a conflict is a bug.
  *
  *   Pin ownership is set by init order. High-priority peripherals (UART,
  *   ComBus) must claim before lower-priority ones (LED, NeoPixel, coupler sense).

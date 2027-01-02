@@ -91,6 +91,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 	allocateDrivers(config.dcDevCount);
 
 	  // --- 3. Claim pins and configure each driver ---
+	  //     A conflict of pins is a bug (the early stage checked the ports and their users): the clean stop
 	for (int i = 0; i < config.dcDevCount; i++) {
 		const DcDevice* currentDev = &config.dcDev[i];
 
@@ -127,11 +128,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 		  // 3.2.0 An on/off device: a bare output on the control pin of its port, no LEDC channel, off
 		if (std::holds_alternative<DcOnOffCfg>(currentDev->cfg)) {
-			if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (output GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, true, false);
 			pinMode(ctrlPin, OUTPUT);
 			digitalWrite(ctrlPin, dc_dev_inverted(*currentDev) ? HIGH : LOW);
 			s_onOffReady[i] = true;
@@ -142,11 +139,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 		  // 3.2.1 Resolve and claim DIR pin when present.
 		if (pins.dirPin) {
-			if (!pin_claim(reg, *pins.dirPin, PinOwner::DcDrvDir, pinLabel, false, true)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (DIR GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, *pins.dirPin, PinOwner::DcDrvDir, pinLabel, true, true);
 			dirPin = (int8_t)(*pins.dirPin);
 		}
 		else if (std::holds_alternative<DcOneWayCfg>(currentDev->cfg)) {
@@ -155,20 +148,12 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 		  // 3.2.2 Resolve and claim fault pin when present.
 		if (pins.fltPin) {
-			if (!pin_claim(reg, *pins.fltPin, PinOwner::DcDrvFlt, pinLabel, false, true)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (FLT GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, *pins.fltPin, PinOwner::DcDrvFlt, pinLabel, true, true);
 		}
 
 		  // 3.2.3 Resolve and claim sleep pin when present.
 		if (pins.slpPin) {
-			if (!pin_claim(reg, *pins.slpPin, PinOwner::DcDrvSlp, pinLabel, false, true)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (SLP GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, *pins.slpPin, PinOwner::DcDrvSlp, pinLabel, true, true);
 			ActiveLevel sleepMode = (model) ? model->sleepActiveLevel : ActiveLevel::ActiveHigh;
 			dcDevObj[i].setSleepPin(*pins.slpPin, sleepMode);
 			dcDevObj[i].sleep();
@@ -176,11 +161,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 
 		  // 3.2.4 Resolve and claim enable pin when present.
 		if (pins.enPin) {
-			if (!pin_claim(reg, *pins.enPin, PinOwner::DcDrvEn, pinLabel, false, true)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (EN GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, *pins.enPin, PinOwner::DcDrvEn, pinLabel, true, true);
 			ActiveLevel enableMode = (model) ? model->enableActiveLevel : ActiveLevel::ActiveHigh;
 			dcDevObj[i].setEnablePin(*pins.enPin, enableMode);
 			dcDevObj[i].disable();
@@ -190,11 +171,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		if (pins.brkPin && model &&
 		    (model->DecayPinHighState == DecayMode::SlowDecay ||
 		     model->DecayPinHighState == DecayMode::FastDecay)) {
-			if (!pin_claim(reg, *pins.brkPin, PinOwner::DcDrvBrk, pinLabel, false, true)) {
-				hw_log_warn("      [DRV] WARNING: DRV_%d skipped (BRK GPIO already claimed)\n",
-				            currentDev->ID);
-				continue;
-			}
+			pin_claim(reg, *pins.brkPin, PinOwner::DcDrvBrk, pinLabel, true, true);
 			DecayMode highState = model->DecayPinHighState;
 			DecayMode lowState = (highState == DecayMode::SlowDecay)
 			                     ? DecayMode::FastDecay : DecayMode::SlowDecay;
@@ -209,11 +186,7 @@ void dcDriverInit(const EnvCfg& config, PinReg& reg)
 		}
 
 		  // 3.3 Claim the control pin (its PWM).
-		if (!pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, false, false)) {
-			hw_log_warn("      [DRV] WARNING: DRV_%d skipped (PWM GPIO already claimed)\n",
-			            currentDev->ID);
-			continue;
-		}
+		pin_claim(reg, ctrlPin, PinOwner::DcDrvPwm, pinLabel, true, false);
 
 		  // 3.4 Attach to its PWM channel: the broker shares a timer between equal frequencies.
 		  //     A fault of the hardware, not of the config: no PWM channel free, the device is skipped
