@@ -14,11 +14,11 @@
 
 #if defined(BOARD_DC_DRIVER_DRV8801)
   #include "DRV8801.h"
-  inline constexpr const DriverModel* boardDcDrivers = &DRV8801;
+  inline constexpr const DcDrvModel* boardDcDrivers = &DRV8801;
 
 #elif defined(BOARD_DC_DRIVER_DRV8874)
   #include "DRV8874.h"
-  inline constexpr const DriverModel* boardDcDrivers = &DRV8874;
+  inline constexpr const DcDrvModel* boardDcDrivers = &DRV8874;
 
 #else
   #error "No DC driver backend selected."

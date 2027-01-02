@@ -3,7 +3,7 @@
  * @brief Battery voltage sensing — core utility module implementation.
  *
  * @details Voltage divider formula:
- *   vPin  = analogRead(pin) * adcRefVoltage / ADC_MAX_COUNT
+ *   vPin  = analogRead(pin) * adcRefVoltage / controller::kAdcMaxCount
  *   vBat  = vPin * (hsResOhm + lsResOhm) / lsResOhm + diodeDrop
  *
  *   Sliding average (SamplingDepth samples) per channel.
@@ -20,6 +20,7 @@
 
 #include <Arduino.h>
 #include <const.h>
+#include <core/system/hw/controllers/controller.h>   // controller::kAdcMaxCount
 #include <core/system/debug/logging/debug.h>
 
 
@@ -43,7 +44,7 @@ static VBatSense* vBatSense;
 
 static float readInstantVoltage(uint8_t idx) {
 	  // --- 1. Raw ADC to GPIO voltage ---
-  float vPin = (float)analogRead(vBatSense->cfg[idx].pin) * vBatSense->cfg[idx].adcRefVoltage / (float)ADC_MAX_COUNT;  // voltage at GPIO pin (V)
+  float vPin = (float)analogRead(vBatSense->cfg[idx].pin) * vBatSense->cfg[idx].adcRefVoltage / (float)controller::kAdcMaxCount;  // voltage at GPIO pin (V)
 
 	  // --- 2. GPIO voltage to battery voltage (divider + diode) ---
   float scale = (float)(vBatSense->cfg[idx].hsResOhm + vBatSense->cfg[idx].lsResOhm) / (float)vBatSense->cfg[idx].lsResOhm;  // voltage divider ratio

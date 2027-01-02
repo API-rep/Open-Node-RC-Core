@@ -26,7 +26,7 @@
 #include <core/system/combus/processors/cb_time.h>  // cb_time_set_source()
 #include <core/system/modules/light/light_render.h>
 #include <core/system/hw/hw_update.h>
-#include <core/system/hw/dev/dc_backend.h>
+#include <core/system/hw/dev/dc/dc_backend.h>
 #include <core/system/modules/light/light_flasher_links.h>
 #include <core/system/combus/protocol/link/combus_peer_link_defs.h>   // ComPeerLink
 #include <core/system/combus/protocol/link/combus_link_setup.h>       // combus_link_tx_period_ms()
@@ -798,9 +798,11 @@ static void fakeRun(uint8_t, float speed)   { s_speed = speed; }
 
 static const DcDrvOps kFake = { noOp, noOp, noOp, noOp, noOp, fakeRun };
 
+	/// A LED with levels.
+static const DcCfg kOneWayCfg = DcOneWayCfg{};
+
 static DcDevice s_led[] = {
-	{ .ID = 0, .infoName = "tail LED", .drvPort = nullptr, .DevType = DcDevType::LIGHT,
-	  .signal = DcDrvSignal::PWM_ONE_WAY, .comChannel = AnalogComBusID::TEST_LAMP_1 },
+	{ .ID = 0, .infoName = "tail LED", .channel = AnalogComBusID::TEST_LAMP_1, .spec = { .type = DcDevType::LIGHT }, .port = nullptr, .cfg = kOneWayCfg },
 };
 
 static EnvCfg s_machine = { .infoName = "lamps", .dcDev = s_led, .dcDevCount = 1u, .srvDev = nullptr, .srvDevCount = 0u, .light = &kBoard };

@@ -298,10 +298,11 @@ enum class DevUsage : uint8_t {
 ```
 
 ```cpp
-inline constexpr Board boardCfg {
-	.infoName     = "ESP32 board",   ///< Human-readable board name.
-	.drvPort      = drvPortArray,    ///< Driver descriptor array.
-	.drvPortCount = DRV_PORT_COUNT   ///< Number of configured drivers.
+static const DcDrvPins drvCommonA = {
+	.enPin  = GPIO33,   ///< Enable, shared by the group.
+	.brkPin = GPIO26,   ///< Brake of group A.
+	.slpPin = GPIO25,   ///< Sleep, shared by the group.
+	.fltPin = GPIO34    ///< Fault, shared by the group.
 };
 ```
 

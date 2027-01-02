@@ -10,8 +10,10 @@
  *  slot is performed. If no existing claim is found, the new claim is recorded in
  *  the first free slot. If an existing claim is found, the conflict is resolved
  *  according to the `critical` flag of the claimant.
- *  - Critical claim: logs the conflict and halts the init.
+ *  - Critical claim: logs the conflict and stops the board cleanly (cfg_halt.h).
  *  - Non-critical claim: logs the conflict and skips the peripheral's init.
+ *  The devices and the links of a machine claim critical: after the checks of the early stage
+ *  (check/), a conflict is a bug.
  *
  *   Pin ownership is set by init order. High-priority peripherals (UART,
  *   ComBus) must claim before lower-priority ones (LED, NeoPixel, coupler sense).
@@ -19,7 +21,7 @@
  *   Typical init sequence — GPIO27 shared between RGB LED and coupler sense:
  *   @code
  *       PinReg pinReg;
- *       pin_reg_init(pinReg, PinRegMaxEntry);
+ *       pin_reg_init(pinReg, controller::kPinCount);
  *
  *       // 1. Critical peripherals first (fatal on conflict)
  *       //    kPinsSerial[] lists GPIO1, 3, 16 — always unique, critical=true
@@ -54,7 +56,7 @@
  *       PinReg pinReg;         // SoC GPIOs 0-39
  *       PinReg pinRegExpander; // e.g. PCF8574 virtual ports 0-7
  *
- *       pin_reg_init(pinReg,        PinRegMaxEntry);
+ *       pin_reg_init(pinReg,        controller::kPinCount);
  *       pin_reg_init(pinRegExpander, 8u);
  *   @endcode
  *   Each peripheral init that targets the expander receives `pinRegExpander&`
@@ -78,7 +80,7 @@
  *   and fills all slots with `PIN_SLOT_EMPTY`.
  *
  * @param pinReg  Pin registry container to initialise.
- * @param size    Number of slots (= board's `PinRegMaxEntry`).
+ * @param size    Number of slots (= `controller::kPinCount`, one per pin of the controller).
  */
 
 void pin_reg_init(PinReg& pinReg, uint8_t size);
@@ -92,7 +94,7 @@ void pin_reg_init(PinReg& pinReg, uint8_t size);
  * @brief Attempt to claim one GPIO pin for an owner.
  *
  * @details On conflict:
- *   - `critical = true`  → logs + halts firmware (`while(true)`).
+ *   - `critical = true`  → logs + the clean stop of the board (cfg_halt.h).
  *   - `critical = false` → logs + returns `false`; caller skips the peripheral.
  *   - `sharedPin = true` allows a repeated claim only when the existing owner
  *      is identical to `owner` and both claims opt in.

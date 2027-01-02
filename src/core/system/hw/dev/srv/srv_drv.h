@@ -1,5 +1,5 @@
 /******************************************************************************
- * @file srv_dev.h
+ * @file srv_drv.h
  * @brief Servo device configuration check and initialization.
  *
  * @details Provides the generic entry points for servo outputs driven by a
@@ -8,8 +8,9 @@
  *   by servoInit() and exposed extern for modules that need direct servo
  *   control (e.g. light_servo_beacon).
  *
- *   servoInit() integrates the configuration check as its first step — the
- *   caller does not need to call checkSrvHwConfig() separately.
+ *   The configuration is checked by the early stage of the boot
+ *   (check/srv_check.h); servoInit() allocates the array and sets up the
+ *   hardware.
  ******************************************************************************/
 #pragma once
 
@@ -24,7 +25,7 @@ enum class DigitalComBusID : uint8_t;
 
 
 // =============================================================================
-// 1. SERVO INSTANCE ARRAY  (defined in srv.cpp)
+// 1. SERVO INSTANCE ARRAY  (defined in srv_drv.cpp)
 // =============================================================================
 
 /// Dynamic ServoCore array allocated by servoInit().  Nullptr until called.
@@ -33,35 +34,20 @@ extern ServoCore* srvDevObj;
 
 
 // =============================================================================
-// 2. CONFIGURATION CHECK
-// =============================================================================
-
-/**
- * @brief Verify servo device configuration coherence.
- *
- * @details Checks that each servo array index matches its declared ID, that
- *   the hwAngle range is valid, and that the PWM tick window is rational.
- *   Returns true when at least one error is detected — halting is the
- *   caller's responsibility.
- */
-bool checkSrvHwConfig(const EnvCfg& config);
-
-
-// =============================================================================
-// 3. INITIALIZATION
+// 2. INITIALIZATION
 // =============================================================================
 
 /**
  * @brief Allocate and configure all servo outputs from a vehicle descriptor.
  *
- * @details Calls checkSrvHwConfig() as first step; aborts on config error.
+ * @details The table is already checked, by the early stage (check/srv_check.h).
  *   Allocates srvDevObj[], claims each board pin via reg, applies the
  *   descriptor (PWM frequency, tick endpoints, hardware angle range), and
  *   parks each servo at centre (0.0f).
  *   No-op when config.srvDev is nullptr or config.srvDevCount is 0.
  *
  * @param config  Vehicle EnvCfg containing the srvDev array and srvDevCount.
- * @param reg     Board pin registry for conflict detection.
+ * @param reg     Board pin registry; a conflict is the clean stop (cfg_halt.h).
  */
 void servoInit(const EnvCfg& config, PinReg& reg);
 

@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <pin_defs.h>
 
+#include <core/system/hw/board_port.h>   // PortCap
+
 
 /******************************************************************************
  * @brief Global machine system states definitions
@@ -99,40 +101,7 @@ enum class DcDevType : uint8_t {
     LIGHT       = 4     ///< A light: a LED or a lamp, one-way PWM (levels) or on/off
 };
 
-  /** @brief DC driver output signal type: what the device needs from its port */
-enum class DcDrvSignal : uint8_t {
-    UNDEFINED                = 0,    ///< Mode not set
-    PWM_TWO_WAY_NEUTRAL_CENTER = 1,  ///< Bidirectional (CW/CCW) with stop at 50% duty cycle — plain PWM or H-bridge ESC
-    PWM_ONE_WAY              = 2,    ///< Unidirectional (0-100% duty cycle, sense set via polarity setting)
-    SERVO_SIG_NEUTRAL_CENTER = 3,    ///< ESC via servo signal — ServoCore, 50 Hz (1000–2000 µs, single pin)
-    ON_OFF                   = 4,    ///< On or off only: a bare output (a relay, a horn, a LED without levels), no LEDC channel
-};
-
-
-/**
- * @brief What a port can deliver, as a bit mask: a port may offer several.
- *
- * @details The capability belongs to the port, not to the device: behind one connector, a
- *   H-bridge offers `TWO_WAY_PWM`, a MOSFET on a PWM pin `ONE_WAY_PWM` and `ON_OFF`, a bare pin
- *   `ON_OFF` only.  A device asks for one (its `DcDrvSignal`), checked at boot against its port.
- *   Not tied to a family of ports: a servo port may offer `SERVO_SIG`, `ONE_WAY_PWM` and `ON_OFF`.
- */
-namespace PortCap {
-    inline constexpr uint8_t NONE        = 0u;
-    inline constexpr uint8_t TWO_WAY_PWM = 1u << 0;   ///< bidirectional PWM (a H-bridge)
-    inline constexpr uint8_t ONE_WAY_PWM = 1u << 1;   ///< unidirectional PWM: levels (a MOSFET on a PWM pin)
-    inline constexpr uint8_t ON_OFF      = 1u << 2;   ///< on or off only (a bare output)
-    inline constexpr uint8_t SERVO_SIG   = 1u << 3;   ///< a servo signal, 50 Hz
-}
-
-  /** @brief The capability a signal needs from its port (PortCap::NONE for UNDEFINED). */
-constexpr uint8_t portCapOf(DcDrvSignal signal) {
-    return (signal == DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER) ? PortCap::TWO_WAY_PWM
-         : (signal == DcDrvSignal::PWM_ONE_WAY)                ? PortCap::ONE_WAY_PWM
-         : (signal == DcDrvSignal::SERVO_SIG_NEUTRAL_CENTER)   ? PortCap::SERVO_SIG
-         : (signal == DcDrvSignal::ON_OFF)                     ? PortCap::ON_OFF
-         :                                                       PortCap::NONE;
-}
+  // The kind of signal of a DC device is the kind of its config (DcCfg, core/system/hw/dev/dc/dc_device.h).
 
 
 

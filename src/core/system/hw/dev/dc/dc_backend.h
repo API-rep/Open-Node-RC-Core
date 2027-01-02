@@ -10,7 +10,7 @@
  *   - `ARMED`, `DRIVEN`:  stop, wakeup, enable;
  *   - applied from its bus, by the signal of the device:
  *     - a motor (`PWM_TWO_WAY_NEUTRAL_CENTER`): the raw bus mapped on −100..+100 percent, inverted
- *       by `polInv`;
+ *       by dc_dev_inverted() (its mounting, exclusive or its port);
  *     - a level (`PWM_ONE_WAY`): the logical value of its analog channel on 0..100 percent;
  *     - on or off (`ON_OFF`): 100 when its digital channel is true or its analog channel above 0,
  *       else 0.
@@ -18,7 +18,7 @@
  *   output) is the business of the verbs.
  *
  *   The verbs are a table of functions: the real one drives the DcMotorCore objects
- *   (`drv_dev_backend()`), a test gives a fake one.
+ *   (`dc_drv_backend()`), a test gives a fake one.
  *****************************************************************************/
 #pragma once
 
@@ -67,20 +67,16 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops);
 
 
 /**
- * @brief What is wrong with a DC device, or nullptr when it is right.
+ * @brief Whether the expander of a device is registered, at init.
  *
- * @details Checked at boot by checkDrvHwConfig(), after the clones inherit their fields:
- *   - exactly one channel: analog (`comChannel`) or digital (`digitalChannel`);
- *   - a digital channel only for an `ON_OFF` device;
- *   - a `LIGHT` is `PWM_ONE_WAY` or `ON_OFF`;
- *   - its port delivers its signal (`DriverPort::caps`).  Only the capability of the port counts,
- *     never its family: a DC device on a port of another family is an exception the future norm
- *     of the ports will allow.
+ * @details Not a check of the config: an expander registers when its chip has started
+ *   (port_provider.h).  A device whose expander is missing stops the board at its init (the
+ *   clean stop, cfg_halt.h).
  *
- * @param dev  The device, its clone fields inherited.
- * @return The problem, as a short text for the log; nullptr when the device is right.
+ * @param dev  The device.
+ * @return true when it is not on an expander, or when its expander is registered.
  */
 
-const char* dc_dev_problem(const DcDevice& dev);
+bool dc_dev_expander_ready(const DcDevice& dev);
 
 // EOF dc_backend.h

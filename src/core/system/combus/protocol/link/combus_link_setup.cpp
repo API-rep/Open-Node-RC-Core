@@ -11,7 +11,8 @@
 
 #include <core/system/combus/protocol/link/combus_link_supervisor.h>   // combus_link_supervisor_start()
 #include <core/system/hw/transport/uart_port.h>
-#include <core/system/combus/protocol/frame/combus_frame.h>           // CombusFrameHeaderLen, CombusFrameCrcLen
+#include <core/system/hw/controllers/controller.h>                    // controller::kUartMaxBaud
+#include <core/system/combus/protocol/frame/combus_frame.h>          // CombusFrameHeaderLen, CombusFrameCrcLen
 #include <core/system/combus/protocol/handshake/combus_handshake.h>   // CombusFrameHandshakeMinLen, period
 #include <core/system/debug/logging/debug.h>
 
@@ -103,8 +104,10 @@ static ComPort* setupPort( const ComDevMap& map, PinReg* pinReg )
 		// One case per kind of port
 	switch (cfg.type) {
 		case ComPortType::UART: {
-			const int txPin = endTransmits(map.end) ? cfg.uart.txPin : -1;
-			const int rxPin = endReceives (map.end) ? cfg.uart.rxPin : -1;
+				// Its pins, from its connector: TX first, RX second (checked by combus_link_check)
+			const DirectPins& pins = *std::get<const DirectPins*>(cfg.port->hw);
+			const int txPin = endTransmits(map.end) ? pins.pins[0] : -1;
+			const int rxPin = endReceives (map.end) ? pins.pins[1] : -1;
 
 			return uart_port_init(uart_serial_for(cfg.uart.index), map.dev->protocol->rate,
 			                     txPin, rxPin, map.dev->name, pinReg);
@@ -208,7 +211,9 @@ bool combus_link_sends_digital( const ComDevMap& map, uint8_t id )
  *      link stays silent.  A receiving end needs a timeout to detect a loss, longer
  *      than the period of the frames (both ends share the protocol), warned below
  *      kCombusLinkTimeoutWarnPeriods periods.
- *   5. Line rate against the ceiling of the port.
+ *   5. The port of a UART (com_port_problem): its connector serves this end; then the line
+ *      rate against both ceilings, the line of the port and the UART of the controller.
+ *      A port of no usable type passes here: it is refused when it is opened.
  *   6. Load of the line, see combus_link_load_pct(): warned above the margin, refused
  *      above 100 %, where the writes would block the loop.
  *   7. Table: between nodes only, and small enough for the RX buffers; a link between
@@ -283,16 +288,33 @@ bool combus_link_check( const ComDevMap& map )
 		}
 	}
 
-		// 5. Line rate: none, the load would read 0 % and the port would open at 0 baud
+		// 5. The port of a UART: its connector serves this end
+	if (map.portCfg->type == ComPortType::UART) {
+		const char* problem = com_port_problem(*map.portCfg, endTransmits(map.end), endReceives(map.end));
+
+		if (problem != nullptr) {
+			sys_log_err("[COMBUS_LINKS] link '%s': port '%s': %s\n", dev.name, map.portCfg->name, problem);
+			return false;
+		}
+	}
+
+		// Line rate: none, the load would read 0 % and the port would open at 0 baud
 	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate == 0u) {
 		sys_log_err("[COMBUS_LINKS] link '%s': a UART link needs a non-zero rate\n", dev.name);
 		return false;
 	}
 
-	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate > map.portCfg->uart.maxBaud) {
-		sys_log_err("[COMBUS_LINKS] link '%s': rate %lu exceeds the ceiling of port '%s' (%lu)\n",
+		// Line rate against both ceilings: the line of the port, then the UART of the controller
+	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate > map.portCfg->uart.lineMaxBaud) {
+		sys_log_err("[COMBUS_LINKS] link '%s': rate %lu exceeds the line of port '%s' (%lu)\n",
 		            dev.name, (unsigned long)dev.protocol->rate,
-		            map.portCfg->name, (unsigned long)map.portCfg->uart.maxBaud);
+		            map.portCfg->name, (unsigned long)map.portCfg->uart.lineMaxBaud);
+		return false;
+	}
+
+	if (map.portCfg->type == ComPortType::UART && dev.protocol->rate > controller::kUartMaxBaud) {
+		sys_log_err("[COMBUS_LINKS] link '%s': rate %lu exceeds the UART of the controller (%lu)\n",
+		            dev.name, (unsigned long)dev.protocol->rate, (unsigned long)controller::kUartMaxBaud);
 		return false;
 	}
 

@@ -877,7 +877,11 @@ static constexpr ComDev kTestDevBi = {
     &kTestProtocol, LinkActivation::ALWAYS, nullptr
 };
 
-static const ComPortCfg s_testPort = ComPortCfg::makeUart("test", { 2, kTxPin, kRxPin, 115200u });
+	/// The connector of the test: TX then RX, joined by the jumper of the bench, a LOGIC UART.
+static const DirectPins s_testPins      = { .pins = { kTxPin, kRxPin }, .pinCount = 2u };
+static const BoardPort  s_testConnector = { .infoName = "test", .portCaps = PortCap::UART,
+                                            .signalPower = SignalPower::LOGIC, .hw = &s_testPins };
+static const ComPortCfg s_testPort = ComPortCfg::makeUart("test", s_testConnector, { 2, 115200u });
 
 static ComLinkRuntime s_testRuntime;
 
@@ -973,7 +977,7 @@ static void test_link_build_refuses_bad_wiring(void) {
 
     // Transmit rate whose period in ms would be 0: the link would stay silent.  1000 Hz is the limit.
     // A fast line (never opened), so that the load of the line does not refuse first.
-    static const ComPortCfg fastPort = ComPortCfg::makeUart("test_fast", { 2, kTxPin, kRxPin, 5000000u });
+    static const ComPortCfg fastPort = ComPortCfg::makeUart("test_fast", s_testConnector, { 2, 5000000u });
     static constexpr ComProtocolCfg hz1000 = { 5000000u, 1000u, 250u };
     static constexpr ComDev fastestDev = {
         "test_1000hz", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
@@ -989,6 +993,38 @@ static void test_link_build_refuses_bad_wiring(void) {
     };
     const ComDevMap overHz = { &tooFastDev, &fastPort, LinkEnd::TX };
     TEST_ASSERT_FALSE_MESSAGE(combus_link_check(overHz), "a rate above 1000 Hz leaves the link silent");
+
+    // A line that would carry more than the UART of the controller: the controller bounds the rate.
+    static const ComPortCfg wideLine = ComPortCfg::makeUart("test_wide", s_testConnector, { 2, 10000000u });
+    static constexpr ComProtocolCfg atUart   = { 5000000u, 50u, 250u };
+    static constexpr ComProtocolCfg overUart = { 6000000u, 50u, 250u };
+    static constexpr ComDev atUartDev = {
+        "test_at_uart", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &atUart, LinkActivation::ALWAYS, nullptr, &s_baseTable
+    };
+    static constexpr ComDev overUartDev = {
+        "test_over_uart", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &overUart, LinkActivation::ALWAYS, nullptr, &s_baseTable
+    };
+    const ComDevMap atController   = { &atUartDev,   &wideLine, LinkEnd::TX };
+    const ComDevMap overController = { &overUartDev, &wideLine, LinkEnd::TX };
+    TEST_ASSERT_TRUE_MESSAGE (combus_link_check(atController),   "at the UART of the controller: right");
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check(overController), "above the UART of the controller, on a wider line");
+
+    // A connector that cannot serve the end: refused before any port is claimed.
+    static const DirectPins oneTxPin   = { .pins = { kTxPin }, .pinCount = 1u };
+    static const BoardPort  txOnlyConn = { .infoName = "test_tx_only", .portCaps = PortCap::UART,
+                                           .signalPower = SignalPower::LOGIC, .hw = &oneTxPin };
+    static const ComPortCfg txOnlyPort = ComPortCfg::makeUart("test_tx_only", txOnlyConn, { 2, 115200u });
+    static constexpr ComProtocolCfg rxProto = { 115200u, 50u, 250u };
+    static constexpr ComDev rxDev = {
+        "test_rx_end", LinkScope::INTER_NODE, LinkType::UNIDIRECTIONAL,
+        &rxProto, LinkActivation::ALWAYS, nullptr, &s_baseTable
+    };
+    const ComDevMap rxOnFull   = { &rxDev, &s_testPort, LinkEnd::RX };
+    const ComDevMap rxOnTxOnly = { &rxDev, &txOnlyPort, LinkEnd::RX };
+    TEST_ASSERT_TRUE_MESSAGE (combus_link_check(rxOnFull),   "the same receiving end, on a connector with both pins");
+    TEST_ASSERT_FALSE_MESSAGE(combus_link_check(rxOnTxOnly), "a receiving end on a connector without its RX pin");
 
     // Receiving end without a link timeout.
     static constexpr ComProtocolCfg noTimeout = { 115200u, 50u, 0u };

@@ -31,15 +31,15 @@ static const DcDrvOps* s_ops = nullptr;
 	/// The device is on a port of an expander: its outputs come from a port provider.
 static bool onExpander(const DcDevice& dev)
 {
-	return dev.drvPort != nullptr && dev.drvPort->expander.has_value();
+	return dev.port != nullptr && std::holds_alternative<const PortExpander*>(dev.port->hw);
 }
 
 
 /**
  * @brief A level on the channel of an expander, through its provider.
  *
- * @details An on/off device with `polInv` is active low: its level is inverted.  A provider that
- *   is not registered writes nothing (the boot refused the device: dc_dev_problem).
+ * @details An on/off device inverted (dc_dev_inverted(): its mounting, exclusive or its port) is
+ *   active low: its level is inverted.  A provider that is not registered writes nothing (its init stops the board first: dc_dev_expander_ready).
  *
  * @param dev      The device, on a port of an expander.
  * @param percent  Its level, 0..100.
@@ -47,13 +47,13 @@ static bool onExpander(const DcDevice& dev)
 
 static void writeExpander(const DcDevice& dev, float percent)
 {
-	const PortExpander& exp      = dev.drvPort->expander.value();
+	const PortExpander& exp      = *std::get<const PortExpander*>(dev.port->hw);
 	const PortProvider* provider = port_provider_get(exp.provider);
 
 		// Check
 	if (provider == nullptr) { return; }
 
-	const bool  inverted = (dev.signal == DcDrvSignal::ON_OFF && dev.polInv);
+	const bool  inverted = (std::holds_alternative<DcOnOffCfg>(dev.cfg) && dc_dev_inverted(dev));
 	const float level    = inverted ? static_cast<float>(PERCENT_MAX) - percent : percent;
 
 	provider->write(exp.channel, level);
@@ -119,16 +119,17 @@ static void dcEnter(uint8_t idx, HwDevMode mode)
 
 
 /**
- * @brief A DC device applied from its bus, by the signal it needs.
+ * @brief A DC device applied from its bus, by the kind of its config.
  *
  * @details
- *   - `ON_OFF`: on (100) when its digital channel is true, or its analog channel above 0; off (0)
- *     otherwise.
- *   - `PWM_ONE_WAY`: the logical value of its analog channel (a channel at zero at its start:
- *     0..CbusMaxVal) on 0..100 percent; a value below 0 is 0.
- *   - any other (a motor): the conversion main() made, the raw bus mapped on −100..+100 percent,
- *     the polarity inversion applied.
- *   A device without a bus is never run.
+ *   - on/off (`DcOnOffCfg`): on (100) when its digital channel is true, or its analog channel
+ *     above 0; off (0) otherwise.
+ *   - a level (`DcOneWayCfg`): the logical value of its analog channel (a channel at zero at its
+ *     start: 0..CbusMaxVal) on 0..100 percent; a value below 0 is 0.
+ *   - a motor (`DcTwoWayCfg`): the conversion main() made, the raw bus mapped on −100..+100
+ *     percent, its inversion applied (dc_dev_inverted()).
+ *   Any other kind (unset, an ESC) is never run: refused at boot.  A device without a bus is
+ *   never run.
  */
 
 static void dcApply(uint8_t idx, const ComBus& bus)
@@ -139,33 +140,40 @@ static void dcApply(uint8_t idx, const ComBus& bus)
 	const DcDevice& dev = s_cfg->dcDev[idx];
 
 		// On or off
-	if (dev.signal == DcDrvSignal::ON_OFF) {
+	if (std::holds_alternative<DcOnOffCfg>(dev.cfg)) {
 		bool on = false;
 
-		if (dev.digitalChannel.has_value())  { on = bus.digitalBus[static_cast<uint8_t>(dev.digitalChannel.value())].value; }
-		else if (dev.comChannel.has_value()) { on = combus_get_analog(bus, dev.comChannel.value()) > 0; }
-		else                                 { return; }
+		const std::optional<DigitalComBusID> digital = dev_digital_channel(dev.channel);
+		const std::optional<AnalogComBusID>  analog  = dev_analog_channel(dev.channel);
+
+		if (digital)     { on = bus.digitalBus[static_cast<uint8_t>(*digital)].value; }
+		else if (analog) { on = combus_get_analog(bus, *analog) > 0; }
+		else             { return; }
 
 		runDevice(idx, dev, on ? static_cast<float>(PERCENT_MAX) : 0.0f);
 		return;
 	}
 
-	if (!dev.comChannel.has_value()) { return; }
+	const std::optional<AnalogComBusID> analog = dev_analog_channel(dev.channel);
+
+	if (!analog) { return; }
 
 		// One way: a level
-	if (dev.signal == DcDrvSignal::PWM_ONE_WAY) {
-		const int32_t level = combus_get_analog(bus, dev.comChannel.value());
+	if (std::holds_alternative<DcOneWayCfg>(dev.cfg)) {
+		const int32_t level = combus_get_analog(bus, *analog);
 		const int32_t bound = (level < 0) ? 0 : (level > static_cast<int32_t>(CbusMaxVal)) ? static_cast<int32_t>(CbusMaxVal) : level;
 
 		runDevice(idx, dev, static_cast<float>(static_cast<int64_t>(bound) * PERCENT_MAX / CbusMaxVal));
 		return;
 	}
 
-		// Two ways: a motor
-	const uint16_t value = combus_get_raw_analog(bus, dev.comChannel.value());
+		// Two ways: a motor; any other kind is never run
+	if (!std::holds_alternative<DcTwoWayCfg>(dev.cfg)) { return; }
+
+	const uint16_t value = combus_get_raw_analog(bus, *analog);
 	float          speed = (float)map(value, 0, bus.analogBusMaxVal, -PERCENT_MAX, PERCENT_MAX);
 
-	if (dev.polInv) { speed = -speed; }
+	if (dc_dev_inverted(dev)) { speed = -speed; }
 
 	runDevice(idx, dev, speed);
 }
@@ -189,47 +197,19 @@ const HwBackend& dc_backend(const EnvCfg& config, const DcDrvOps& ops)
 
 
 /**
- * @brief What is wrong with a DC device, or nullptr.
+ * @brief Whether the expander of a device is registered: a fact of the init, not of the config.
  *
- * @details In order: its channels, its type against its signal, its signal against its port,
- *   then a port of an expander.  No assumption on the family of the port: only its capability
- *   counts.
+ * @details A device that is not on an expander is always ready.
  */
 
-const char* dc_dev_problem(const DcDevice& dev)
+bool dc_dev_expander_ready(const DcDevice& dev)
 {
-	const bool analog  = dev.comChannel.has_value();
-	const bool digital = dev.digitalChannel.has_value();
+		// Check
+	if (dev.port == nullptr) { return true; }
 
-		// 1. The channels: exactly one
-	if (analog && digital)   { return "both an analog and a digital channel: exactly one"; }
-	if (!analog && !digital) { return "no channel"; }
+	const PortExpander* const* exp = std::get_if<const PortExpander*>(&dev.port->hw);
 
-		// 2. A digital channel only for an on/off device
-	if (digital && dev.signal != DcDrvSignal::ON_OFF) { return "a digital channel needs the signal ON_OFF"; }
-
-		// 3. A light is one way or on/off
-	if (dev.DevType == DcDevType::LIGHT
-	 && dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
-		return "a light needs the signal PWM_ONE_WAY or ON_OFF";
-	}
-
-		// 4. The signal against the port
-	const uint8_t need = portCapOf(dev.signal);
-
-	if (dev.drvPort != nullptr && need != PortCap::NONE && (dev.drvPort->caps & need) == 0u) {
-		return "its port cannot deliver its signal";
-	}
-
-		// 5. A port of an expander: one way or on/off, its provider registered
-	if (onExpander(dev)) {
-		if (dev.signal != DcDrvSignal::PWM_ONE_WAY && dev.signal != DcDrvSignal::ON_OFF) {
-			return "an expander port delivers one way or on/off only";
-		}
-		if (port_provider_get(dev.drvPort->expander->provider) == nullptr) { return "its expander is not registered"; }
-	}
-
-	return nullptr;
+	return exp == nullptr || *exp == nullptr || port_provider_get((*exp)->provider) != nullptr;
 }
 
 // EOF dc_backend.cpp

@@ -78,7 +78,7 @@
   
   
   /**
-   * @brief Indices into `SrvDevArray[]`.
+   * @brief Indices into `srvDevArray[]`.
    *
    * @note No servo-driven devices on this build. `SRV_COUNT = 0` prevents
    *   zero-size array issues in the device control loop.
@@ -89,7 +89,7 @@
   };
   
   /// Servo device table. Data defined in `envCfg.cpp`.
-  extern SrvDevice SrvDevArray[];
+  extern SrvDevice srvDevArray[];
   
   
   // SigDev enum and sigDevArray are declared in
@@ -111,7 +111,7 @@
     .dcDev         = dcDevArray,
 
     .dcDevCount    = DC_DRV_COUNT,
-    .srvDev        = SrvDevArray,
+    .srvDev        = srvDevArray,
     .srvDevCount   = SRV_COUNT,
     .sigDev          = sigDevArray,
     .sigDevCount     = SIG_COUNT,
@@ -122,18 +122,7 @@
   // Communication ports
   // =============================================================================
 
-  /**
-   * @brief Communication ports of the ESP32_8M_6S board (Volvo A60H Bruder).
-   *
-   * @details One entry per port; values come from the active board header
-   *   (ESP32_8M_6S.h) included above.  The ports in use are the ones the links
-   *   of the board (comLinks below) wire.
-   */
-  extern const ComPortCfg comPorts[];
-  extern const uint8_t comPortsCount;
-
-    /// Index of the extension port (COM/GPIO, UART2) in comPorts[].
-  inline constexpr uint8_t kComPortExt = 1u;
+  // The communication ports are those of the board (comPorts[], ComPortId, ESP32_8M_6S.h).
 
 
   // =============================================================================
@@ -149,7 +138,7 @@
    *   kComDevExtBi with LinkEnd::TX_RX.
    */
   inline const ComDevMap comLinks[] = {
-    { &kComDevExtUni, &comPorts[kComPortExt], LinkEnd::TX },   // to the extension board, transmit only
+    { &kComDevExtUni, &comPorts[COM_PORT_EXT], LinkEnd::TX },   // to the extension board, transmit only
   };
 
   inline constexpr uint8_t comLinksCount = static_cast<uint8_t>(sizeof(comLinks) / sizeof(comLinks[0]));

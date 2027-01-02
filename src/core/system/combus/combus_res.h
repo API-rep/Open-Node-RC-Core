@@ -85,7 +85,7 @@ constexpr combus_t pctToCbus(uint8_t pct)
  * @brief Servo hardware angle range — datasheet constants, set once at build time.
  *
  * @details Mandatory fields — no defaults.  Use a named preset from
- *   `servo_presets.h` and assign by value into `SrvDevice::hwAngle`.
+ *   `servo_presets.h` and assign by value into `SrvCfg::hwAngle` (srv_device.h).
  */
 
 struct SrvHwAngle {

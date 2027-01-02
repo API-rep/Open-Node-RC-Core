@@ -6,11 +6,11 @@
  *   to this vehicle:
  *
  *   - `dcDevArray`  — DC-motor driven devices (traction, steering, dump).
- *   - `SrvDevArray` — Servo-driven devices (none on this build).
+ *   - `srvDevArray` — Servo-driven devices (none on this build).
  *   - `sigDevArray` — Signal-only sources (horn, lights, key, indicators).
  *
- *   Clone entries (parentID set) inherit their full configuration from the
- *   named parent at init time — only overrides need to be declared.
+ *   Each device names its channel, its properties and its port; what it
+ *   does is in a config (DcCfg, SrvCfg) shared by the devices that do the same.
  *   ComBus channel assignments reference the enums in combus_types.h and
  *   are validated at output module init.
  ******************************************************************************/
@@ -26,111 +26,121 @@
   // =============================================================================
   
   /**
+   * @brief The configs of the DC devices: what they do, shared by the devices that do the same.
+   *
+   * @details The actuators (steering, dump) and the wheel motors: each group shares one config,
+   *   at the same frequency, so one PWM timer.
+   */
+  static const DcCfg kActuatorCfg = DcTwoWayCfg{ .pwmFreq = M_DEF_PWM_FREQ };
+  static const DcCfg kWheelCfg    = DcTwoWayCfg{ .pwmFreq = M_DEF_PWM_FREQ };
+
+
+  /**
    * @brief DC-motor device table for the Volvo A60H Bruder.
    *
    * @details Physical layout:
    *   - 1 steering actuator (or two wired in parallel) on port 1A.
    *   - 6 traction wheel motors: two in the cabin (1B, 2B) and four on the
-   *     trailer (3A, 4A, 3B, 4B).  All six share ENGINE_RPM_BUS and clone
-   *     their config from CABIN_LEFT_MOTOR.
-   *   - 2 dump actuators wired in parallel on port 2A, sharing DUMP_BUS.
-   *     They clone their mode/speed config from STEERING (PWM_TWO_WAY_NEUTRAL_CENTER).
+   *     trailer (3A, 4A, 3B, 4B).  All six read TRACTION_BUS, on the config
+   *     of the wheels.
+   *   - 2 dump actuators wired in parallel on port 2A, on DUMP_BUS, with the
+   *     config of the steering.
    *
-   *   polInv corrects wiring direction per port without touching the ComBus value.
+   *   spec.inverted corrects wiring direction per port without touching the ComBus value.
    */
   DcDevice dcDevArray[DC_DRV_COUNT] = {
   
     {
       .ID         = STEERING,
       .infoName   = "steering actuators",     ///< one or two actuators wired in //
-      .drvPort    = &drvPortArray[DRV_PORT_1A],
-      .DevType    = DcDevType::DC_MOTOR,
-      .usage      = DevUsage::STEER_MOTOR,
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .comChannel = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
-      .pwmFreq    = M_DEF_PWM_FREQ,
-      .polInv     = true
+      .channel    = AnalogComBusID::STEERING_BUS,  ///< reads inertia-smoothed position from sim_ramp
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
+      .port       = &boardPorts[PORT_M_1A],
+      .cfg        = kActuatorCfg
     },
   
     {
       .ID         = CABIN_LEFT_MOTOR,
-      .infoName   = "cabin left motor",       ///< reference traction device — cloned by all other wheel motors
-      .drvPort    = &drvPortArray[DRV_PORT_1B],
-      .DevType    = DcDevType::DC_MOTOR,
-      .usage      = DevUsage::TRACT_WHEEL,
-      .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-      .comChannel = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
-      .pwmFreq    = M_DEF_PWM_FREQ,
-      .polInv     = true
+      .infoName   = "cabin left motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,     ///< reads the wheel movement of the traction chain
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .port       = &boardPorts[PORT_M_1B],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = CABIN_RIGHT_MOTOR,
-      .infoName = "cabin right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_2B],
-      .polInv   = false,                      ///< opposite wiring to cabin left
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = CABIN_RIGHT_MOTOR,
+      .infoName   = "cabin right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },    ///< opposite wiring to cabin left
+      .port       = &boardPorts[PORT_M_2B],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_FRONT_LEFT_MOTOR,
-      .infoName = "trailer front left motor",
-      .drvPort  = &drvPortArray[DRV_PORT_3A],
-      .polInv   = false,
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_FRONT_LEFT_MOTOR,
+      .infoName   = "trailer front left motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .port       = &boardPorts[PORT_M_3A],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_FRONT_RIGHT_MOTOR,
-      .infoName = "trailer front right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_4A],
-      .polInv   = true,
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_FRONT_RIGHT_MOTOR,
+      .infoName   = "trailer front right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .port       = &boardPorts[PORT_M_4A],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_REAR_LEFT_MOTOR,
-      .infoName = "trailer rear left motor",
-      .drvPort  = &drvPortArray[DRV_PORT_3B],
-      .polInv   = true,
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_REAR_LEFT_MOTOR,
+      .infoName   = "trailer rear left motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+      .port       = &boardPorts[PORT_M_3B],
+      .cfg        = kWheelCfg
     },
   
     {
-      .ID       = TRAILER_REAR_RIGHT_MOTOR,
-      .infoName = "trailer rear right motor",
-      .drvPort  = &drvPortArray[DRV_PORT_4B],
-      .polInv   = false,
-      .parentID = CABIN_LEFT_MOTOR
+      .ID         = TRAILER_REAR_RIGHT_MOTOR,
+      .infoName   = "trailer rear right motor",
+      .channel    = AnalogComBusID::TRACTION_BUS,
+      .spec      = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+      .port       = &boardPorts[PORT_M_4B],
+      .cfg        = kWheelCfg
     },
   
     {
       .ID         = DUMP_ACTUATOR,
       .infoName   = "dump actuators",         ///< two actuators wired in //
-      .drvPort    = &drvPortArray[DRV_PORT_2A],
-      .comChannel = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
-      .parentID   = STEERING
+      .channel    = AnalogComBusID::DUMP_BUS,  ///< reads inertia-smoothed position from sim_ramp
+      .spec      = { .type = DcDevType::DC_ACTUATOR, .usage = DevUsage::HYD_LINEAR },
+      .port       = &boardPorts[PORT_M_2A],
+      .cfg        = kActuatorCfg
     },
 
-  //  TEMPLATE  POWER_SW, the power switch: a relay on a 3-pin connector (signal, VCC, GND), raised
-  //  TEMPLATE  in SHUTDOWN to cut the power.  Not wired on the truck yet (2026-12-27).  To use it:
-  //  TEMPLATE  - in the board config (ESP32_8M_6S.cpp), a DriverPort on the pin of a free servo
-  //  TEMPLATE    connector, on/off only.  A DC device on a port of another family: provisional, until
-  //  TEMPLATE    the norm of the ports (doc/WIP - Master.md, §3 bis) gives a logical port:
-  //  TEMPLATE      { .ID = DRV_PORT_PWR, .infoName = "PWR (SRV-1A)", .pwmPin = 19, .caps = PortCap::ON_OFF },
-  //  TEMPLATE  - here, the device below, a value POWER_SWITCH in the enum of envCfg.h, and
-  //  TEMPLATE    -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
-  //  TEMPLATE  The servo rail must be powered, or the relay powered elsewhere.
+  //  TEMPLATE  POWER_SW, the power switch: a relay module on a servo connector (signal, VCC, GND),
+  //  TEMPLATE  raised in SHUTDOWN to cut the power.  Not wired on the truck yet (2026-12-27).  The
+  //  TEMPLATE  servo connector offers ON_OFF on its LOGIC signal, and the power of its rail: the
+  //  TEMPLATE  relay module takes its signal on the pin and its current on the rail.  To use it:
+  //  TEMPLATE  the device below, a value POWER_SWITCH in the enum of envCfg.h, and
+  //  TEMPLATE  -D HAS_POWER_SWITCH in platformio.ini (the channel POWER_SW, the step power_sw).
+  //  TEMPLATE  The servo rail must be powered.  A bare relay coil (POWER) goes on a M-xx port.
+  //  TEMPLATE static const DcCfg kPowerSwCfg = DcOnOffCfg{};     ///< before dcDevArray
   //  TEMPLATE {
-  //  TEMPLATE   .ID             = POWER_SWITCH,
-  //  TEMPLATE   .infoName       = "power switch",
-  //  TEMPLATE   .drvPort        = &drvPortArray[DRV_PORT_PWR],
-  //  TEMPLATE   .DevType        = DcDevType::SOLENOID,
-  //  TEMPLATE   .usage          = DevUsage::SIG_SOLENOID,
-  //  TEMPLATE   .signal         = DcDrvSignal::ON_OFF,
-  //  TEMPLATE   .polInv         = false,                      ///< true: a relay board active low
-  //  TEMPLATE   .digitalChannel = DigitalComBusID::POWER_SW,
-  //  TEMPLATE   .policy         = &kHwAlwaysPolicy,           ///< it must act in SHUTDOWN
+  //  TEMPLATE   .ID               = POWER_SWITCH,
+  //  TEMPLATE   .infoName         = "power switch",
+  //  TEMPLATE   .channel          = DigitalComBusID::POWER_SW,
+  //  TEMPLATE   .spec            = { .type       = DcDevType::SOLENOID,
+  //  TEMPLATE                         .usage      = DevUsage::SIG_SOLENOID,
+  //  TEMPLATE                         .inputPower = SignalPower::LOGIC,    ///< a relay module: a logic input
+  //  TEMPLATE                         .inverted   = false,                 ///< true: a relay board active low
+  //  TEMPLATE                         .modeForState     = &kHwAlwaysModeForState },    ///< it must act in SHUTDOWN
+  //  TEMPLATE   .port             = &boardPorts[PORT_SRV_1A],
+  //  TEMPLATE   .cfg              = kPowerSwCfg
   //  TEMPLATE },
   };
   
@@ -144,39 +154,21 @@
    * @details No servo devices are fitted on this build.
    *   Template entry is left commented out for reference.
    */
-  SrvDevice SrvDevArray[SRV_COUNT] = {
+  SrvDevice srvDevArray[SRV_COUNT] = {
   
-  //  TEMPLATE   // steering servo
+  //  TEMPLATE   // steering servo, its config before srvDevArray
+  //  TEMPLATE static const SrvCfg kSteerServoCfg = { .minUsTick = 500, .maxUsTick = 2500, .hwAngle = srvNc180 };   ///< servo_presets.h
   //  TEMPLATE {
-  //  TEMPLATE     .infoName = "steering servo",
-  //  TEMPLATE     .srvPort = &srvPortArray[SRV_PORT_1A],
-  //  TEMPLATE     .type = SrvDevType::SERVO,
-  //  TEMPLATE     .usage = DevUsage::GEN_ACTUATOR,
-  //  TEMPLATE     .signal = PWM_TWO_WAY_NEUTRAL_CENTER,
-  //  TEMPLATE     .pwmPin = SRV_1_PIN,
-  //  TEMPLATE     .comChannel = A_CH1,
-  //  TEMPLATE     .pwmFreq = SRV_DEF_PWM_FREQ,
-  //  TEMPLATE     .isInverted = true,
-  //  TEMPLATE     .minAngleLimit = -90.00,
-  //  TEMPLATE     .maxAngleLimit = 90.00,
-  //  TEMPLATE     .zeroAtHwAngle = 0
+  //  TEMPLATE     .ID         = STEERING_SERVO,
+  //  TEMPLATE     .infoName   = "steering servo",
+  //  TEMPLATE     .channel    = AnalogComBusID::STEERING_BUS,
+  //  TEMPLATE     .port       = &boardPorts[PORT_SRV_1A],
+  //  TEMPLATE     .cfg        = kSteerServoCfg
   //  TEMPLATE },
   };
-  
-  
-  // =============================================================================
-  // 3. COMMUNICATION PORTS
-  // =============================================================================
 
-  // Values from ESP32_8M_6S.h, included via envCfg.h → boards.h.
-  // Port names are the silkscreen texts of the board (UART1 is not wired on it).
-  const ComPortCfg comPorts[] = {
-  	ComPortCfg::makeUart("USB",      { 0, Txd0Pin,   Rxd0Pin,   UartMaxBaud }),  // UART0 — USB / debug serial
-  	ComPortCfg::makeUart("COM/GPIO", { 2, TxdExtPin, RxdExtPin, UartMaxBaud }),  // UART2 — extension port / ComBus link
-  };
+  // The communication ports are those of the board (comPorts[], ESP32_8M_6S.cpp).
 
-  const uint8_t comPortsCount = static_cast<uint8_t>(sizeof(comPorts) / sizeof(comPorts[0]));
-  
 #endif  // BOARD_ESP32_8M_6S
 
 // EOF envCfg.cpp

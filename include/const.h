@@ -12,21 +12,6 @@
 
 
 // =============================================================================
-// ADC SYSTEM CONSTANTS
-// =============================================================================
-
-/// ADC full-scale size — derived from MCU resolution at compile time.
-#if defined(ESP32) || defined(ARDUINO_ARCH_ESP32)
-  static constexpr uint16_t ADC_MAX_COUNT = 4095;   // 12-bit ADC
-#elif defined(__AVR__)
-  static constexpr uint16_t ADC_MAX_COUNT = 1023;   // 10-bit ADC
-#else
-  #error "ADC_MAX_COUNT: unknown CPU — define ADC resolution in const.h for this target."
-#endif
-
-
-
-// =============================================================================
 // COMBUS CHANNEL TYPE
 // =============================================================================
 

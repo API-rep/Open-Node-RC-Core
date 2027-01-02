@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  hw_update.cpp
- * @brief The devices of the machine, applied once per loop, each by its run-level policy.
+ * @brief The devices of the machine, applied once per loop, each by its mode for each state.
  *****************************************************************************/
 
 #include "hw_update.h"
@@ -25,15 +25,15 @@ static RunLevel s_lastLevel = RunLevel::NOT_YET_SET;
 // 2. API
 // =============================================================================
 
-const HwRunLevelPolicy& hw_dc_policy(DcDevType type)
+const HwModeForState& hw_dc_mode_for_state(DcDevType type)
 {
-	return (type == DcDevType::LIGHT) ? kHwLightPolicy : kHwMotorPolicy;
+	return (type == DcDevType::LIGHT) ? kHwLightModeForState : kHwMotorModeForState;
 }
 
 
-const HwRunLevelPolicy& hw_dc_policy_of(const DcDevice& dev)
+const HwModeForState& hw_dc_mode_for_state_of(const DcDevice& dev)
 {
-	return (dev.policy != nullptr) ? *dev.policy : hw_dc_policy(dev.DevType);
+	return (dev.spec.modeForState != nullptr) ? *dev.spec.modeForState : hw_dc_mode_for_state(dev.spec.type);
 }
 
 
@@ -64,7 +64,7 @@ void hw_update_init(const EnvCfg& config, const HwBackends& backends)
  * @details In order:
  *   1. The run level, and whether it is new.  A value outside the enumeration changes
  *      nothing: main() turns it into SHUTDOWN, entered on the next loop.
- *   2. A new run level: every device enters the mode of its policy.
+ *   2. A new run level: every device enters the mode its mode for state gives.
  *   3. Every device in `DRIVEN` is applied from its bus, by its backend.
  */
 
@@ -86,13 +86,13 @@ void hw_update(const EnvCfg& config, const ComBus& bus)
 		// 2. A new run level: enter the modes
 	if (isNew) {
 		for (uint8_t i = 0u; i < config.dcDevCount; ++i) {
-			s_backends.dc->enter(i, hw_dc_policy_of(config.dcDev[i]).mode[at]);
+			s_backends.dc->enter(i, hw_dc_mode_for_state_of(config.dcDev[i]).mode[at]);
 		}
 	}
 
 		// 3. The devices driven from their bus
 	for (uint8_t i = 0u; i < config.dcDevCount; ++i) {
-		if (hw_dc_policy_of(config.dcDev[i]).mode[at] == HwDevMode::DRIVEN) {
+		if (hw_dc_mode_for_state_of(config.dcDev[i]).mode[at] == HwDevMode::DRIVEN) {
 			s_backends.dc->apply(i, bus);
 		}
 	}

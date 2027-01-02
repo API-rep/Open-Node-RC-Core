@@ -12,6 +12,7 @@ A closed work site leaves a frozen archive in [archives/](archives/), in French:
 * [ComBus processors](<archives/2026-12 - ComBus processors.md>) — the processors, the chains and the run level; closed on 2026-12-19
 * [Traction](<archives/2026-12 - Traction.md>) — the traction module and the simulation chain; closed on 2026-12-24
 * [Key source](<archives/2026-12 - Key source.md>) — the key belongs to the source: the automatic key, the delays at 0; closed on 2026-12-26
+* [Hardware ports](<archives/2027-01 - Hardware ports.md>) — the ports as connectors, the devices, the checks at boot and the clean stop; closed on 2027-01-02
 
 * [Master](<WIP - Master.md>) — entry point of the work sites
 * [Light rework](<WIP - Light rework.md>) — the specification of the light module, decided point by point

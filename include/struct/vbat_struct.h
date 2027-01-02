@@ -30,7 +30,7 @@
 struct VBatSenseConfig {
   const char*    infoName;       ///< Human-readable channel name (e.g. "Main battery").
   const uint8_t  pin;            ///< ADC input GPIO pin.
-  const float    adcRefVoltage;  ///< Board logic voltage reference (V) — from AdcRefVoltage in board config.
+  const float    adcRefVoltage;  ///< the voltage of a full-scale ADC reading (V): controller::kAdcFullScaleVolt, or lower if the board says so.
   const uint32_t hsResOhm;       ///< High-side resistor value (Ω).
   const uint32_t lsResOhm;       ///< Low-side resistor value (Ω).
   const float    diodeDrop;      ///< Forward diode voltage drop (V).

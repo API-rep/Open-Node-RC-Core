@@ -10,7 +10,6 @@
  *  for more info : http://......
  * 
  * TODO:
- * - Create array + enum of com + ext port and put them in boardCfg
  * - Add SRV_A and SRV_B VBatSenseConfig instances once servo sensing is wired
  *******************************************************************************/// 
 #pragma once
@@ -21,122 +20,81 @@
   #include <struct/struct.h>
   #include <defs/defs.h>
   #include <machines/config/boards/drivers/drivers.h>
+  #include <core/system/hw/controllers/controller.h>   // the controller of the board: its pins, its UART, its ADC
+  #include <core/system/hw/com_port.h>                 // ComPortCfg
   #include <Arduino.h>
 
 
   /**
-   * Board devices definition
-   * Place here all config of devices embedded on the board such as :
-   * - DC drivers ports
-   * - Servo ports
-   * - Battery voltage sensing circuit
-   * 
-   * NOTE:
-   * - enum entry and devices Array[] MUST have the same order
-   * - if a entry is not used :
-   *   -> set  .devicePtr = nullptr
+   * The ports of the board: one per connector, described once (core/system/hw/board_port.h).
+   * - M-1A to M-4B: the outputs of 8 H-bridges, in two groups (A and B).  Each group shares its
+   *   brake line; enable, sleep and fault are shared by all 8 (ESP32_8M_6S.cpp).
+   * - SRV-1A to SRV-3B: 6 servo connectors, a signal pin of the controller and the power of a
+   *   servo rail (A or B, each rail with its own power input).
+   * - USB: the USB connector of the development board soldered on the board, behind its USB to
+   *   serial bridge, on UART0.
+   * - COM/GPIO: the extension connector, two direct pins (a UART, an I2C, or two GPIO).
+   * NOTE: the enum and boardPorts[] MUST have the same order.
    */
 
-   	/// Onboard logic voltage reference (V)
-  static constexpr float AdcRefVoltage = 3.3f;
+    // The ports, by their name on the board. Keep PORT_COUNT last.
+  enum BoardPortId : uint8_t {
+    PORT_M_1A = 0,
+    PORT_M_2A,
+    PORT_M_3A,
+    PORT_M_4A,
+    PORT_M_1B,
+    PORT_M_2B,
+    PORT_M_3B,
+    PORT_M_4B,
+    PORT_SRV_1A,
+    PORT_SRV_2A,
+    PORT_SRV_3A,
+    PORT_SRV_1B,
+    PORT_SRV_2B,
+    PORT_SRV_3B,
+    PORT_USB,
+    PORT_COM_GPIO,
+    PORT_COUNT
+  };
 
-  /**
-   * DC drivers configuration section
-   * DC drivers group is devided in two channels (A and B). Some features are 
-   * share by each channels or specific per channel.
-   */
-
-    // DC drivers index. Do not remove DRV_COUNT if section is empty
-  enum DrvPort { DRV_PORT_1A = 0,
-                 DRV_PORT_2A,
-                 DRV_PORT_3A,
-                 DRV_PORT_4A,
-                 DRV_PORT_1B,
-                 DRV_PORT_2B,
-                 DRV_PORT_3B,
-                 DRV_PORT_4B, 
-                 DRV_PORT_COUNT };
-
-    // DC driver config structure declaration. Edit data in cpp file
-  extern DriverPort drvPortArray[DRV_PORT_COUNT];
-
-    // DC drivers break channel index  
-  enum DrvPortDecayCh { CH_A = 0, CH_B, CH_COUNT };
-
-    // DC drivers break channel
-  static constexpr int8_t DecayPin[CH_COUNT] = { 26, 15 };  // CH_A, CH_B — brake channel pin
-
-    // DC drivers control pins
-  static constexpr int8_t DrvEnPin  = 33;
-  static constexpr int8_t DrvSlpPin = 25;
-  static constexpr int8_t DrvFltPin = 34;
+    // The table of the ports. Edit data in cpp file
+  extern const BoardPort boardPorts[PORT_COUNT];
 
 
 
   /**
-   * Servo line is devided in two channels (A and B)
-   * Each channels have it's own power input who can be monitored
+   * The communication ports of the board: its connectors used as a transport (com_port.h).
+   * The ports in use are the ones the links of the node (comLinks, envCfg.h) wire.
+   * NOTE: the enum and comPorts[] MUST have the same order.
    */
 
-    // servo output index Do not remove SRV_COUNT if section is empty
-  enum SrvPort { SRV_PORT_1A = 0,
-                 SRV_PORT_2A,
-                 SRV_PORT_3A,
-                 SRV_PORT_1B,
-                 SRV_PORT_2B,
-                 SRV_PORT_3B,
-                 SRV_PORT_COUNT };
+    // The communication ports, by their name on the board. Keep COM_PORT_COUNT last.
+  enum ComPortId : uint8_t {
+    COM_PORT_USB = 0,   // UART0, behind the USB to serial bridge
+    COM_PORT_EXT,       // UART2, on COM/GPIO: the extension port, link to the sound node (or any future ext device)
+    COM_PORT_COUNT
+  };
 
-    // servo outputs config structure declaration. Edit data in cpp file
-  extern ServoPort srvPortArray[SRV_PORT_COUNT];
+    // The table of the communication ports. Edit data in cpp file
+  extern const ComPortCfg comPorts[COM_PORT_COUNT];
 
-
-
-  /**
-   * Extension and communication ports.
-   * Can be use for serial connection, I2C, extension board output... 
-   */
-
-    // built-in ESP32 ESP32-DevKitC V4 built-in serial port (connected to USB port).
-  static constexpr int8_t Txd0Pin = 1;    // ESP32 built-in TX pin
-  static constexpr int8_t Rxd0Pin = 3;    // ESP32 built-in RX pin
-
-    // Extension port — UART link to the sound node (or any future ext device).
+    // Extension port: its Arduino serial object (unused, for the cleanup).
   inline HardwareSerial& SerialExt = Serial2;       // SerialExt maps to the physical UART port
 
-  static constexpr int8_t  TxdExtPin = 18;  // UART ext TX pin
-  static constexpr int8_t  RxdExtPin = 13;  // UART ext RX pin
+    // The ceiling of the lines of the board, for its UART ports (the UART of the controller has its own).
+  static constexpr uint32_t UartMaxBaud = 115200u;
 
-    // General UART hardware ceiling for all ext/com ports on this board.
-  static constexpr uint32_t UartMaxBaud = 115200u;  // hardware ceiling for all UART links on this board
+    // The indicator of errors (a LED, an active buzzer), flashed by the clean stop: a pin of its
+    // own, used by no port.  -1: none.  This board has no free pin (the LED of the development
+    // board is on GPIO2, the control pin of M-4B): none.
+  static constexpr int16_t ErrIndicatorPin        = -1;
+  static constexpr bool    ErrIndicatorActiveHigh = true;
 
-    // Maximum number of simultaneously UART ports on this board (including Serial0/USB).
-  static constexpr uint8_t  UartMaxPorts = 3u;
-
-    // Pin registry capacity — ESP32 has 40 GPIOs, 32 slots covers all usable pins.
-  static constexpr uint8_t  PinRegMaxEntry = 32u;
-
-    // servo power sensing pins (also used by VBatSrvACfg / VBatSrvBCfg)
-  static constexpr uint8_t SrvASensePin  = 39;  // SRV-A power rail ADC sense pin
-  static constexpr uint8_t SrvBSensePin  = 35;  // SRV-B power rail ADC sense pin
-  static constexpr uint8_t VBatSensePin  = 36;  // V-BAT main battery ADC sense pin
-
-
-
-  /**
-   * @brief Board config structure definition
-   * Place here all board configuration contants
-   * NOTE:
-   * -If no ServoPort and/or DriverPort is need, place .xxxCount to 0 and xxxConfig to nullptr
-   */
-
-  inline constexpr Board boardCfg {
-    .infoName = "ESP32 8 motors + 6 servos motherboard", // board name
-    .drvPort = drvPortArray,                           // DC driver device config structure
-    .drvPortCount = DRV_PORT_COUNT,                      // number of DC driver device configured
-    .srvPort = srvPortArray,                             // DC driver device config structure
-    .srvPortCount = SRV_PORT_COUNT                       // number of servo device configured
-  };
+    // power sensing pins (the battery sensing channels below)
+  static constexpr uint8_t SrvASensePin  = controller::GPIO39;  // SRV-A power rail ADC sense pin
+  static constexpr uint8_t SrvBSensePin  = controller::GPIO35;  // SRV-B power rail ADC sense pin
+  static constexpr uint8_t VBatSensePin  = controller::GPIO36;  // V-BAT main battery ADC sense pin
 
 
 

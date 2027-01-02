@@ -4,7 +4,7 @@ The UART adapter sets up a UART port of the controller and drives it behind a `C
 
 ## Declaring a UART Port
 
-A board declares a UART port with `ComPortCfg::makeUart()` (see [the hardware](../README.md#declaring-a-port)). Its index is the UART peripheral of the controller: `Serial`, `Serial1` or `Serial2`. The first one is usually the USB and the debug serial.
+A board declares a UART port with `ComPortCfg::makeUart()` (see [the hardware](../README.md#declaring-a-port)), on a connector that gives its pins: TX first, RX second. Its index is the UART peripheral of the controller: `Serial`, `Serial1` or `Serial2`. The first one is usually the USB and the debug serial.
 
 ## Setting Up
 

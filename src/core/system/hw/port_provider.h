@@ -11,16 +11,15 @@
  *   cannot start does not register.  The settings of the chip (its I2C address, the PWM frequency
  *   common to its channels) are the business of its module, never of a port.
  *
- *   A port says that it is a channel of an expander with its optional field `expander`
- *   (`PortExpander`): the provider, the channel, and later the settings of one channel that a
- *   chip may need.  Unset, the port is on the controller's pins.  The same structure serves any
- *   family of ports (`DriverPort` today, `ServoPort` tomorrow).
+ *   A port says that it is a channel of an expander by what is behind it (`BoardPort::hw`, a
+ *   `PortExpander`): the provider, the channel, and later the settings of one channel that a
+ *   chip may need.  The same structure serves any port (board_port.h).
  *
  *   A DC device on a port of an expander never reaches DcMotorCore, PwmBroker nor the register of
  *   the pins: dc_backend writes its level through the provider.  It is one way or on/off (a lamp,
  *   a relay): no direction, no sleep, no enable.
  *
- *   At boot, dc_dev_problem() refuses a device whose provider is not registered.  The providers
+ *   At init, a device whose provider is not registered stops the board (dc_dev_expander_ready()).  The providers
  *   register before the DC drivers are checked (hw_init).  No provider exists yet: the hook only.
  *****************************************************************************/
 #pragma once
@@ -36,8 +35,8 @@
 /**
  * @brief A port on an expander: which provider, which channel.
  *
- * @details Set in the optional field `expander` of a port.  Grows with the settings of one
- *   channel that a chip may need; the settings common to the chip stay in its module.
+ * @details What is behind a port of an expander (`BoardPort::hw`).  Grows with the settings of
+ *   one channel that a chip may need; the settings common to the chip stay in its module.
  */
 
 struct PortExpander {

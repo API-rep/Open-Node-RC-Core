@@ -14,7 +14,7 @@
 #include <defs/defs.h>
 
 #include <core/system/combus/combus_res.h>  // SrvHwAngle, pct
-#include <core/system/hw/port_provider.h>   // PortExpander
+#include <core/system/hw/board_port.h>      // BoardPort, SignalPower
 #include <struct/combus_proc_struct.h>  // CbChain
 
 // Forward declaration only — AnalogComBusID/DigitalComBusID used
@@ -22,170 +22,21 @@
 enum class AnalogComBusID  : uint8_t;
 enum class DigitalComBusID : uint8_t;
 
-// Forward declaration only — the run-level policy of a device (core/system/hw/hw_update.h).
-struct HwRunLevelPolicy;
+// Forward declaration only — the mode for each state of a device (core/system/hw/hw_update.h).
+struct HwModeForState;
 
 // Forward declaration only — the lamps of a board (core/system/modules/light/light_render.h).
 struct LightCfg;
 
-/**
- * @brief DC driver module structure
- * Contain configuration of DC driver module feature
- */
-
-typedef struct {
-  const char*       infoName;
-  const ActiveLevel sleepActiveLevel;   // driver sleep mode (Unset by default)
-  const ActiveLevel enableActiveLevel;  // driver enable mode (Unset by default)
-  const DecayMode   DecayPinHighState;  // decay mode when decay pin is high (Unset by default)
-  const DecayMode   defaultdDecayMode;  // driver decay mode (Unset by default)
-  const PinMode     faultMode;          // driver fault mode (unset by default)
-} DriverModel;
-
-
-
-/**
- * @brief Board DC driver ports structure
- * Contain all configuration and manipulators of board DC driver ports
- * NOTE:
- * - "driverModel" define DC driver host by the port. For builtin (soldered on board)
- *   specify model type in src/config/machines/boards/your_board.h file (ex: .driverModel = &DRV8874).
- *   Otherwise, leave to "nullptr" (default) and configure driver model in config.h file (or -D compilation command line)
- */
-
-typedef struct {
-    // The port
-  const int8_t ID;
-  const char* infoName;
-  const DriverModel* driverModel = nullptr;
-
-    // Controller's pins
-  std::optional<uint8_t> pwmPin;
-  std::optional<uint8_t> dirPin;
-  std::optional<uint8_t> brkPin;
-  std::optional<uint8_t> enPin;
-  std::optional<uint8_t> slpPin;
-  std::optional<uint8_t> fltPin;
-
-    // Driver capability
-  uint8_t caps = PortCap::TWO_WAY_PWM | PortCap::ONE_WAY_PWM | PortCap::ON_OFF;   ///< what the port can deliver (PortCap); the default is a H-bridge
-
-    // Or a channel of an expander
-  std::optional<PortExpander> expander;         ///< set: the port is a channel of an expander (port_provider.h), its pins unused; unset: the controller's pins
-} DriverPort;
-
-
-/**
- * @brief Board servo ports structure
- * Contain all configuration and manipulators of board servo ports
- */
-
- typedef struct {
-  const int8_t ID;
-  const char* infoName;
-  std::optional<uint8_t> pwmPin;
-  std::optional<uint8_t> sensePin;
-} ServoPort;
-
-
-
-/**
- * @brief Board main structure
- * NOTE:
- * - Instance of these structures is created in src/config/machines/boards/borad_name.h
- */
-
-typedef struct {
-  const char* infoName;                         // board name
-//  float maxFwSpeed =  PERCENT_MAX;            // maximum forward driving speed (0 to 100% - Defaut 100%)
-//  float maxBackSpeed = PERCENT_MAX;           // maximum backward driving speed (0 to 100% - Defaut 100%)
-  DriverPort* drvPort;                          // DC driver device config structure
-  uint8_t drvPortCount;                         // number of DC driver device configured
-  ServoPort* srvPort;                           // DC driver device config structure
-  uint8_t srvPortCount;                         // number of servo device configured
-} Board;
+// A board is described by names, not by one structure: its file (machines/config/boards/) defines
+// boardPorts[] and PORT_COUNT, comPorts[] and COM_PORT_COUNT, ErrIndicatorPin, and its other tables.
 
 
 
 
-/**
- * @brief DC device structure.
- *
- * @details Defines one DC-motor driver device.  Instances live in the
- *   machine config array (`dcDevArray[]`) and are initialised once by
- *   `dcDriverInit()` + `applyParentConfig()`.
- *
- * @note Clone mode (`parentID` set):
- *   Use clone entries whenever several devices share the same config
- *   (e.g. six traction motors with identical signal, ComBus channel and
- *   MotionConfig).  `applyParentConfig()` copies all unset fields from the
- *   parent at init time — zero CPU overhead at runtime, no duplication.
- *   Prefer clone entries over repeating full config blocks.
- *
- * @note If this struct gains or loses fields, update `applyParentConfig()`
- *   in `hw_init_drv.cpp` accordingly.
- */
-
-typedef struct {
-    // The device, and its port
-  const int8_t ID;                              ///< DC device ID
-  const char* infoName;                         ///< attached device short description
-  const DriverPort* drvPort;                    ///< DC device board driver port
-
-    // What it is
-  DcDevType DevType = DcDevType::UNDEFINED;     ///< attached device type
-  DevUsage usage = DevUsage::UNDEFINED;         ///< attached device usage in the vehicle
-  DcDrvSignal signal = DcDrvSignal::UNDEFINED;  ///< DC driver output signal type
-
-    // Its command
-  std::optional<AnalogComBusID> comChannel;     ///< internal com-bus channel used to set the driver speed
-
-    // Its output
-  std::optional<uint32_t> pwmFreq;              ///< driver PWM frequency (in hz)
-  bool polInv = false;                          ///< driver polarity inversion (true = inverted)
-  std::optional<float> maxFwSpeed;              ///< maximum forward speed (0 to 100% - Defaut 100%)
-  std::optional<float> maxBackSpeed;            ///< maximum backward speed (0 to 100% - Defaut 100%)
-
-    // Clone mode
-  const std::optional<uint8_t> parentID;        ///< parent identifier (used in clone mode)
-
-    // Its command, digital (after parentID: the order of the designated initializers of the configs)
-  std::optional<DigitalComBusID> digitalChannel; ///< a digital channel, for an ON_OFF device commanded by a digital bus (POWER_SW); exactly one of comChannel and digitalChannel, checked at boot
-
-    // Its run-level policy
-  const HwRunLevelPolicy* policy = nullptr;      ///< its own run-level policy (hw_update.h), over the one of its type; nullptr = the policy of its type
-} DcDevice;
-
-
-/**
- * @brief Servo device structure.
- *
- * @details Defines one servo-driven device.  Instances live in the
- *   machine config array (`SrvDevArray[]`) and are initialised once by
- *   `srvDriverInit()` + `applyParentConfig()`.
- *
- * @note Clone mode (`parentID` set):
- *   Use clone entries to share config between identical servos with no
- *   runtime overhead.  If this struct gains or loses fields, update
- *   `applyParentConfig()` in `hw_init_drv.cpp` accordingly.
- */
-
-typedef struct {
-  const int8_t ID;                              ///< Servo device ID.
-  const char* infoName;                         ///< Device short description.
-  const ServoPort* srvPort;                     ///< Board servo port this device is wired to.
-  SrvDevType type = SrvDevType::UNDEFINED;      ///< Device type wired to this servo output.
-  std::optional<uint8_t> usage;                 ///< Device usage role in the vehicle.
-  std::optional<AnalogComBusID> comChannel;     ///< ComBus channel used to set the servo angle.
-  std::optional<uint32_t> pwmFreq;              ///< Output PWM frequency (Hz).
-  bool isInverted = false;                      ///< Servo sense inversion (true = inverted).
-  uint16_t minUsTick = 500;                     ///< PWM µs at minHwAngle — hardware calibration, field-adjustable.
-  uint16_t maxUsTick = 2500;                    ///< PWM µs at maxHwAngle — hardware calibration, field-adjustable.
-  SrvHwAngle hwAngle;                           ///< Servo model angle range — mandatory. Use a preset from servo_presets.h.
-  std::optional<float> maxSpeed;                ///< Servo maximum speed  (→ MotionRamp, A2).
-  std::optional<float> maxAccel;                ///< Servo maximum acceleration (→ MotionRamp, A2).
-  const std::optional<uint8_t> parentID;        ///< Parent ID for clone mode.
-} SrvDevice;
+	// The devices of the machine, each with its module (core/system/hw/dev/).
+#include <core/system/hw/dev/dc/dc_device.h>    // DcDevice, DcCfg
+#include <core/system/hw/dev/srv/srv_device.h>   // SrvDevice, SrvCfg
 
 
 /**
@@ -217,8 +68,8 @@ typedef struct {
 
 typedef struct {
   const char* infoName;                                 // machine name
-  std::optional<float> maxFwSpeed;                      // maximum forward driving speed (0 to 100% - Defaut 100%)
-  std::optional<float> maxBackSpeed;                     // maximum backward driving speed (0 to 100% - Defaut 100%)
+  std::optional<float> maxFwSpeed;                      // maximum forward driving speed (0 to 100% - Defaut 100%); to be evaluated by the hardware processing, read by the dashboard only
+  std::optional<float> maxBackSpeed;                     // maximum backward driving speed (0 to 100% - Defaut 100%); to be evaluated by the hardware processing, read by the dashboard only
 
   DcDevice*  dcDev;                                      // DC driver device config structure
   uint8_t    dcDevCount;                                  // number of DC driver device configured
@@ -266,7 +117,7 @@ struct SwitchPortState {
  * @details cfg points to the board-defined config array (flash).
  *   state points to the module runtime state array (RAM).
  *   count holds the number of active channels.
- *   Mirrors the VBatSense / Board / EnvCfg container pattern.
+ *   Mirrors the VBatSense / EnvCfg container pattern.
  */
 struct SwitchPort {
   const SwitchPortCfg* cfg   = nullptr;  ///< Pointer to board config array (flash).

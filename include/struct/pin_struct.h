@@ -119,18 +119,18 @@ struct PinRegEntry {
  *
  * @details Pointer-based registry. `pin_reg_init(reg, size)` allocates and
  *  initialises the backing array internally. The caller only provides the
- *  desired capacity (typically the board's `PinRegMaxEntry` constexpr).
+ *  desired capacity (one slot per pin of the controller, `controller::kPinCount`).
  *
  *   Typical usage in an init file:
  *   @code
  *       PinReg pinReg;
- *       pin_reg_init(pinReg, PinRegMaxEntry);  // PinRegMaxEntry from board header
+ *       pin_reg_init(pinReg, controller::kPinCount);  // controllers/controller.h
  *   @endcode
  */
 
 struct PinReg {
     PinRegEntry* pinRegEntry;       ///< Backing array; allocated by pin_reg_init().
-    uint8_t      pinRegEntryCount;  ///< Array capacity (from board's PinRegMaxEntry).
+    uint8_t      pinRegEntryCount;  ///< Array capacity (controller::kPinCount).
     uint8_t      pinEntryCursor;    ///< Index for next pin_claim() write.
 };
 
