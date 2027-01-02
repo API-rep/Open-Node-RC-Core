@@ -8,7 +8,7 @@
  *   The settings of the servo (its signal, its mechanics, its limits) are in its config
  *   (`SrvCfg`), shared by the servos that are the same model.  A servo without a config does not
  *   compile.  A field no code reads yet is kept as a comment, in its place: to implement or to
- *   remove (WIP Hardware ports, the cleanup).
+ *   remove (WIP Master, the cleanup).
  *****************************************************************************/
 #pragma once
 

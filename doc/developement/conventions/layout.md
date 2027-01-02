@@ -290,25 +290,28 @@ Rules:
 * Group entries according to the associated enum structure.
 * Entry identification comments are encouraged.
 * Compact and expanded entry layouts may coexist within the same file when readability benefits.
+* A compact entry holds a few flat fields only: never a nested `{ ... }`. An entry with a nested structure is expanded.
 
-Example:
+Expanded, for a device:
 
 ```cpp
 // CABIN_LEFT_MOTOR
 {
-	.ID          = CABIN_LEFT_MOTOR,
-	.infoName    = "cabin left motor",
-	.drvPort     = &drvPortArray[DRV_PORT_1B],
-	.DevType     = DcDevType::DC_MOTOR,
-	.usage       = DevUsage::TRACT_WHEEL,
-	.signal      = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-	.comChannel  = AnalogComBusID::TRACTION_BUS,
-	.pwmFreq     = M_DEF_PWM_FREQ,
-	.polInv      = true
+	.ID       = CABIN_LEFT_MOTOR,
+	.infoName = "cabin left motor",
+	.channel  = AnalogComBusID::TRACTION_BUS,
+	.spec     = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+	.port     = &boardPorts[PORT_M_1B],
+	.cfg      = kWheelCfg
 },
+```
 
-// CABIN_RIGHT_MOTOR
-{ .ID = CABIN_RIGHT_MOTOR, .infoName = "cabin right motor", .drvPort = &drvPortArray[DRV_PORT_2B], .polInv = false, .parentID = CABIN_LEFT_MOTOR },
+Compact, for short flat entries (the outputs of a group of bridges):
+
+```cpp
+static const DcDrvPins drvM1A = { .ctrlPin = GPIO32, .common = &drvCommonA };
+static const DcDrvPins drvM2A = { .ctrlPin = GPIO27, .common = &drvCommonA };
+static const DcDrvPins drvM3A = { .ctrlPin = GPIO14, .common = &drvCommonA };
 ```
 
 ---

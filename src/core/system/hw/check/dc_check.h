@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file  dc_check.h
- * @brief The check of the DC devices of a machine, before any init (WIP Hardware ports §8).
+ * @brief The check of the DC devices of a machine, before any init (hw/README.md, the checks at boot).
  *
  * @details Run once, by the early stage of the boot (machines/init/early/); never by the init
  *   of the drivers (dev/dc/dc_drv.h), which finds the table already checked.
@@ -52,7 +52,7 @@ const char* dc_dev_problem(const DcDevice& dev);
 /**
  * @brief Check the DC devices of a machine, before any init: every problem, at once.
  *
- * @details Run by the early stage of the boot (WIP Hardware ports §8), never by the init.  Each
+ * @details Run by the early stage of the boot (hw/README.md, the checks at boot), never by the init.  Each
  *   index of the table matches its declared ID; each device is right (dc_dev_problem(),
  *   above).  What is only known at init (an expander registered) is not checked here.
  *

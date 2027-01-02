@@ -132,41 +132,40 @@ Fields relying on safe defaults may be omitted. Default values should represent 
 Example:
 
 ```cpp
+// The configs, shared by the devices that do the same thing
+static const DcCfg kActuatorCfg = DcTwoWayCfg{ .pwmFreq = 16000 };   // the steering and the dump, at 16 kHz
+static const DcCfg kWheelCfg    = DcTwoWayCfg{ .pwmFreq = 20000 };   // the six wheel motors, at 20 kHz
+
 DcDevice dcDevArray[DC_DRV_COUNT] = {
 
     // STEERING
     {
-        .ID         = STEERING,
-        .infoName   = "steering actuators",
-        .drvPort    = &drvPortArray[DRV_PORT_1A],
-        .DevType    = DcDevType::DC_MOTOR,
-        .usage      = DevUsage::STEER_MOTOR,
-        .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-        .comChannel = AnalogComBusID::STEERING_BUS,
-        .pwmFreq    = M_DEF_PWM_FREQ,
-        .polInv     = true
+        .ID       = STEERING,
+        .infoName = "steering actuators",
+        .channel  = AnalogComBusID::STEERING_BUS,
+        .spec     = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::STEER_MOTOR, .inverted = true },
+        .port     = &boardPorts[PORT_M_1A],
+        .cfg      = kActuatorCfg
     },
 
     // CABIN_LEFT_MOTOR
     {
-        .ID         = CABIN_LEFT_MOTOR,
-        .infoName   = "cabin left motor",
-        .drvPort    = &drvPortArray[DRV_PORT_1B],
-        .DevType    = DcDevType::DC_MOTOR,
-        .usage      = DevUsage::TRACT_WHEEL,
-        .signal     = DcDrvSignal::PWM_TWO_WAY_NEUTRAL_CENTER,
-        .comChannel = AnalogComBusID::TRACTION_BUS,
-        .pwmFreq    = M_DEF_PWM_FREQ,
-        .polInv     = true
+        .ID       = CABIN_LEFT_MOTOR,
+        .infoName = "cabin left motor",
+        .channel  = AnalogComBusID::TRACTION_BUS,
+        .spec     = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = true },
+        .port     = &boardPorts[PORT_M_1B],
+        .cfg      = kWheelCfg
     },
 
-    // CABIN_RIGHT_MOTOR: a clone, only the overrides are declared
+    // CABIN_RIGHT_MOTOR: the same config as the left one, the opposite wiring
     {
         .ID       = CABIN_RIGHT_MOTOR,
         .infoName = "cabin right motor",
-        .drvPort  = &drvPortArray[DRV_PORT_2B],
-        .polInv   = false,
-        .parentID = CABIN_LEFT_MOTOR
+        .channel  = AnalogComBusID::TRACTION_BUS,
+        .spec     = { .type = DcDevType::DC_MOTOR, .usage = DevUsage::TRACT_WHEEL, .inverted = false },
+        .port     = &boardPorts[PORT_M_2B],
+        .cfg      = kWheelCfg
     },
 
     // ...

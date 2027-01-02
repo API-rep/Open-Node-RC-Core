@@ -1,14 +1,73 @@
 # Hardware
 
-This folder is what the core knows of the hardware of a board: its communication ports, its devices and their drivers, one folder per family (`dev/`: `dc/`, `srv/`, `sig/`, `switch/`), the checks of its config at boot (`check/`), its sound output (`sound/`) and the registry of its pins (`pin_reg.*`). A lamp is a `DcDevice`, like a motor: the [light module](../modules/light/README.md) writes its level on a channel, and `hw_update` applies it.
+A board is a set of connectors. On each one, the machine plugs something: a motor, a lamp, a servo, a switch, or a link to another board. The core describes each connector once, checks that what is plugged into it fits, then drives it from the ComBus channels.
 
-Described here: the devices and their ports, then the communication ports.
+## Ports
 
-## Devices and Their Ports
+A **port** is one connector of the board, described once:
 
-### Applying the Devices
+- its name, as printed on the board;
+- what it can deliver: a two-way PWM, a one-way PWM, on/off, a servo signal, the inputs and the buses;
+- the nature of its signal: logic or power;
+- what is behind it: the output of a DC driver, direct pins of the controller, or a channel of an expander.
 
-Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device of the machine. Each device has a **mode for state** (`HwModeForState`): the mode it takes at each run level. By default the one of its type; a device may name its own (`spec.modeForState`).
+One port can serve several kinds of users. For example:
+
+- the output of an H-bridge: a motor, a lamp at levels, a relay;
+- a servo connector: a servo, a lamp on a MOSFET, a switch;
+- an extension connector: a link (UART), an I2C bus, or two on/off pins.
+
+So each port declares what it can deliver.
+
+### Communication Ports
+
+A **communication port** is a special port of the board, used by a link. It adds to a regular port what a link needs: its kind (a UART today), and the settings of that kind (which UART of the controller, the top rate of its line). A communication port may also have no hardware behind it: a radio inside the controller (ESP-NOW) has no connector and no pin. The board lists all of them, even those that no link uses yet. Declaring a port does not start it.
+
+A link is refused when the pins of the controller behind its connector cannot serve its end: they have no UART, the signal is not a logic one, or a pin is missing. Once a link starts, its port is set up by the [transport adapter](transport/README.md) of its kind.
+
+### Port Providers
+
+The controller has a limited number of pins and PWM channels. A board that needs more I/O takes them from an **expander**: a chip on the board, or plugged into it (a MCP23017, a PCA9685...). An expander is not part of the controller, and each kind of expander is driven its own way. So each kind has its own access module in the firmware.
+
+At boot, the module starts its chip, then registers as a **provider**: a name, and one function that writes a channel of the chip. A port on an expander then names its provider and its channel, instead of a pin of the controller.
+
+A device whose provider is not registered at init stops the board (see [At Boot](#at-boot)).
+
+## Devices
+
+A **device** is what the machine plugs into a port: a motor, an actuator, a lamp, a servo. It takes its command from a ComBus channel, and asks its port for what it needs. It is described by a few fields, each about one thing:
+
+- **its channel**: the ComBus channel that commands it, analog or digital;
+- **its type**: a motor, an actuator, a lamp;
+- **the nature of its input**: logic or power;
+- **its port**: the connector it is plugged into;
+- **its config**: the kind of signal it asks (two ways, one way, on/off) and its settings (the PWM frequency, the speed limits). Devices that do the same thing share one config.
+
+The check matches its config and the nature of its input with what its port can deliver.
+
+## Checking the Config
+
+A wrong config is an error of the firmware, not a fault of the hardware. The board must not start with it.
+
+So the config is checked before the hardware starts. Today, the board checks it at boot. The configuration builder will check it at build time: a wrong config will then not build.
+
+What is checked:
+
+- each pin belongs to one port only. Except a line that several bridges share, such as their enable: it may be in several ports, with the same role in each;
+- one connector, one use: two devices on the same connector are an error. Only a bus can carry several devices, each at its own address;
+- each device and each link has a channel and a config, and its port can deliver what it asks.
+
+Every problem is listed, not the first one only: one reading of the log is enough to fix them all.
+
+### At Boot
+
+Some of the config only becomes real when the hardware starts. Each user claims its pins. The PWM channels are handed out, and the controller has only so many. The expanders must answer. None of this can be checked in the tables alone: the board checks it at boot, while it starts its hardware.
+
+Any problem there is a **clean stop**, as a wrong table is. `setup()` never returns. The list of the problems is printed again every 5 seconds, whatever the debug flags. The indicator of errors of the board (LED, ...) warns: three flashes, then a pause. Nothing else starts, and no other output is touched.
+
+## Applying the Hardware
+
+Once per loop, the hardware update applies every device of the machine. Each device has a **mode for state**: the mode it takes at each run level. By default, it is the mode of its type. A device may name its own.
 
 | Mode | What the device does |
 |---|---|
@@ -17,68 +76,7 @@ Once per loop, `hw_update()` ([`hw_update.h`](hw_update.h)) applies every device
 | `ARMED` | stopped, awake, enabled: ready |
 | `DRIVEN` | applied from its channel, at every loop |
 
-A motor is driven in `RUNNING` only (`kHwMotorModeForState`). A lamp is driven at every level except `SLEEPING` and `SHUTDOWN` (`kHwLightModeForState`): the light module decides what it shows. `POWER_SW` is driven at every level, `SHUTDOWN` included (`kHwAlwaysModeForState`).
-
-`hw_update` knows the modes, never the hardware. A **backend** per family of devices (`dc_backend` for the DC devices today) knows how its hardware enters each mode and how it reads its channel. What a hardware cannot do (a servo does not sleep) is the choice of its backend.
-
-### The Capability of a Port
-
-Behind one connector, there may be an H-bridge (a motor), a MOSFET on a PWM pin (a lamp at levels) or a MOSFET or a relay on a simple pin (on/off). So the capability belongs to the **port**, not to the device: each port (`BoardPort`, `board_port.h`) says what it can deliver (`portCaps`, a mask of `PortCap`: `TWO_WAY_PWM`, `ONE_WAY_PWM`, `ON_OFF`, `SERVO_SIG`, and the inputs and buses). The device says what it asks (its `signal`). At boot, the check of the drivers refuses a device whose port cannot deliver its signal.
-
-### Port Providers
-
-The controller has few PWM channels, and the motors and the servos share them. A board that needs more outputs takes them from a **PWM expander** (a PCA9685, for example: 16 channels, on I2C).
-
-- An expander is an optional module. At boot, it starts its chip, then registers as a **provider** ([`port_provider.h`](port_provider.h)): a name, and one verb, a level written on one of its channels. An expander that cannot start does not register.
-- A port on an expander says so with its optional field `expander` (`PortExpander`): the provider and the channel. Without it, the port is on the controller's pins. The same structure will serve the other families of ports.
-- A device on an expander never uses the controller's PWM: its backend writes its level through the provider. It is one way or on/off (a lamp, a relay).
-- At boot, a device whose provider is not registered is refused.
-
-No expander module exists yet: only the hook. Two devices on the same channel of an expander are not detected yet.
-
-## Communication Ports
-
-### Declaring a Port
-
-A **`ComPortCfg`** ([`com_port.h`](com_port.h)) describes one connector of a board used as a communication port: its name, its kind, its connector (a `BoardPort`, which gives its pins), and the settings of that kind. It is purely descriptive and lives in flash: declaring a port does not start it.
-
-The board lists all its ports in `comPorts[]` of its board file, even those that no link uses yet, each one created with the factory of its kind:
-
-```cpp
-const ComPortCfg comPorts[COM_PORT_COUNT] = {
-	ComPortCfg::makeUart("USB",      boardPorts[PORT_USB],      { 0, UartMaxBaud }),   // UART0, behind the USB to serial bridge
-	ComPortCfg::makeUart("COM/GPIO", boardPorts[PORT_COM_GPIO], { 2, UartMaxBaud }),   // UART2, extension port
-};
-```
-
-The name is the one printed on the board, so that the logs point to the right connector. A link names the port it uses in its `ComDevMap`. At boot, a link is refused when its connector does not serve its end (no UART, not a logic signal, a missing pin), or when it is faster than one of its two ceilings: the line of the port (`lineMaxBaud`: a USB to serial bridge, a level shifter) or the UART of the controller.
-
-*To come*: the configuration of the boards will move to configuration files, like the channels in `.cb` files. The ports will then be declared there.
-
-### Transport Adapters
-
-A transport adapter sets up one kind of port and drives it: everything specific to a UART, or tomorrow to a radio, stays inside it. The adapters live in `transport/`, one per kind; today, the [UART port](transport/uart_port.md).
-
-At boot, the link manager calls the adapter of the port, with the line rate of the link and only the pins its end needs: a transmit-only end does not take the RX pin. The adapter claims the port and its pins, refuses a port claimed twice, and returns a `ComPort`.
-
-### ComPort
-
-A **`ComPort`** ([`com_port.h`](com_port.h)) is the accessor of a port once set up: a few functions filled by the adapter, to write bytes, read them, and know how many are waiting. A transport with several peers, such as a radio, is also told the only peer to listen to.
-
-Each link keeps its `ComPort` for the whole run, and the [ComBus transmission](../combus/protocol/README.md) goes through it alone:
-
-- the reception reads all the bytes from it, then hands each frame to its decoder;
-- the data frames, the handshakes and the coupling frames are written to it;
-- the pairing sets its peer, once a coupled link is hitched, and clears it when it is unhitched.
-
-None of them touches anything else of the hardware, so a new medium only needs a new adapter.
-
-### Adding a Kind of Port
-
-1. One value in `ComPortType`.
-2. One settings structure, and its member in the union of `ComPortCfg`, with its factory.
-3. One adapter in `transport/`, which returns a `ComPort`.
-4. One case where the link manager sets up its port (`setupPort()` in `combus_link_setup.cpp`).
+The modes of each type, level by level, are set in the code. The hardware update knows the modes, never the hardware. A **backend** per family of devices knows how its hardware enters each mode and how it reads its channel. The backend also decides what its hardware cannot do (a servo does not sleep).
 
 ## Going Further
 
